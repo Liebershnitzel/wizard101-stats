@@ -270,7 +270,7 @@ main {
   text-shadow: 0 1px 2px #0c0725;
   transform: translateX(-50%);
 }
-.enemy.first { left: 56.42%; top: 3.1%; }
+.enemy.first { left: 56.42%; top: 2.0%; }
 .enemy.second { left: 80.15%; top: 12.9%; }
 .player { left: 18%; top: 11.4%; width: 24%; }
 .plate::before {
@@ -1217,6 +1217,24 @@ legend {
   gap: 5px;
   position: relative;
 }
+.lower-plate {
+  flex-wrap: wrap;
+  row-gap: 3px;
+  column-gap: 6px;
+  justify-content: flex-start;
+}
+.lower-plate .pips {
+  margin-right: auto;
+}
+.spell.synth-card .sc-art img,
+.inspect .synth-card .sc-art img {
+  width: 44%;
+  max-width: 58px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  object-fit: contain;
+}
 .synth-card .sc-art .school-crest {
   width: 44%;
   max-width: 58px;
@@ -1271,9 +1289,9 @@ legend {
 }
 .card-badge {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  z-index: 2;
+  top: -9px;
+  right: 6px;
+  z-index: 3;
   padding: 1px 5px;
   border-radius: 4px;
   background: #14142de8;

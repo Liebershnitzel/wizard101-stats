@@ -418,14 +418,13 @@ function renderBattle() {
     $("count").textContent = `${ready} of ${cards.length} ready`;
     $("spells").innerHTML = cards.map((c, idx) => {
       const short = Math.max(0, c.cost - livePipTotal(player, c.school));
-      const tag = c.enchanted ? "Ench" : (c.supported ? "" : "Unsup");
-      const badge = tag ? `<span class="card-badge">${tag}</span>` : "";
       if (c.artSlug) {
+        const badge = c.enchanted ? `<span class="card-badge">Ench</span>` : "";
         return `<button class="spell ${short ? "unready" : ""}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
           aria-label="${escapeHTML(c.name)}">${badge}<img src="art/${c.artSlug}.jpg" alt="${escapeHTML(c.name)}"></button>`;
       }
       return `<button class="spell synth-card ${short ? "unready" : ""}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-        aria-label="${escapeHTML(c.name)}">${badge}${synthCardInner(c)}</button>`;
+        aria-label="${escapeHTML(c.name)}">${synthCardInner(c)}</button>`;
     }).join("");
   } else {
     const { wizard, enemies, hand } = standaloneBattle;
@@ -599,12 +598,13 @@ function renderLiveAnalysis(card, ctx) {
     let body = row("Stage", "Factor", "Value", "small");
     if (card.high > 0) body += row("Base spell", "&mdash;", range([card.low, card.high]));
     if (lowB && Array.isArray(lowB.steps)) {
+      const titleCase = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
       lowB.steps.forEach((st, idx) => {
         if (st.name === "base + enchant") return;
         const hi = highB?.steps?.[idx];
         const pct = typeof st.factor === "number" ? (st.factor - 1) * 100 : 0;
         const col = pct > 0 ? "up" : pct < 0 ? "down" : "";
-        body += row(`${escapeHTML(st.name)}${st.note ? `<sub>${escapeHTML(st.note)}</sub>` : ""}`,
+        body += row(`${escapeHTML(titleCase(st.name))}${st.note ? `<sub>${escapeHTML(st.note)}</sub>` : ""}`,
           st.add ? `+${int(st.add)}` : (pct ? `<span class="${col}">&times;${(1 + pct / 100).toFixed(2)}</span>` : "&mdash;"),
           range([st.after ?? st.before ?? 0, hi?.after ?? st.after ?? 0]));
       });
