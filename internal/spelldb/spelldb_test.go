@@ -1,0 +1,415 @@
+package spelldb
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"wizoracle/internal/combatdb"
+)
+
+// fixtureDB is a small synthetic export covering every mapping branch.  It is
+// deliberately hand-written rather than copied from live data so the tests
+// pin the contract, not the current game content.
+func fixtureDB() *combatdb.Database {
+	direct := func(min, max int32, confidence, method, target string) *combatdb.DamageSummary {
+		return &combatdb.DamageSummary{
+			Direct: &combatdb.DamageEstimate{
+				Min: min, Max: max, School: "Fire", Target: target,
+				Confidence: confidence, Method: method,
+			},
+			Components: []combatdb.DamageComponent{
+				{Amount: min, EffectType: "kDamage", School: "Fire", Target: target},
+			},
+		}
+	}
+	spell := func(id, name string, pips int32) *combatdb.Spell {
+		return &combatdb.Spell{
+			ID: id, Name: name, School: "Fire", TypeName: "Damage", Accuracy: 75,
+			Cost:   &combatdb.PipCost{RegularPips: pips},
+			Source: combatdb.SourceRef{Path: "Spells/" + name + ".xml"},
+		}
+	}
+
+	fixed := spell("Fire Cat", "Fire Cat", 1)
+	fixed.Damage = direct(80, 120, "medium", "random_container_alternative_minmax", "kEnemySingle")
+
+	aoe := spell("Blizzard", "Blizzard", 4)
+	aoe.School = "Ice"
+	aoe.TypeName = "AOE"
+	aoe.Accuracy = 80
+	aoe.Damage = direct(250, 290, "medium", "random_container_alternative_minmax", "kEnemyTeamAllAtOnce")
+	aoe.Damage.Direct.School = "Ice"
+
+	hybrid := spell("Fire Elf", "Fire Elf", 2)
+	hybrid.Damage = direct(100, 100, "high", "fixed_effect", "kEnemySingle")
+	hybrid.Damage.OverTime = []combatdb.DamageComponent{
+		{Amount: 210, EffectType: "kDamageOverTime", School: "Fire", Target: "kEnemySingle", NumRounds: 3},
+	}
+
+	drain := spell("Vampire", "Vampire", 4)
+	drain.School = "Death"
+	drain.Damage = direct(335, 335, "high", "fixed_effect", "kEnemySingle")
+	drain.Damage.Direct.School = "Death"
+	drain.Damage.Components[0].EffectType = "kStealHealth"
+	drain.Damage.Components[0].School = "Death"
+
+	xpip := spell("Tempest", "Tempest", 0)
+	xpip.School = "Storm"
+	xpip.Accuracy = 70
+	xpip.Cost = &combatdb.PipCost{RegularPips: 0, XPip: true}
+	xpip.Damage = direct(80, 1120, "medium", "variable_per_pip_minmax", "kEnemyTeamAllAtOnce")
+	xpip.Damage.PerPip = []combatdb.PipDamage{{Pips: 1, Min: 80, Max: 80}, {Pips: 2, Min: 160, Max: 160}}
+
+	dot := spell("Heck Hound", "Heck Hound", 0)
+	dot.Cost = &combatdb.PipCost{RegularPips: 0, XPip: true}
+	dot.Damage = &combatdb.DamageSummary{
+		OverTime: []combatdb.DamageComponent{
+			{Amount: 130, EffectType: "kDamageOverTime", School: "Fire", Target: "kEnemySingle", NumRounds: 3, PipNum: 1},
+		},
+		PerPip: []combatdb.PipDamage{{Pips: 1, Min: 130, Max: 130}},
+	}
+
+	pureDOT := spell("Locust Swarm", "Locust Swarm", 3)
+	pureDOT.School = "Life"
+	pureDOT.Damage = &combatdb.DamageSummary{
+		OverTime: []combatdb.DamageComponent{
+			{Amount: 205, EffectType: "kDamageOverTime", School: "Life", Target: "kEnemySingle", NumRounds: 3},
+		},
+	}
+
+	charm := spell("Fireblade", "Fireblade", 0)
+	charm.TypeName = "Charm"
+
+	complex := spell("Nested Hit", "Nested Hit", 5)
+	complex.Damage = &combatdb.DamageSummary{
+		Components: []combatdb.DamageComponent{
+			{Amount: 400, EffectType: "kDamage", School: "Fire", Target: "kEnemySingle", Container: "ConditionalSpellEffect"},
+		},
+		Notes: []string{"direct damage is inside unsupported container ConditionalSpellEffect; components retained without aggregate"},
+	}
+
+	tiered := spell("Celestial Intervention - T01 - Self", "Celestial Intervention - T01 - Self", 7)
+	tiered.TypeName = "Heal"
+	tiered.Tier = &combatdb.TierInfo{Number: 1, Variant: "Self", NameInferred: true}
+	tiered.NextTierSpells = []string{"Celestial Intervention - T02 - Self"}
+	tiered.NextTierSpellIDs = []string{"Celestial Intervention - T02 - Self"}
+
+	fusionResult := spell("Abominable Weaver", "Abominable Weaver", 8)
+	fusionResult.School = "Shadow"
+	fusionResult.FusionTemplateID = 1702700
+	fusionResult.Damage = direct(900, 900, "high", "fixed_effect", "kEnemySingle")
+
+	fusion := &combatdb.Fusion{
+		ID:         "Fusion-AbominableWeaver-Shadow",
+		TemplateID: 1702700,
+		DebugName:  "Fusion-AbominableWeaver-Shadow",
+		PrimaryIngredient: &combatdb.FusionIngredient{
+			Adjective:         "Fusion_AbominableWeaver",
+			CandidateSpellIDs: []string{"Winters Web"},
+			CandidateMatch:    "adjective",
+		},
+		ResultSpellIDs: []string{"Abominable Weaver"},
+		ResultMatch:    "spell_fusion_template_id",
+	}
+
+	spells := []*combatdb.Spell{fixed, aoe, hybrid, drain, xpip, dot, pureDOT, charm, complex, tiered, fusionResult}
+	return &combatdb.Database{
+		Schema: combatdb.SchemaInfo{
+			Name: "wizoracle.combatdb", Version: combatdb.SchemaVersion,
+			Generator: "test", Compact: true,
+		},
+		Spells:  spells,
+		Fusions: []*combatdb.Fusion{fusion},
+		Tiered: combatdb.TieredData{
+			Groups: []*combatdb.TieredGroup{
+				{RecordIndex: 0, TierOneSpell: "Celestial Intervention - T01 - Self", Adjectives: []string{"Healing_Current"}},
+			},
+			SpellInfos: []*combatdb.TieredSpellInfo{
+				{RecordIndex: 0, SpellName: "Celestial Intervention - T01 - Self", GroupIndex: 0, TierOneSpellName: "Celestial Intervention - T01 - Self"},
+			},
+		},
+	}
+}
+
+func writeFixture(t *testing.T, gzipOut bool) string {
+	t.Helper()
+	db := fixtureDB()
+	var buf bytes.Buffer
+	if err := combatdb.WriteDatabase(&buf, db, false); err != nil {
+		t.Fatal(err)
+	}
+	name := "combatdb.json"
+	if gzipOut {
+		name += ".gz"
+	}
+	path := filepath.Join(t.TempDir(), name)
+	var out bytes.Buffer
+	if gzipOut {
+		zw := gzip.NewWriter(&out)
+		if _, err := zw.Write(buf.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		out.Write(buf.Bytes())
+	}
+	if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadFileSniffsGzipAndPlainJSON(t *testing.T) {
+	for _, gz := range []bool{true, false} {
+		path := writeFixture(t, gz)
+		db, err := LoadFile(path)
+		if err != nil {
+			t.Fatalf("gzip=%v: %v", gz, err)
+		}
+		if len(db.Spells) != 11 {
+			t.Fatalf("gzip=%v: spells=%d", gz, len(db.Spells))
+		}
+	}
+}
+
+func TestParseRejectsWrongSchemaAndNewerVersions(t *testing.T) {
+	var wrong combatdb.Database
+	wrong.Schema.Name = "other"
+	wrong.Spells = []*combatdb.Spell{{ID: "x", Name: "x"}}
+	raw, _ := json.Marshal(wrong)
+	if _, err := Parse(bytes.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "wizoracle.combatdb") {
+		t.Fatalf("wrong schema name error: %v", err)
+	}
+
+	var newer combatdb.Database
+	newer.Schema.Name = "wizoracle.combatdb"
+	newer.Schema.Version = combatdb.SchemaVersion + 1
+	newer.Spells = []*combatdb.Spell{{ID: "x", Name: "x"}}
+	raw, _ = json.Marshal(newer)
+	if _, err := Parse(bytes.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "newer") {
+		t.Fatalf("newer schema error: %v", err)
+	}
+
+	var empty combatdb.Database
+	empty.Schema.Name = "wizoracle.combatdb"
+	empty.Schema.Version = combatdb.SchemaVersion
+	raw, _ = json.Marshal(empty)
+	if _, err := Parse(bytes.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "no spells") {
+		t.Fatalf("empty export error: %v", err)
+	}
+}
+
+func TestResolvePathExplicitEnvAndDefaults(t *testing.T) {
+	if got, _ := ResolvePath("/tmp/explicit.json.gz"); got != "/tmp/explicit.json.gz" {
+		t.Fatalf("explicit path %q", got)
+	}
+	t.Setenv(EnvPath, "/tmp/env.json.gz")
+	if got, _ := ResolvePath(""); got != "/tmp/env.json.gz" {
+		t.Fatalf("env path %q", got)
+	}
+	t.Setenv(EnvPath, "")
+	dir := t.TempDir()
+	target := filepath.Join(dir, "combatdb.json.gz")
+	if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(cwd)
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	got, searched := ResolvePath("")
+	if got != "combatdb.json.gz" {
+		t.Fatalf("default candidate %q (searched %v)", got, searched)
+	}
+	if len(searched) == 0 {
+		t.Fatal("no searched paths reported")
+	}
+}
+
+func TestLookupRanksBestMatchDeterministically(t *testing.T) {
+	db := New(fixtureDB())
+	if got := db.LookupName("fire cat"); got == nil || got.ID != "Fire Cat" {
+		t.Fatalf("lookup fire cat: %#v", got)
+	}
+	if got := db.LookupName("  fire cat "); got == nil || got.ID != "Fire Cat" {
+		t.Fatalf("lookup sloppy case/outer-space: %#v", got)
+	}
+	if got := db.LookupName("fire  cat"); got != nil {
+		t.Fatalf("internal whitespace must not be normalized away: %#v", got)
+	}
+	if got := db.LookupName("not a spell"); got != nil {
+		t.Fatalf("unexpected match: %#v", got)
+	}
+}
+
+func TestSearchFilters(t *testing.T) {
+	db := New(fixtureDB())
+	results, total := db.Search(SearchQuery{Text: "fire"})
+	if total != 3 { // Fire Cat, Fire Elf, Fireblade
+		names := []string{}
+		for _, r := range results {
+			names = append(names, r.Name)
+		}
+		t.Fatalf("text fire total=%d names=%v", total, names)
+	}
+	results, total = db.Search(SearchQuery{School: "ice"})
+	if total != 1 || results[0].Name != "Blizzard" {
+		t.Fatalf("school ice total=%d %#v", total, results)
+	}
+	// Type "damage" rows carrying a direct estimate: Fire Cat, Fire Elf,
+	// Vampire, Tempest, Abominable Weaver.  Blizzard is AOE-typed; Heck
+	// Hound/Nested Hit/Locust Swarm have no direct aggregate.
+	_, total = db.Search(SearchQuery{Damaging: true, Type: "damage"})
+	if total != 5 {
+		t.Fatalf("damaging+damage type total=%d", total)
+	}
+	nonXPip := false
+	one, two := 1, 2
+	_, total = db.Search(SearchQuery{XPip: &nonXPip, MinCost: &one, MaxCost: &two})
+	if total != 2 { // Fire Cat costs 1, Fire Elf costs 2
+		t.Fatalf("pip cost filter total=%d", total)
+	}
+	zero := 0
+	_, total = db.Search(SearchQuery{MaxCost: &zero})
+	if total != 3 { // Fireblade is free; Tempest/Heck Hound are 0-regular-pip X-pip rows
+		t.Fatalf("zero-cost filter total=%d", total)
+	}
+	// Paging: offset beyond the end yields no results but keeps the total.
+	results, total = db.Search(SearchQuery{Offset: 500})
+	if total != 11 || len(results) != 0 {
+		t.Fatalf("paging total=%d results=%d", total, len(results))
+	}
+	// The page size is honored independently of the total match count.
+	results, total = db.Search(SearchQuery{Limit: 2})
+	if total != 11 || len(results) != 2 {
+		t.Fatalf("limited page total=%d results=%d", total, len(results))
+	}
+}
+
+func TestMapForecastInputDirectHybridDrainPerPipAndNonDamage(t *testing.T) {
+	db := New(fixtureDB())
+	byID := func(id string) *combatdb.Spell { return db.SpellByID(id) }
+
+	fixed := MapForecastInput(byID("Fire Cat"))
+	if !fixed.Supported || fixed.Type != InputDirectDamage {
+		t.Fatalf("fire cat supported=%v type=%s", fixed.Supported, fixed.Type)
+	}
+	if fixed.Spell.Min != 80 || fixed.Spell.Max != 120 || fixed.Spell.Accuracy != 75 {
+		t.Fatalf("fire cat input %#v", fixed.Spell)
+	}
+	if fixed.Spell.Type != "" {
+		t.Fatalf("direct damage keeps empty combat type, got %q", fixed.Spell.Type)
+	}
+	if fixed.Confidence != "medium" || fixed.Method == "" {
+		t.Fatalf("fire cat confidence/method %q %q", fixed.Confidence, fixed.Method)
+	}
+
+	aoe := MapForecastInput(byID("Blizzard"))
+	if !aoe.Supported {
+		t.Fatal("blizzard AOE direct damage must stay supported")
+	}
+	joined := strings.Join(aoe.Notes, " ")
+	if !strings.Contains(joined, "multiple enemies") {
+		t.Fatalf("AOE note missing: %v", aoe.Notes)
+	}
+
+	hybrid := MapForecastInput(byID("Fire Elf"))
+	if !hybrid.Supported || hybrid.Spell.Min != 100 || hybrid.Spell.Max != 100 {
+		t.Fatalf("hybrid direct portion %#v supported=%v", hybrid.Spell, hybrid.Supported)
+	}
+	if !strings.Contains(strings.Join(hybrid.Notes, " "), "over-time component excluded") {
+		t.Fatalf("hybrid must loudly note the excluded DOT: %v", hybrid.Notes)
+	}
+
+	drain := MapForecastInput(byID("Vampire"))
+	if drain.Supported || drain.Type != InputDrain {
+		t.Fatalf("drain supported=%v type=%s", drain.Supported, drain.Type)
+	}
+	if drain.Spell.Min != 335 {
+		t.Fatalf("drain reference damage missing: %#v", drain.Spell)
+	}
+
+	for _, id := range []string{"Tempest", "Heck Hound"} {
+		mapped := MapForecastInput(byID(id))
+		if mapped.Supported || mapped.Type != InputPerPip {
+			t.Fatalf("%s supported=%v type=%s", id, mapped.Supported, mapped.Type)
+		}
+		if mapped.Spell.Min != 0 || mapped.Spell.Max != 0 {
+			t.Fatalf("%s fabricated exact damage %#v", id, mapped.Spell)
+		}
+	}
+
+	dot := MapForecastInput(byID("Locust Swarm"))
+	if dot.Supported || dot.Type != InputOverTime {
+		t.Fatalf("pure DOT supported=%v type=%s", dot.Supported, dot.Type)
+	}
+
+	charm := MapForecastInput(byID("Fireblade"))
+	if charm.Supported || charm.Type != InputNonDamage {
+		t.Fatalf("charm supported=%v type=%s", charm.Supported, charm.Type)
+	}
+	if charm.Spell.Min != 0 || charm.Spell.Max != 0 {
+		t.Fatalf("non-damage spell fabricated damage %#v", charm.Spell)
+	}
+
+	complexMapped := MapForecastInput(byID("Nested Hit"))
+	if complexMapped.Supported || complexMapped.Type != InputComplex {
+		t.Fatalf("complex supported=%v type=%s", complexMapped.Supported, complexMapped.Type)
+	}
+	if complexMapped.Spell.Min != 0 {
+		t.Fatalf("complex spell fabricated exact damage %#v", complexMapped.Spell)
+	}
+	if !strings.Contains(strings.Join(complexMapped.Notes, " "), "combatdb:") {
+		t.Fatalf("database notes must propagate: %v", complexMapped.Notes)
+	}
+}
+
+func TestTierAndFusionLinks(t *testing.T) {
+	db := New(fixtureDB())
+	infos := db.TierInfos("celestial intervention - t01 - self")
+	if len(infos) != 1 || infos[0].GroupIndex != 0 {
+		t.Fatalf("tier infos %#v", infos)
+	}
+	group := db.TierGroup(0)
+	if group == nil || group.TierOneSpell == "" {
+		t.Fatalf("tier group %#v", group)
+	}
+
+	result := db.SpellByID("Abominable Weaver")
+	fusion := db.FusionForSpell(result)
+	if fusion == nil || fusion.ID != "Fusion-AbominableWeaver-Shadow" {
+		t.Fatalf("fusion for spell %#v", fusion)
+	}
+	producing := db.FusionsProducing("Abominable Weaver")
+	if len(producing) != 1 {
+		t.Fatalf("fusions producing %#v", producing)
+	}
+	using := db.FusionsUsing("Winters Web")
+	if len(using) != 1 || using[0].TemplateID != 1702700 {
+		t.Fatalf("fusions using %#v", using)
+	}
+}
+
+func TestNilDatabaseIsOfflineButNotFatal(t *testing.T) {
+	db := New(nil)
+	if db.LookupName("Fire Cat") != nil {
+		t.Fatal("nil db matched a spell")
+	}
+	if _, total := db.Search(SearchQuery{}); total != 0 {
+		t.Fatalf("nil db total=%d", total)
+	}
+	if got := MapForecastInput(nil); got.Supported {
+		t.Fatal("nil spell supported")
+	}
+}

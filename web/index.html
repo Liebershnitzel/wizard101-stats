@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101324">
+  <title>Duel Oracle &middot; Wizard101 Practice Arena</title>
+  <link rel="icon" href="art/fire.webp">
+  <link rel="preload" as="font" href="fonts/cinzel.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="fonts/source-sans-3.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="arena.css">
+  <script type="module" src="arena.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.3c-1.4 1-1.7 1.4-1.7 2.7m0 2.5v.1"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+    <symbol id="reticle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
+    <symbol id="magnifier" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M10.5 7v7M7 10.5h7M16 16l5 5"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0c1.5 9 3 10.5 12 12-9 1.5-10.5 3-12 12C10.5 15 9 13.5 0 12 9 10.5 10.5 9 12 0Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="sword" viewBox="0 0 24 24"><path d="m9 17 11-11V3h-3L6 14m-2-2 8 8m-5-3-4 4m-1-1 2 2"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5L12 2Zm0 1v18"/></symbol>
+    <symbol id="cards" viewBox="0 0 24 24"><rect x="8" y="3" width="13" height="17" rx="2" transform="rotate(9 14 11)"/><path d="m5 5-3 1 2.5 15 3-.4m7-13.4-3 4 2.3 3.5 3-3.3Z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path d="M5 20V10m7 10V4m7 16v-7" stroke-width="3"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 1 4 14h7l-1 9 10-14h-8Z"/></symbol>
+    <symbol id="math" viewBox="0 0 24 24"><path d="M3 7h7M6.5 3.5v7M14 7h7M4 15l5 5m0-5-5 5m10-4h7m-7 4h7"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="wordmark" src="art/wizard101.webp" alt="Wizard101">
+      <h1>Duel Oracle</h1>
+    </div>
+    <nav class="round-picker" aria-label="Practice rounds">
+      <button id="prev" class="round-button" aria-label="Previous round" title="Previous round [">
+        <svg class="icon flip"><use href="#arrow"/></svg>
+      </button>
+      <div class="round-info">
+        <h2 id="round" aria-live="polite"></h2>
+        <div id="track" class="track"></div>
+      </div>
+      <button id="next" class="round-button" aria-label="Next round" title="Next round ]">
+        <svg class="icon"><use href="#arrow"/></svg>
+      </button>
+    </nav>
+    <div class="tools">
+      <span class="mode">Practice duel</span>
+      <button class="log-button" id="log" aria-label="Battle log" title="Battle log">
+        <img src="art/book.webp" alt=""><span>Battle log</span>
+      </button>
+      <button id="help" class="plain" title="About this practice duel" aria-label="About this practice duel">
+        <svg class="icon"><use href="#info"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Wizard City practice arena">
+      <div class="city"></div>
+      <div class="circle"></div>
+      <div class="actor caster"><img src="art/wizard.webp" alt="Fire wizard"></div>
+      <button class="actor boss" data-enemy="nightshade" aria-label="Target Lord Nightshade">
+        <img src="art/nightshade.webp" alt="">
+      </button>
+      <button class="actor minion" data-enemy="guard" aria-label="Target Field Guard">
+        <img src="art/guard.webp" alt="">
+      </button>
+      <div class="plate player" id="player"></div>
+      <button class="plate enemy first" data-enemy="nightshade" id="nightshade"></button>
+      <button class="plate enemy second" data-enemy="guard" id="guard"></button>
+      <div class="turns" id="order" aria-label="Turn order"></div>
+    </section>
+
+    <section class="hand" aria-labelledby="hand-title">
+      <div class="hand-top">
+        <h2 id="hand-title"><svg class="icon"><use href="#cards"/></svg>Your hand</h2>
+        <span id="count"></span>
+        <span class="rule"></span>
+        <span class="hover-hint">Hover to preview <b>&middot;</b> Click to pin</span>
+        <span class="touch-hint">Tap a spell to preview</span>
+      </div>
+      <div id="spells" class="spells"></div>
+    </section>
+
+    <aside class="analysis" aria-labelledby="analysis-title">
+      <h2 class="section-title" id="analysis-title">Spell analysis</h2>
+      <button id="inspect" class="spell-info" title="View full card"></button>
+      <label class="target-picker">
+        <svg class="icon"><use href="#reticle"/></svg>
+        Target
+        <select id="target" aria-label="Forecast target"></select>
+        <svg class="icon"><use href="#down"/></svg>
+      </label>
+      <div class="forecast" aria-live="polite" aria-atomic="true" id="forecast"></div>
+      <div class="tabbar" role="tablist" aria-label="Analysis views">
+        <button role="tab" id="math-tab" aria-controls="results" aria-selected="true">
+          <svg class="icon"><use href="#math"/></svg>Damage math
+        </button>
+        <button role="tab" id="stats-tab" aria-controls="results" aria-selected="false" tabindex="-1">
+          <svg class="icon"><use href="#bars"/></svg>Battle stats
+        </button>
+      </div>
+      <section id="results" role="tabpanel" aria-labelledby="math-tab"></section>
+      <div class="analysis-actions">
+        <button class="gold-button" id="edit"><svg class="icon"><use href="#sliders"/></svg>Adjust stats</button>
+        <button class="text-button" id="formula">How is this calculated?</button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <h2 id="dialog-title"></h2>
+      <button id="close" class="plain" aria-label="Close"><svg class="icon"><use href="#cross"/></svg></button>
+    </div>
+    <div id="content"></div>
+  </dialog>
+  <noscript>Enable JavaScript for the interactive spell estimates and round controls.</noscript>
+</body>
+</html>

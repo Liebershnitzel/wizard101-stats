@@ -1,0 +1,214 @@
+# wiz-oracle
+
+## Wizard101 practice arena
+
+Run `go run ./cmd/arena` here and open <http://127.0.0.1:7357/>. On Windows,
+run `bin/arena.exe` and leave its console open. Use `-port 7360` if needed.
+The standalone build includes the art, fonts and calculator. No game, network
+connection or game files are needed. The existing `-demo` flag also serves
+this page when built from source; its sample JSON endpoints are independent.
+
+```sh
+GOOS=windows GOARCH=amd64 go build -o bin/arena.exe ./cmd/arena
+node --test web/forecast.test.mjs  # optional; Node 22.7+ for module detection
+```
+
+- Hover over a card to compare both targets. Click, tap or use `1`-`7` to pin
+  it. Select a creature for its breakdown, or the spell name for the full card.
+- Use `[` / `]`, the round diamonds or Battle log to explore five example
+  rounds. Turn order portraits open Battle stats.
+- Adjust stats edits the selected round in this tab, not the game. Resist is
+  per enemy and spell school. Reset this round or reload to discard edits.
+- The damage ranges are what-if estimates, not verified live outcomes. The
+  model spends pierce on shields before resist, multiplies percentage effects,
+  and rounds only the final hit. Critical multipliers are scenario inputs.
+  The classic printed spell values can differ from current game balance.
+
+**Art credits:** Wizard101 is copyright KingsIsle Entertainment, Inc. This is
+an unofficial fan dashboard. The original cards, wizard and creature renders,
+logo, icons, Wizard City panorama, parchment and star field are from KingsIsle's
+[Community Fan Kit](https://eu.wizard101.com/game/community/fansitekit).
+The arena floor is a custom composition using the kit's Spiral pattern,
+casting signs and parchment. The practice encounter uses the Wraith and Scarecrow
+renders for Lord Nightshade and Field Guard. Cinzel and Source Sans 3 are
+bundled under the SIL Open Font License (see `web/fonts/`).
+
+## Combat spell database (combatdb)
+
+The arena and the oracle prototype can hydrate practice/forecast spell data
+from the real game client files instead of the hardcoded classic printed
+values. `cmd/buildcombatdb` mines `Root.wad` into a self-contained JSON
+export: spells with decoded damage effects, tiered-spell groups, fusion
+definitions, creature identifiers and extraction diagnostics.
+
+### Generating the database
+
+```sh
+# from wiz-oracle/ — needs the game's Root.wad (read-only access)
+go run ./cmd/buildcombatdb -out .cache/combatdb.json.gz -report .cache/combatdb-report.json
+```
+
+`Root.wad` is auto-detected at the standard KingsIsle install path; override
+with `-wad <path>` or `WIZARD101_ROOT_WAD`. A cold build takes minutes and
+writes an extraction cache (default `.cache/combatdb-cache.json.gz`, override
+with `-cache`); rebuilding with a warm cache is fast. The report JSON records
+per-member extraction status — expect zero errors and a handful of warnings
+for non-standard record encodings. The output is deterministic for a given
+game build (~2.4 MB gzip, ~18k spells on the current client).
+
+### Serving it
+
+Both binaries take the same resolution order:
+
+1. `-combatdb <path>` (explicit; a missing/corrupt explicit path is fatal)
+2. `WIZORACLE_COMBATDB` environment variable
+3. `./combatdb.json.gz`, `./combatdb.json`, `./.cache/combatdb.json.gz`,
+   then the same names next to the executable and in the user cache dir
+
+Plain JSON or gzip are both accepted (sniffed by content, not extension).
+When no database is found the server starts normally with the classic
+practice data — `/api/combatdb/status` reports `loaded: false` and the paths
+that were searched.
+
+```sh
+./arena -combatdb .cache/combatdb.json.gz          # practice arena
+./oracle -demo -combatdb .cache/combatdb.json.gz   # oracle demo mode
+```
+
+### API endpoints
+
+| endpoint | meaning |
+|---|---|
+| `GET /api/combatdb/status` | loaded flag, searched paths, counts, extraction caveats |
+| `GET /api/spells?q=&school=&type=&damaging=&limit=&offset=` | search with totals and damage summaries |
+| `POST /api/spells/lookup {"names":[...]}` | batch exact-name match (case-insensitive) with full detail per name |
+| `GET /api/spells/{id}` | spell detail: decoded effects, damage decode, `forecast_input`, tier and fusion linkage |
+| `GET /api/fusions?q=&limit=` | fusion definitions with ingredient/result linkage |
+| `GET /api/tiered` | tiered spell groups and their member spells |
+| `POST /api/forecast` | accepts optional `spell_id` / `spell_name` (see below) |
+
+Spell endpoints return 503 when no database is loaded. Published snapshots
+(`GET /api/snapshot`, SSE) are additively enriched with a `combatdb` block
+keyed by exact card name; the live-duel schema itself is unchanged.
+
+### Forecast resolution and honest unsupported spells
+
+`POST /api/forecast` with `spell_id` or `spell_name` resolves the card from
+real client data: name, school, accuracy and damage min/max come from the
+database (the caller's `enchant` is preserved — enchanting is an
+application-time input). The response carries provenance notes identifying
+the source record.
+
+The mapping is deliberately conservative. Fixed-damage and single-pool
+random-container spells decode to exact or well-defined alternative ranges
+and are marked `supported` with a confidence level. **Drain, damage-over-time,
+X-pip per-pip scaling and complex conditional effects are refused**: the
+forecast returns HTTP 422 with the decoded evidence (`resolution`, `notes`)
+instead of fabricating an exact number the combat model cannot honestly
+evaluate. A plain forecast request without `spell_id`/`spell_name` is
+unchanged and works with or without a database.
+
+### Practice UI hydration
+
+On boot the arena POSTs the eight classic card names to `/api/spells/lookup`.
+Exact matches adopt the client-accurate numbers only when the server-side
+mapping is supported with high/medium confidence; dynamic cards (X-pip,
+drain, over-time) are never flattened into fake exact practice damage. The
+inspect dialog (click a spell name) shows a single provenance line — live
+client data with confidence and tier, or classic print. When the database is
+absent or unreachable the lookup fails silently and the classic printed
+values remain, so the standalone build works exactly as before.
+
+## Legacy prototype
+
+The remaining notes describe the separate `cmd/oracle` research prototype,
+not the practice arena. The prototype's live data and damage assumptions have
+not been verified.
+
+## Build
+
+On any machine with Go 1.21+:
+
+```sh
+# from wiz-oracle/
+GOOS=windows GOARCH=amd64 go build -o bin/oracle.exe ./cmd/oracle
+```
+
+Zero external dependencies — stdlib only (`debug/pe`, `syscall.LazyDLL`, SSE).
+
+## Run (Windows side)
+
+```sh
+# while the game is running and you're in a duel:
+oracle.exe -exe "C:\ProgramData\KingsIsle Entertainment\Wizard101\Bin\WizardGraphicalClient.exe"
+```
+
+Then open http://127.0.0.1:7357 — the dashboard updates live via SSE.
+
+Flags:
+
+| flag | default | meaning |
+|---|---|---|
+| `-exe` | (required) | game exe — source of the field-layout schema |
+| `-proc` | `WizardGraphicalClient.exe` | process name to attach |
+| `-pid` | | PID or name, if auto-find fails |
+| `-dueladdr` | | skip scanning: known duel object VA (hex) |
+| `-listen` | `127.0.0.1:7357` | dashboard bind |
+| `-poll` | `400ms` | memory poll interval |
+| `-caster` | auto | GID to predict for (auto = first player) |
+| `-demo` | | open the standalone practice UI with example rounds |
+| `-harvest` | | dump schema summary and exit |
+| `-field m_roundNum` | | resolve one member to (desc, offset, tag) |
+| `-classes` | | list all harvested class schemas |
+
+## How it works
+
+1. **Schema harvest** (`internal/schema`) — scans the exe's `.text` for the
+   DMLRecord registrar calls (`call 0x140252xxx` variant A, `call 0x14148c690`
+   variant B) and decodes `(classDescriptor, memberName, offset, typeTag)` —
+   219 classes / 2148 registration sites on this build. No hardcoded offsets:
+   the schema is re-harvested from whatever exe `-exe` points at, so layout
+   shifts across patches mostly self-heal.
+2. **Attach** (`internal/proc`) — `OpenProcess(PROCESS_VM_READ|QUERY)` +
+   `ReadProcessMemory`. Read-only; nothing is written, injected, or hooked.
+3. **Duel locate** (`internal/duel.LocateDuel`) — scans committed regions for
+   objects matching the duel signature (sane round number, valid participant
+   list, health bounds), then walks `m_flatParticipantList` → per-participant
+   stats/effects/hand.
+4. **Damage** (`internal/damage`) — stages: enchant → stat% → blades →
+   weaknesses → duel scalars → pierce/resist → shields → traps → flat →
+   clamps. Stage order is data-driven (`damage.Order`) so it can be
+   re-sequenced when validated against observed hits.
+5. **Dashboard** (`internal/server` + `web/`) — embedded SPA, SSE push,
+   `/api/snapshot` polling fallback.
+
+## Caveats / roadmap
+
+- **List/card layout is heuristic** — the DML list container is decoded by
+  trying plausible `{items,count}` layouts; card *names* need the spell
+  template table (template IDs work today).
+- **Damage order is community-canonical**, not yet validated against live
+  hits. Compare predicted vs. observed numbers; if a discrepancy shows up,
+  reorder `damage.Order` (it's a slice, not compiled-in).
+- **RTTI** exists only for third-party libs (CryptoPP/TinyXML/Opcode); KI
+  classes are identified by signature + schema, not vtables.
+- **Hover overlay** (in-game tooltip injection) is intentionally not built:
+  read-only attach keeps this on the safe side of anti-cheat.
+
+## Layout
+
+```
+cmd/oracle/          main binary
+cmd/arena/           standalone practice arena
+cmd/buildcombatdb/   Root.wad -> combatdb JSON exporter
+cmd/colscan/         dev tool: dump MSVC COLs in the exe
+internal/pe/         PE image / sections / VA<->offset
+internal/proc/       Reader iface; FileReader (offline) + ProcessReader (Windows)
+internal/schema/     DMLRecord registrar harvester (variants A+B)
+internal/rtti/       MSVC RTTI walk (third-party classes only)
+internal/duel/       object model + live reader
+internal/damage/     CombatResolver pipeline port
+internal/combatdb/   exported database schema types
+internal/spelldb/    combatdb loader, indexes, search, conservative combat mapping
+internal/server/     SSE + embedded dashboard + spell/forecast endpoints
+```

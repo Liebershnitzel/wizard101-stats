@@ -1,0 +1,33 @@
+package web
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestHandlerServesEmbeddedPracticeAssets(t *testing.T) {
+	handler := Handler()
+	for _, path := range []string{
+		"/", "/arena.js", "/forecast.js", "/arena.css",
+		"/art/fire.webp", "/fonts/cinzel.woff2",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d", path, rec.Code)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/arena.js", nil))
+	body, err := io.ReadAll(rec.Result().Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"/api/forecast"`) {
+		t.Fatal("embedded arena.js does not post to /api/forecast")
+	}
+}

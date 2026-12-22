@@ -1,0 +1,7 @@
+/bin/
+/oracle
+/arena
+*.exe
+/.cache/
+/.practice-check/
+/go.mod.tmp

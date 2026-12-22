@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "name": "fixed direct hit reverse-solves fire resist",
+  "description": "A controlled fixture: a fixed 100-point Fire hit lands for 60, which is consistent with raw Fire resist near 40 when flat resist and block are treated as known/zero.",
+  "observations": [
+    {
+      "id": "fixture-hit-1",
+      "encounter_id": "fixture-duel",
+      "round": 1,
+      "sequence": 1,
+      "state": {
+        "spell": {
+          "template_id": 900001,
+          "name": "Fixture Bolt",
+          "school": "Fire",
+          "min": 100,
+          "max": 100,
+          "accuracy": 100,
+          "evidence": {
+            "label": "observed",
+            "confidence": "high",
+            "detail": "controlled fixture spell template"
+          }
+        },
+        "caster": {
+          "participant_id": "fixture-caster",
+          "level": 100,
+          "evidence": {
+            "label": "observed",
+            "confidence": "high",
+            "detail": "controlled fixture caster has no damage modifiers"
+          }
+        },
+        "target": {
+          "participant_id": "fixture-target",
+          "level": 100,
+          "evidence": {
+            "label": "observed",
+            "confidence": "high",
+            "detail": "controlled fixture target; hidden defensive stats intentionally omitted"
+          }
+        },
+        "rules": {
+          "damage_curve": {
+            "limit": 2,
+            "k0": 190,
+            "n0": -40
+          },
+          "resist_curve": {
+            "limit": 1.25,
+            "k0": 120,
+            "n0": -20
+          },
+          "global_factor": 1,
+          "scalar_pierce": 1,
+          "truncate_each_step": true,
+          "rounding": {
+            "mode": "truncate",
+            "quantum": 1,
+            "each_step": true
+          },
+          "duplicate_mode": "variant",
+          "critical": {
+            "critical_level_divisor": 100,
+            "block_level_divisor": 100,
+            "critical_scalar_divisor": 3,
+            "block_scalar_divisor": 3,
+            "critical_min": 0,
+            "critical_max": 0.95,
+            "block_min": 0,
+            "block_max": 0.95
+          }
+        }
+      },
+      "hidden": [
+        "resist"
+      ],
+      "outcome": {
+        "hit": true,
+        "damage": 60,
+        "critical": false,
+        "evidence": {
+          "label": "observed",
+          "confidence": "high",
+          "detail": "controlled fixture final damage"
+        }
+      },
+      "evidence": {
+        "label": "observed",
+        "confidence": "high",
+        "detail": "controlled fixture linkage"
+      }
+    }
+  ]
+}
