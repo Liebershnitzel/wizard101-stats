@@ -20,8 +20,8 @@ const SCHOOL_IDS = {
   0: "", 1: "Fire", 2: "Ice", 3: "Storm", 4: "Myth", 5: "Life",
   6: "Death", 7: "Balance", 8: "Star", 9: "Sun", 10: "Moon", 11: "Shadow",
 };
-const SCHOOL_ART = new Set(["fire", "ice", "storm", "life", "death"]);
-const SCHOOL_SVG = new Set(["myth", "balance", "shadow", "star", "sun", "moon"]);
+const SCHOOL_ART = new Set(["fire", "ice", "storm", "myth", "life", "death", "balance"]);
+const SCHOOL_SVG = new Set(["shadow", "star", "sun", "moon"]);
 const SCHOOL_GLYPH = {
   fire: "F", ice: "I", storm: "S", myth: "M", life: "L", death: "D",
   balance: "B", shadow: "S", star: "★", sun: "☼", moon: "☾",
@@ -29,6 +29,106 @@ const SCHOOL_GLYPH = {
 const CLASSIC_CARD_ART = new Set([
   "fire-cat", "storm-shark", "helephant", "blizzard", "sunbird", "banshee", "centaur", "phoenix",
 ]);
+const KIT_CARD_ART = new Set([
+  "balefrost", "blood-bat", "colossus", "cyclops", "dark-sprite", "darkwind", "donate-power",
+  "doom-and-gloom", "dream-shield", "earthquake", "evil-snowman", "feint", "fire-dragon",
+  "fire-elf", "frost-beetle", "frost-giant", "ghoul", "glacial-shield", "hydra", "imp",
+  "legend-shield", "leprechaun", "lightning-bats", "locust-swarm", "minotaur", "myth-trap",
+  "orthrus", "power-nova", "rebirth", "sanctuary", "satyr", "scarab", "scarecrow", "scorpion",
+  "snow-serpent", "spectral-blast", "sprite", "storm-lord", "stormzilla", "thermic-shield",
+  "thunder-snake", "time-of-legend", "troll", "volcanic-shield", "weakness", "windstorm",
+  "wraith", "wyldfire",
+]);
+const CARD_ALIASES = {
+  nova: "power-nova",
+  bloodbat: "blood-bat",
+  firedragon: "fire-dragon",
+  frostgiant: "frost-giant",
+  stormlord: "storm-lord",
+  thundersnake: "thunder-snake",
+  doomandgloom: "doom-and-gloom",
+};
+const CREATURE_ART = new Set([
+  "banshee", "blood-bat", "boar", "captain-roderick", "cat-thug", "catherine-the-cook",
+  "crab-rock-star", "cyclops-bald-blue", "cyclops-bald-red", "cyclops-blue", "cyclops-red",
+  "dryad", "fairy", "fire-cat", "firewing", "frost-giant", "ghost", "ghoul", "goblin",
+  "green-man", "heckhound", "humongofrog", "hydra", "ice-serpent", "jacques-the-scratcher",
+  "krok", "krok-pharaoh", "krokomummy", "leprechaun", "lightning-bat", "mooshu-emperor",
+  "pixie", "scarecrow", "sea-monster-king", "sea-monster-scientist", "seraph", "sprite",
+  "steel-golem", "storm-shark", "stormzilla", "thunder-snake", "treant", "triton", "unicorn",
+  "vampire", "wraith",
+]);
+const ENEMY_KEYWORDS = [
+  ["nightshade", "art/nightshade.webp"],
+  ["field guard", "art/guard.webp"],
+  ["krok pharaoh", "art/creatures/krok-pharaoh.webp"],
+  ["pharaoh", "art/creatures/krok-pharaoh.webp"],
+  ["krokomummy", "art/creatures/krokomummy.webp"],
+  ["mummy", "art/creatures/krokomummy.webp"],
+  ["krok", "art/creatures/krok.webp"],
+  ["sea monster king", "art/creatures/sea-monster-king.webp"],
+  ["sea monster", "art/creatures/sea-monster-scientist.webp"],
+  ["frost giant", "art/creatures/frost-giant.webp"],
+  ["storm shark", "art/creatures/storm-shark.webp"],
+  ["stormzilla", "art/creatures/stormzilla.webp"],
+  ["thunder snake", "art/creatures/thunder-snake.webp"],
+  ["lightning bat", "art/creatures/lightning-bat.webp"],
+  ["blood bat", "art/creatures/blood-bat.webp"],
+  ["fire cat", "art/creatures/fire-cat.webp"],
+  ["ice serpent", "art/creatures/ice-serpent.webp"],
+  ["steel golem", "art/creatures/steel-golem.webp"],
+  ["golem", "art/creatures/steel-golem.webp"],
+  ["green man", "art/creatures/green-man.webp"],
+  ["cat thug", "art/creatures/cat-thug.webp"],
+  ["crab", "art/creatures/crab-rock-star.webp"],
+  ["emperor", "art/creatures/mooshu-emperor.webp"],
+  ["roderick", "art/creatures/captain-roderick.webp"],
+  ["jacques", "art/creatures/jacques-the-scratcher.webp"],
+  ["catherine", "art/creatures/catherine-the-cook.webp"],
+  ["cromshell", "art/creatures/thomas-cromshell.webp"],
+  ["cyclops", "art/creatures/cyclops-red.webp"],
+  ["banshee", "art/creatures/banshee.webp"],
+  ["ghoul", "art/creatures/ghoul.webp"],
+  ["vampire", "art/creatures/vampire.webp"],
+  ["wraith", "art/creatures/wraith.webp"],
+  ["scarecrow", "art/creatures/scarecrow.webp"],
+  ["hydra", "art/creatures/hydra.webp"],
+  ["triton", "art/creatures/triton.webp"],
+  ["treant", "art/creatures/treant.webp"],
+  ["goblin", "art/creatures/goblin.webp"],
+  ["boar", "art/creatures/boar.webp"],
+  ["ghost", "art/creatures/ghost.webp"],
+  ["leprechaun", "art/creatures/leprechaun.webp"],
+  ["heckhound", "art/creatures/heckhound.webp"],
+  ["humongofrog", "art/creatures/humongofrog.webp"],
+  ["frog", "art/creatures/humongofrog.webp"],
+  ["seraph", "art/creatures/seraph.webp"],
+  ["dryad", "art/creatures/dryad.webp"],
+  ["fairy", "art/creatures/fairy.webp"],
+  ["pixie", "art/creatures/pixie.webp"],
+  ["sprite", "art/creatures/sprite.webp"],
+  ["unicorn", "art/creatures/unicorn.webp"],
+  ["firewing", "art/creatures/firewing.webp"],
+  ["titan", "art/creatures/stormzilla.webp"],
+];
+const SCHOOL_BOSS_ART = {
+  fire: "art/creatures/firewing.webp",
+  ice: "art/creatures/frost-giant.webp",
+  storm: "art/creatures/stormzilla.webp",
+  myth: "art/creatures/cyclops-red.webp",
+  life: "art/creatures/treant.webp",
+  death: "art/nightshade.webp",
+  balance: "art/creatures/krok-pharaoh.webp",
+};
+const SCHOOL_MOB_ART = {
+  fire: "art/creatures/heckhound.webp",
+  ice: "art/creatures/ice-serpent.webp",
+  storm: "art/creatures/triton.webp",
+  myth: "art/creatures/goblin.webp",
+  life: "art/creatures/green-man.webp",
+  death: "art/creatures/ghoul.webp",
+  balance: "art/creatures/krok.webp",
+};
 const FAMILY_LABEL = {
   direct_damage: "",
   healing: "Heal",
@@ -61,9 +161,43 @@ const schoolBadge = school => {
   const glyph = SCHOOL_GLYPH[key] || "?";
   return `<span class="school-crest sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}" aria-label="${escapeHTML(s)}">${glyph}</span>`;
 };
-const cardArtSlug = name => {
-  const slug = slugify(name);
-  return CLASSIC_CARD_ART.has(slug) ? slug : "";
+const cardArtPath = name => {
+  const clean = String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  let slug = slugify(clean);
+  slug = CARD_ALIASES[slug] || slug;
+  if (CLASSIC_CARD_ART.has(slug)) return `art/${slug}.jpg`;
+  if (KIT_CARD_ART.has(slug)) return `art/cards/${slug}.webp`;
+  return "";
+};
+const creatureArtPath = name => {
+  const clean = String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  let slug = slugify(clean);
+  slug = CARD_ALIASES[slug] || slug;
+  if (CREATURE_ART.has(slug)) return `art/creatures/${slug}.webp`;
+  return "";
+};
+const wizardArt = school => {
+  const key = schoolName(school).toLowerCase();
+  return SCHOOL_ART.has(key) ? `art/wizards/${key}.webp` : "art/wizard.webp";
+};
+const wizardHeadArt = school => {
+  const key = schoolName(school).toLowerCase();
+  return SCHOOL_ART.has(key) ? `art/wizards/${key}-head.webp` : "art/wizard-head.webp";
+};
+const enemyArtFor = (enemy, idx) => {
+  const lower = String(enemy?.name || "").toLowerCase();
+  for (const [kw, path] of ENEMY_KEYWORDS) {
+    if (lower.includes(kw)) return path;
+  }
+  const sch = schoolName(enemy?.school_id ?? enemy?.school).toLowerCase();
+  if (enemy?.is_boss || idx === 0) return SCHOOL_BOSS_ART[sch] || "art/nightshade.webp";
+  return SCHOOL_MOB_ART[sch] || "art/guard.webp";
+};
+const enemyHeadArtFor = (enemy, idx) => {
+  const art = enemyArtFor(enemy, idx);
+  if (art === "art/nightshade.webp") return "art/nightshade-head.webp";
+  if (art === "art/guard.webp") return "art/guard-head.webp";
+  return art;
 };
 
 // Standalone fallback battle when no live duel snapshot has been pushed yet.
@@ -243,7 +377,8 @@ function liveContext() {
       enchanted: Boolean(card.enchant_id),
       spellType,
       supported: t0 ? t0.supported !== false : true,
-      artSlug: cardArtSlug(card.name),
+      artPath: cardArtPath(card.name),
+      creatureArt: creatureArtPath(card.name),
     };
   });
   return { d, player, allies, enemies, preds, cards };
@@ -332,10 +467,13 @@ function synthCardInner(card) {
   const fam = FAMILY_LABEL[card.spellType] || "";
   const valText = card.high > 0 ? range([card.low, card.high]) : (fam || "—");
   const sub = card.enchanted ? "Enchanted" : (card.accuracy ? `${Math.round(card.accuracy)}% acc` : card.school);
+  const artInner = card.creatureArt
+    ? `<img class="sc-creature" src="${card.creatureArt}" alt=""><span class="sc-school-corner">${schoolBadge(card.school)}</span>`
+    : schoolBadge(card.school);
   return `<span class="sc-title">${escapeHTML(card.name)}</span>
     <span class="sc-art sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}">
       <span class="sc-pips">${card.cost}</span>
-      ${schoolBadge(card.school)}
+      ${artInner}
       ${fam ? `<span class="sc-fam">${escapeHTML(fam)}</span>` : ""}
     </span>
     <span class="sc-foot">${valText}<small>${escapeHTML(sub)}</small></span>`;
@@ -386,13 +524,15 @@ function renderBattle() {
 
   if (isLiveMode()) {
     const { player, enemies, allies, cards } = liveContext();
+    const casterImg = document.querySelector(".actor.caster img");
+    if (casterImg) casterImg.src = wizardArt(player.school_id);
     $("player").innerHTML = plateHTML(player, true);
     const shownEnemies = enemies.slice(0, 4);
     const slotClasses = ["first", "second", "third", "fourth"];
     const actorClasses = ["boss", "minion", "enemy-3", "enemy-4"];
     enemiesEl.innerHTML = shownEnemies.map((e, i) => {
       const id = beliefKey(e);
-      const art = (e.is_boss || i === 0) ? "art/nightshade.webp" : "art/guard.webp";
+      const art = enemyArtFor(e, i);
       return `<button class="actor ${actorClasses[i]}" data-target="${escapeHTML(id)}" aria-label="Target ${escapeHTML(e.name || id)}">
           <img src="${art}" alt="">
         </button>
@@ -405,7 +545,7 @@ function renderBattle() {
     const orderUnits = [player, ...shownEnemies];
     $("order").innerHTML = `<div><small>Turn order</small><strong>${player.is_player ? "Your side" : "Battle"}</strong></div>
       <div class="turn-sequence">${orderUnits.map((u, i) => {
-        const img = u.is_player ? "art/wizard-head.webp" : ((u.is_boss || i === 1) ? "art/nightshade-head.webp" : "art/guard-head.webp");
+        const img = u.is_player ? wizardHeadArt(u.school_id) : enemyHeadArtFor(u, i - 1);
         return `<button class="turn ${i === 0 ? "active" : ""}" data-turn="${escapeHTML(beliefKey(u))}" title="${i + 1}. ${escapeHTML(u.name || beliefKey(u))}">
           <img src="${img}" alt="${escapeHTML(u.name || "")}"></button>`;
       }).join(icon("arrow"))}</div>`;
@@ -425,16 +565,18 @@ function renderBattle() {
     $("count").textContent = `${ready} of ${cards.length} ready`;
     $("spells").innerHTML = cards.map((c, idx) => {
       const short = Math.max(0, c.cost - livePipTotal(player, c.school));
-      if (c.artSlug) {
+      if (c.artPath) {
         const badge = c.enchanted ? `<span class="card-badge">Ench</span>` : "";
         return `<button class="spell ${short ? "unready" : ""}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-          aria-label="${escapeHTML(c.name)}">${badge}<img src="art/${c.artSlug}.jpg" alt="${escapeHTML(c.name)}"></button>`;
+          aria-label="${escapeHTML(c.name)}">${badge}<img src="${c.artPath}" alt="${escapeHTML(c.name)}"></button>`;
       }
       return `<button class="spell synth-card ${short ? "unready" : ""}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
         aria-label="${escapeHTML(c.name)}">${synthCardInner(c)}</button>`;
     }).join("");
   } else {
     const { wizard, enemies, hand } = standaloneBattle;
+    const casterImg = document.querySelector(".actor.caster img");
+    if (casterImg) casterImg.src = "art/wizard.webp";
     $("player").innerHTML = plateHTML(wizard, false);
     const slotClasses = ["first", "second"];
     const actorClasses = ["boss", "minion"];
@@ -596,9 +738,11 @@ function renderLiveAnalysis(card, ctx) {
   }
 
   // Spell header button.
-  const thumb = card.artSlug
-    ? `<span class="thumb"><img src="art/${card.artSlug}.jpg" alt=""></span>`
-    : `<span class="thumb synth-thumb">${schoolBadge(card.school)}</span>`;
+  const thumb = card.artPath
+    ? `<span class="thumb"><img src="${card.artPath}" alt=""></span>`
+    : card.creatureArt
+      ? `<span class="thumb synth-thumb"><img class="sc-creature" src="${card.creatureArt}" alt=""></span>`
+      : `<span class="thumb synth-thumb">${schoolBadge(card.school)}</span>`;
   const famTxt = FAMILY_LABEL[card.spellType] ? ` <b>&middot;</b> ${FAMILY_LABEL[card.spellType]}` : "";
   $("inspect").innerHTML = `${thumb}<span><strong>${escapeHTML(card.name)}</strong>
     <small>${schoolBadge(card.school)}${escapeHTML(card.school)} <b>&middot;</b> ${card.cost} pip${card.cost === 1 ? "" : "s"}${famTxt}</small></span>${icon("magnifier")}`;
@@ -880,8 +1024,8 @@ function inspectSpell() {
     const { player, enemies, allies } = liveContext();
     const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
     const pool = isHeal ? allies : enemies;
-    const art = card.artSlug
-      ? `<img src="art/${card.artSlug}.jpg" alt="${escapeHTML(card.name)}">`
+    const art = card.artPath
+      ? `<img src="${card.artPath}" alt="${escapeHTML(card.name)}">`
       : `<div class="spell synth-card">${synthCardInner(card)}</div>`;
     const rows = pool.map(p => {
       const tp = card.pred?.targets?.find(t => t.gid === p.gid);

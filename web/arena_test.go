@@ -12,7 +12,11 @@ func TestHandlerServesEmbeddedPracticeAssets(t *testing.T) {
 	handler := Handler()
 	for _, path := range []string{
 		"/", "/arena.js", "/forecast.js", "/arena.css",
-		"/art/fire.webp", "/fonts/cinzel.woff2",
+		"/art/fire.webp", "/art/myth.webp", "/art/balance.webp",
+		"/art/cards/minotaur.webp", "/art/cards/satyr.webp", "/art/cards/fire-elf.webp",
+		"/art/wizards/storm.webp", "/art/wizards/storm-head.webp",
+		"/art/creatures/krok-pharaoh.webp", "/art/creatures/vampire.webp",
+		"/fonts/cinzel.woff2",
 	} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
