@@ -26,8 +26,8 @@ var positionalSchools = [7]combat.School{
 	combat.SchoolStorm,   // 6
 }
 
-// SchoolFromID maps the dashboard school ID convention (internal/server/web/index.html)
-// onto combat.School.  ID 0 ("any"/universal) maps to empty string.
+// SchoolFromID maps the numeric dashboard school ID convention onto
+// combat.School.  ID 0 ("any"/universal) maps to empty string.
 func SchoolFromID(id int) combat.School {
 	switch id {
 	case 1:

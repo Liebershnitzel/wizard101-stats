@@ -185,13 +185,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	})
 }
 
-// Run serves until the process exits.
+// Run serves the unified Duel Oracle dashboard until the process exits.
 func (s *Server) Run() error {
-	return s.run(http.FileServer(http.FS(webFS())))
+	return s.run(practice.Handler())
 }
 
-// RunDemo keeps the sample JSON and event endpoints available for development.
-// The practice page has its own editable rounds and does not consume either feed.
+// RunDemo keeps the sample JSON and event endpoints available for development
+// using the same unified Duel Oracle UI.
 func (s *Server) RunDemo() error {
 	return s.run(practice.Handler())
 }

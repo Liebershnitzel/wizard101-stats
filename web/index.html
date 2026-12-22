@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101324">
-  <title>Duel Oracle &middot; Wizard101 Practice Arena</title>
+  <title>Duel Oracle &middot; Wizard101 Battle Monitor</title>
   <link rel="icon" href="art/fire.webp">
   <link rel="preload" as="font" href="fonts/cinzel.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="font" href="fonts/source-sans-3.woff2" type="font/woff2" crossorigin>
@@ -16,7 +16,6 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.3 2.3c-1.4 1-1.7 1.4-1.7 2.7m0 2.5v.1"/></symbol>
     <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
     <symbol id="reticle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
     <symbol id="magnifier" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="M10.5 7v7M7 10.5h7M16 16l5 5"/></symbol>
     <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0c1.5 9 3 10.5 12 12-9 1.5-10.5 3-12 12C10.5 15 9 13.5 0 12 9 10.5 10.5 9 12 0Z" fill="currentColor" stroke="none"/></symbol>
@@ -34,43 +33,29 @@
       <img class="wordmark" src="art/wizard101.webp" alt="Wizard101">
       <h1>Duel Oracle</h1>
     </div>
-    <nav class="round-picker" aria-label="Practice rounds">
-      <button id="prev" class="round-button" aria-label="Previous round" title="Previous round [">
-        <svg class="icon flip"><use href="#arrow"/></svg>
-      </button>
-      <div class="round-info">
-        <h2 id="round" aria-live="polite"></h2>
-        <div id="track" class="track"></div>
-      </div>
-      <button id="next" class="round-button" aria-label="Next round" title="Next round ]">
-        <svg class="icon"><use href="#arrow"/></svg>
-      </button>
-    </nav>
+    <div class="battle-header">
+      <h2 id="battle-title">Overall Battle</h2>
+      <div id="battle-status" class="battle-status"><span class="status-dot" id="status-dot"></span><span id="status-text">Auto-calculated</span></div>
+    </div>
     <div class="tools">
-      <span class="mode">Practice duel</span>
-      <button class="log-button" id="log" aria-label="Battle log" title="Battle log">
+      <span class="mode" id="mode-badge">Auto stats</span>
+      <button class="log-button" id="log" aria-label="Battle log" title="Battle log &amp; inferred stats">
         <img src="art/book.webp" alt=""><span>Battle log</span>
       </button>
-      <button id="help" class="plain" title="About this practice duel" aria-label="About this practice duel">
+      <button id="help" class="plain" title="About Duel Oracle" aria-label="About Duel Oracle">
         <svg class="icon"><use href="#info"/></svg>
       </button>
     </div>
   </header>
 
   <main>
-    <section class="stage" aria-label="Wizard City practice arena">
+    <section class="stage" id="stage" aria-label="Wizard City duel arena">
       <div class="city"></div>
       <div class="circle"></div>
-      <div class="actor caster"><img src="art/wizard.webp" alt="Fire wizard"></div>
-      <button class="actor boss" data-enemy="nightshade" aria-label="Target Lord Nightshade">
-        <img src="art/nightshade.webp" alt="">
-      </button>
-      <button class="actor minion" data-enemy="guard" aria-label="Target Field Guard">
-        <img src="art/guard.webp" alt="">
-      </button>
+      <div class="actor caster"><img src="art/wizard.webp" alt="Your wizard"></div>
       <div class="plate player" id="player"></div>
-      <button class="plate enemy first" data-enemy="nightshade" id="nightshade"></button>
-      <button class="plate enemy second" data-enemy="guard" id="guard"></button>
+      <div id="enemies"></div>
+      <div id="hit-labels"></div>
       <div class="turns" id="order" aria-label="Turn order"></div>
     </section>
 
@@ -105,7 +90,6 @@
       </div>
       <section id="results" role="tabpanel" aria-labelledby="math-tab"></section>
       <div class="analysis-actions">
-        <button class="gold-button" id="edit"><svg class="icon"><use href="#sliders"/></svg>Adjust stats</button>
         <button class="text-button" id="formula">How is this calculated?</button>
       </div>
     </aside>
@@ -118,6 +102,6 @@
     </div>
     <div id="content"></div>
   </dialog>
-  <noscript>Enable JavaScript for the interactive spell estimates and round controls.</noscript>
+  <noscript>Enable JavaScript for the interactive spell forecasts and live battle monitor.</noscript>
 </body>
 </html>

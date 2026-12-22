@@ -43,8 +43,8 @@ var (
 	audit     = flag.Bool("stats-audit", false, "audit binary evidence for stat/pip/container decoding (plus live dump when -pid or -dueladdr given)")
 	objAudit  = flag.Bool("object-audit", false, "audit binary evidence for card/hanging-effect object decoding")
 	scanAudit = flag.Bool("scan-audit", false, "attach read-only and print all duel candidate validation reports")
-	demo      = flag.Bool("demo", false, "open the practice arena with editable example rounds")
-	demoLive  = flag.Bool("demo-live", false, "serve the live monitor dashboard (internal/server/web) with synthetic PvE duel, spell families, beliefs, and battle log")
+	demo      = flag.Bool("demo", false, "serve the unified Duel Oracle UI with synthetic PvE battle, auto-inferred stats, spell families, and battle log")
+	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
 	poll      = flag.Duration("poll", 400*time.Millisecond, "state poll interval")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
@@ -75,10 +75,8 @@ func attachCombatDB(srv *server.Server) {
 func main() {
 	flag.Parse()
 	switch {
-	case *demo:
+	case *demo, *demoLive:
 		runDemo()
-	case *demoLive:
-		runDemoLive()
 	case *scanAudit:
 		runScanAudit()
 	case *harvest, *field != "", *classes, *audit, *objAudit:
@@ -471,56 +469,7 @@ func runLive() {
 }
 
 func runDemo() {
-	d := &duel.Duel{
-		DuelID: 0xdeadbeef, Round: 3, IsPVP: true,
-		ScalarDamage: 1.0, ScalarPierce: 1.0, ResistLimit: 100,
-	}
-	caster := duel.Participant{
-		GID: 0x1001, TeamID: 0, IsPlayer: true, Name: "You (Fire)",
-		HP: 3200, MaxHP: 4000, SchoolID: 1,
-		Pips:  duel.PipSet{Normal: 4, Power: 2},
-		Stats: duel.Stats{DamagePct: 95, Pierce: 22, StatDamage: 95, StatPierce: 22, CritRating: 380, BlockRating: 60},
-		Effects: []duel.Effect{
-			{Kind: "charm", Name: "Fire Blade", AmountPct: 35, DamageType: 1},
-			{Kind: "charm", Name: "Elemental Blade", AmountPct: 35},
-			{Kind: "charm", Name: "Weakness", AmountPct: -25},
-		},
-		Hand: []duel.Card{
-			{Name: "Helephant", TemplateID: 101, BaseMin: 625, BaseMax: 705, DamageType: 1, PipCost: 6},
-			{Name: "Meteor Strike", TemplateID: 102, BaseMin: 305, BaseMax: 345, DamageType: 1, PipCost: 4},
-			{Name: "Frost Giant (off)", TemplateID: 103, BaseMin: 475, BaseMax: 475, DamageType: 2, PipCost: 5},
-		},
-		MaxHandSize: 7,
-	}
-	e1 := duel.Participant{
-		GID: 0x2001, TeamID: 1, Name: "Storm Titan", IsMonster: true,
-		HP: 9000, MaxHP: 14000, SchoolID: 3,
-		Pips:  duel.PipSet{Normal: 6},
-		Stats: duel.Stats{ResistPct: 48, StatResist: 48, StatDamage: 120, BlockRating: 500},
-		Effects: []duel.Effect{
-			{Kind: "ward", Name: "Fire Trap", AmountPct: 30, DamageType: 1},
-			{Kind: "ward", Name: "Shield -80%", AmountPct: -80},
-		},
-	}
-	e2 := duel.Participant{
-		GID: 0x2002, TeamID: 1, Name: "Minion Lancer", IsMinion: true,
-		HP: 800, MaxHP: 1500, SchoolID: 6,
-		Stats: duel.Stats{ResistPct: 12, StatResist: 12},
-	}
-	d.Participants = []duel.Participant{caster, e1, e2}
-
-	srv := server.New(*listen)
-	attachCombatDB(srv)
-	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
-	go func() {
-		for {
-			srv.Publish(eng.ProcessSnapshot(d, caster.GID))
-			time.Sleep(time.Second)
-		}
-	}()
-	if err := srv.RunDemo(); err != nil {
-		fatal("server: %v", err)
-	}
+	runDemoLive()
 }
 
 func builtInDemoSpellDB() *spelldb.DB {
