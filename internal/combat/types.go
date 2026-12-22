@@ -44,11 +44,16 @@ const (
 type EffectKind string
 
 const (
-	Charm  EffectKind = "charm"
-	Ward   EffectKind = "ward"
-	Aura   EffectKind = "aura"
-	Prism  EffectKind = "prism"
-	Absorb EffectKind = "absorb"
+	Charm         EffectKind = "charm"
+	Ward          EffectKind = "ward"
+	Aura          EffectKind = "aura"
+	Prism         EffectKind = "prism"
+	Absorb        EffectKind = "absorb"
+	PierceCharm   EffectKind = "pierce_charm"
+	AccuracyCharm EffectKind = "accuracy_charm"
+	HealCharm     EffectKind = "heal_charm"
+	HealWard      EffectKind = "heal_ward"
+	HealAbsorb    EffectKind = "heal_absorb"
 )
 
 // Effect is one hanging combat modifier.
@@ -70,13 +75,14 @@ const (
 // Variant is empty, a compatibility identity is derived from kind, name,
 // school, amount, and conversion target.
 type Effect struct {
-	Name      string     `json:"name,omitempty"`
-	Kind      EffectKind `json:"kind"`
-	Amount    float64    `json:"amount"`           // signed percent; wards: negative shield, positive trap
-	School    School     `json:"school,omitempty"` // empty is universal
-	ConvertTo School     `json:"convert_to,omitempty"`
-	Order     int        `json:"order"` // insertion order, larger is newer
-	Variant   string     `json:"variant,omitempty"`
+	Name         string     `json:"name,omitempty"`
+	Kind         EffectKind `json:"kind"`
+	Amount       float64    `json:"amount"`           // signed percent; wards: negative shield, positive trap
+	School       School     `json:"school,omitempty"` // empty is universal
+	ConvertTo    School     `json:"convert_to,omitempty"`
+	Order        int        `json:"order"` // insertion order, larger is newer
+	Variant      string     `json:"variant,omitempty"`
+	OverTimeOnly bool       `json:"over_time_only,omitempty"` // triggers only on periodic DoT/HoT ticks
 }
 
 func sameSchool(a, b School) bool {
@@ -140,14 +146,18 @@ type Caster struct {
 	// CriticalBonus is a flat critical chance addition in percent points (for
 	// example Vengeance), applied after the rating/level ratio and before the
 	// critical median clamp. It is not added to the Critical rating itself.
-	CriticalBonus    float64            `json:"critical_bonus,omitempty"`
-	HealOut          float64            `json:"heal_out,omitempty"`
-	DamageBySchool   map[School]float64 `json:"damage_by_school,omitempty"`
-	PierceBySchool   map[School]float64 `json:"pierce_by_school,omitempty"`
-	AccuracyBySchool map[School]float64 `json:"accuracy_by_school,omitempty"`
-	CriticalBySchool map[School]float64 `json:"critical_by_school,omitempty"`
-	Effects          []Effect           `json:"effects,omitempty"`
-	Aura             float64            `json:"aura"` // outgoing damage aura percent
+	CriticalBonus      float64            `json:"critical_bonus,omitempty"`
+	HealOut            float64            `json:"heal_out,omitempty"`
+	FlatHealOut        float64            `json:"flat_heal_out,omitempty"`
+	AuraHealOut        float64            `json:"aura_heal_out,omitempty"`
+	AuraPierce         float64            `json:"aura_pierce,omitempty"`
+	AuraAccuracy       float64            `json:"aura_accuracy,omitempty"`
+	DamageBySchool     map[School]float64 `json:"damage_by_school,omitempty"`
+	PierceBySchool     map[School]float64 `json:"pierce_by_school,omitempty"`
+	AccuracyBySchool   map[School]float64 `json:"accuracy_by_school,omitempty"`
+	CriticalBySchool   map[School]float64 `json:"critical_by_school,omitempty"`
+	Effects            []Effect           `json:"effects,omitempty"`
+	Aura               float64            `json:"aura"` // outgoing damage aura percent
 }
 
 // Target carries direct-damage inputs for the defender. The scalar Resist and
@@ -177,29 +187,53 @@ type Target struct {
 	// median clamp. It is not added to the Block rating itself.
 	BlockBonus float64  `json:"block_bonus,omitempty"`
 	HealIn     float64  `json:"heal_in,omitempty"`
+	FlatHealIn float64  `json:"flat_heal_in,omitempty"`
+	AuraHealIn float64  `json:"aura_heal_in,omitempty"`
 	Absorb     float64  `json:"absorb,omitempty"`
 	Effects    []Effect `json:"effects,omitempty"`
 	AuraResist float64  `json:"aura_resist"` // positive percent reduction; negative is incoming boost
 }
 
+// TargetSplitMode controls how multi-target divide / selected-target spells
+// scale base damage as target count N increases.
+type TargetSplitMode string
+
+const (
+	SplitNone         TargetSplitMode = ""
+	SplitDivide       TargetSplitMode = "divide"        // base / N
+	SplitSelectTarget TargetSplitMode = "select_target" // explicit SelectTargetValues or 0.75^(N-1)
+)
+
 // Spell describes one spell or damage pulse. Type is empty for ordinary direct
 // damage. Min/Max are the printed finite range before enchant.
 type Spell struct {
-	Name       string          `json:"name"`
-	School     School          `json:"school"`
-	Min        float64         `json:"min"`
-	Max        float64         `json:"max"`
-	Accuracy   float64         `json:"accuracy"`
-	Enchant    float64         `json:"enchant"`
-	Type       SpellType       `json:"type,omitempty"`
-	NoCrit     bool            `json:"no_crit,omitempty"`
-	Healing    *HealingSpec    `json:"healing,omitempty"`
-	Drain      *DrainSpec      `json:"drain,omitempty"`
-	OverTime   *OverTimeSpec   `json:"over_time,omitempty"`
-	PerPip     *PerPipSpec     `json:"per_pip,omitempty"`
-	MultiHit   *MultiHitSpec   `json:"multi_hit,omitempty"`
-	Gambit     *GambitSpec     `json:"gambit,omitempty"`
-	ShadowPact *ShadowPactSpec `json:"shadow_pact,omitempty"`
+	Name               string          `json:"name"`
+	School             School          `json:"school"`                  // card school (gear damage, flat, pierce, accuracy, crit)
+	DamageSchool       School          `json:"damage_school,omitempty"` // effect damage school when distinct from card school (e.g. Hydra/Chimera/Spectral Blast)
+	Min                float64         `json:"min"`
+	Max                float64         `json:"max"`
+	Accuracy           float64         `json:"accuracy"`
+	Enchant            float64         `json:"enchant"`
+	Type               SpellType       `json:"type,omitempty"`
+	NoCrit             bool            `json:"no_crit,omitempty"`
+	TargetSplitMode    TargetSplitMode `json:"target_split_mode,omitempty"`
+	SelectTargetValues []float64       `json:"select_target_values,omitempty"`
+	Healing            *HealingSpec    `json:"healing,omitempty"`
+	Drain              *DrainSpec      `json:"drain,omitempty"`
+	OverTime           *OverTimeSpec   `json:"over_time,omitempty"`
+	PerPip             *PerPipSpec     `json:"per_pip,omitempty"`
+	MultiHit           *MultiHitSpec   `json:"multi_hit,omitempty"`
+	Gambit             *GambitSpec     `json:"gambit,omitempty"`
+	ShadowPact         *ShadowPactSpec `json:"shadow_pact,omitempty"`
+}
+
+// EffectiveDamageSchool returns the initial damage school for charm, global,
+// ward, prism, resist, and block matching (DamageSchool if distinct, else School).
+func (s Spell) EffectiveDamageSchool() School {
+	if strings.TrimSpace(string(s.DamageSchool)) != "" {
+		return s.DamageSchool
+	}
+	return s.School
 }
 
 // Step is one explanatory ledger entry in the exact order evaluated.

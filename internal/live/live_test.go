@@ -273,3 +273,77 @@ func TestLivePredictSpellFamiliesAndUnitScale(t *testing.T) {
 		t.Fatalf("Complex spell should be unsupported: %+v", preds[3].Targets[0])
 	}
 }
+
+func TestLiveRulesGlobalsAndEffectTypeTranslation(t *testing.T) {
+	// DamageLimit <= 10 -> DamageCurve.Limit
+	r1 := RulesFromDuel(&duel.Duel{DamageLimit: 2.77})
+	if r1.DamageCurve.Limit != 2.77 || r1.DamageLimit != 0 {
+		t.Fatalf("DamageLimit 2.77 should map to DamageCurve.Limit, got %+v", r1)
+	}
+	// DamageLimit in (10, 1000] -> /100
+	r2 := RulesFromDuel(&duel.Duel{DamageLimit: 277})
+	if math.Abs(r2.DamageCurve.Limit-2.77) > 1e-9 || r2.DamageLimit != 0 {
+		t.Fatalf("DamageLimit 277 should map to DamageCurve.Limit 2.77, got %+v", r2)
+	}
+	// DamageLimit > 1000 -> hit cap
+	r3 := RulesFromDuel(&duel.Duel{DamageLimit: 2000000})
+	if r3.DamageLimit != 2000000 {
+		t.Fatalf("DamageLimit 2000000 should map to hit cap, got %+v", r3)
+	}
+
+	// Globals belong in Rules, NOT Caster.Aura.
+	d := &duel.Duel{
+		Globals: []duel.Effect{
+			{EffectType: 28, DamageType: 1, AmountPct: 25, Kind: "global"}, // Fire bubble +25%
+			{EffectType: 29, AmountPct: 25, Kind: "global"},                // Sanctuary +25% heal
+			{EffectType: 31, AmountPct: 10, Kind: "global"},                // +10% global pierce
+			{EffectType: 40, AmountPct: 15, Kind: "global"},                // +15% global accuracy
+		},
+	}
+	rg := RulesFromDuel(d)
+	if rg.GlobalSchool != combat.SchoolFire || rg.GlobalPercent != 25 || rg.GlobalHealPercent != 25 || rg.GlobalPierce != 10 || rg.GlobalAccuracy != 15 {
+		t.Fatalf("unexpected global rules mapping: %+v", rg)
+	}
+	casterP := duel.Participant{
+		SchoolID: 1,
+		Effects: []duel.Effect{
+			{EffectType: 28, AmountPct: 30, SourceList: "aura"},               // Berserk/Frenzy
+			{EffectType: 31, AmountPct: 15, SourceList: "hanging"},            // Spear -> PierceCharm
+			{EffectType: 31, AmountPct: 10, SourceList: "aura"},               // Infallible -> AuraPierce
+			{EffectType: 40, AmountPct: -40, SourceList: "hanging"},           // Smoke Screen -> AccuracyCharm
+			{EffectType: 40, AmountPct: 15, SourceList: "aura"},               // AuraAccuracy
+			{EffectType: 29, AmountPct: 35, SourceList: "hanging"},            // Guiding Light -> HealCharm
+			{EffectType: 29, AmountPct: 20, SourceList: "aura"},               // AuraHealOut
+			{EffectType: 47, AmountPct: 20, SourceList: "aura"},               // Vengeance -> CriticalBonus
+		},
+	}
+	c := CasterFromParticipant(casterP, d)
+	if c.Aura != 30 || c.AuraPierce != 10 || c.AuraAccuracy != 15 || c.AuraHealOut != 20 || c.CriticalBonus != 20 {
+		t.Fatalf("unexpected caster aura translation (globals must not leak into Aura): %+v", c)
+	}
+	if len(c.Effects) != 3 || c.Effects[0].Kind != combat.PierceCharm || c.Effects[1].Kind != combat.AccuracyCharm || c.Effects[2].Kind != combat.HealCharm {
+		t.Fatalf("unexpected caster hanging effects: %+v", c.Effects)
+	}
+
+	// Target effects: Fortify sign flip (-15 -> AuraResist +15), Conviction (48),
+	// DoT trap (138), HoT trap (139), HealAbsorb (39).
+	targetP := duel.Participant{
+		HP: 1000,
+		Effects: []duel.Effect{
+			{EffectType: 23, AmountPct: -15, SourceList: "aura"},    // Fortify
+			{EffectType: 25, AmountPct: 20, SourceList: "aura"},     // AuraHealIn
+			{EffectType: 48, AmountPct: 15, SourceList: "aura"},     // Conviction -> BlockBonus
+			{EffectType: 138, AmountPct: 35, SourceList: "hanging"}, // OT damage trap
+			{EffectType: 139, AmountPct: -50, SourceList: "hanging"}, // OT heal trap
+			{EffectType: 39, AmountFlat: 250, SourceList: "hanging"}, // Heal absorb
+		},
+	}
+	tg, _, _ := TargetFromParticipant(targetP, combat.SchoolFire, nil)
+	if tg.AuraResist != 15 || tg.AuraHealIn != 20 || tg.BlockBonus != 15 {
+		t.Fatalf("unexpected target aura/bonus translation: %+v", tg)
+	}
+	if len(tg.Effects) != 3 || !tg.Effects[0].OverTimeOnly || !tg.Effects[1].OverTimeOnly || tg.Effects[2].Kind != combat.HealAbsorb {
+		t.Fatalf("unexpected target effects: %+v", tg.Effects)
+	}
+}
+

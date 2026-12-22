@@ -147,7 +147,7 @@ func PredictDuel(d *duel.Duel, casterGID uint64, db *spelldb.DB, tracker *infer.
 				continue
 			}
 
-			tg, tier, conf := TargetFromParticipant(tgP, sp.School, beliefPtr)
+			tg, tier, conf := TargetFromParticipant(tgP, sp.EffectiveDamageSchool(), beliefPtr)
 			var f combat.Forecast
 			var err error
 			if sp.Type == combat.SpellPerPip && sp.PerPip != nil {

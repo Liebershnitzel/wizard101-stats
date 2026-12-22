@@ -112,9 +112,9 @@ func extractDrainHealFraction(effects []*combatdb.Effect) float64 {
 	return 0.5
 }
 
-func extractHealSpec(sp *combatdb.Spell) (typ string, minH, maxH float64, rounds int, isHoT bool, ok bool) {
+func extractHealSpec(sp *combatdb.Spell) (typ string, initMin, initMax, hotTotal float64, rounds int, hasInitial, isHoT, ok bool) {
 	if sp == nil || len(sp.Effects) == 0 {
-		return "", 0, 0, 0, false, false
+		return "", 0, 0, 0, 0, false, false, false
 	}
 	var healVals []int32
 	var hotVals []int32
@@ -164,7 +164,7 @@ func extractHealSpec(sp *combatdb.Spell) (typ string, minH, maxH float64, rounds
 	}
 	walk(sp.Effects, false)
 	if unsafe {
-		return "", 0, 0, 0, false, false
+		return "", 0, 0, 0, 0, false, false, false
 	}
 	if len(hotVals) > 0 && maxRounds > 0 {
 		var total int32
@@ -181,9 +181,9 @@ func extractHealSpec(sp *combatdb.Spell) (typ string, minH, maxH float64, rounds
 					maxv = v
 				}
 			}
-			return InputHealOverTime, float64(minv), float64(maxv), maxRounds, true, true
+			return InputHealOverTime, float64(minv), float64(maxv), float64(total), maxRounds, true, true, true
 		}
-		return InputHealOverTime, float64(total), float64(total), maxRounds, true, true
+		return InputHealOverTime, 0, 0, float64(total), maxRounds, false, true, true
 	}
 	if len(healVals) > 0 {
 		minv, maxv := healVals[0], healVals[0]
@@ -195,9 +195,9 @@ func extractHealSpec(sp *combatdb.Spell) (typ string, minH, maxH float64, rounds
 				maxv = v
 			}
 		}
-		return InputHealing, float64(minv), float64(maxv), 0, false, true
+		return InputHealing, float64(minv), float64(maxv), 0, 0, false, false, true
 	}
-	return "", 0, 0, 0, false, false
+	return "", 0, 0, 0, 0, false, false, false
 }
 
 func dotAggregate(components []combatdb.DamageComponent) (total int32, rounds int, ok bool) {
@@ -233,7 +233,7 @@ func MapForecastInput(sp *combatdb.Spell) ForecastInput {
 
 	dmg := sp.Damage
 	if dmg == nil || (len(dmg.Components) == 0 && len(dmg.OverTime) == 0 && dmg.Direct == nil && len(dmg.PerPip) == 0) {
-		if healType, minH, maxH, rounds, isHoT, ok := extractHealSpec(sp); ok {
+		if healType, initMin, initMax, hotTotal, rounds, hasInitial, isHoT, ok := extractHealSpec(sp); ok {
 			out.Type = healType
 			out.Supported = true
 			out.Confidence = "medium"
@@ -241,20 +241,29 @@ func MapForecastInput(sp *combatdb.Spell) ForecastInput {
 				out.Spell.Type = combat.SpellHealOverTime
 				out.Method = "decoded_heal_over_time"
 				out.Spell.OverTime = &combat.OverTimeSpec{
-					TotalMin:  minH,
-					TotalMax:  maxH,
-					NumRounds: rounds,
-					IsHeal:    true,
+					HasInitial: hasInitial,
+					InitialMin: initMin,
+					InitialMax: initMax,
+					TotalMin:   hotTotal,
+					TotalMax:   hotTotal,
+					NumRounds:  rounds,
+					IsHeal:     true,
+				}
+				if hasInitial {
+					out.Method = "hybrid_direct_plus_heal_over_time"
+					out.Spell.Min = initMin
+					out.Spell.Max = initMax
+					addNote(&notes, seen, fmt.Sprintf("hybrid heal-over-time: initial %.0f-%.0f plus %.0f over %d rounds", initMin, initMax, hotTotal, rounds))
 				}
 				addNote(&notes, seen, "heal-over-time mapped from combatdb effects; pending binary verification of ProcessHeal @ 0x142129380")
 			} else {
 				out.Spell.Type = combat.SpellHealing
-				out.Spell.Min = minH
-				out.Spell.Max = maxH
+				out.Spell.Min = initMin
+				out.Spell.Max = initMax
 				out.Spell.Healing = &combat.HealingSpec{
 					Name:     sp.Name,
-					Min:      minH,
-					Max:      maxH,
+					Min:      initMin,
+					Max:      initMax,
 					Accuracy: float64(sp.Accuracy),
 				}
 				out.Method = "decoded_direct_heal"
@@ -280,6 +289,13 @@ func MapForecastInput(sp *combatdb.Spell) ForecastInput {
 	hasSteal := effectTypeIn(dmg.Components, "kStealHealth")
 	hasDOT := len(dmg.OverTime) != 0
 	direct := dmg.Direct
+
+	if direct != nil && direct.School != "" && !strings.EqualFold(direct.School, sp.School) {
+		out.Spell.DamageSchool = combat.School(direct.School)
+	}
+	if effectTypeIn(dmg.Components, "kDivideDamage") {
+		out.Spell.TargetSplitMode = combat.SplitDivide
+	}
 
 	switch {
 	case xpip || perPip:
@@ -315,6 +331,9 @@ func MapForecastInput(sp *combatdb.Spell) ForecastInput {
 		}
 	case direct == nil:
 		if hasDOT {
+			if dmg.OverTime[0].School != "" && !strings.EqualFold(dmg.OverTime[0].School, sp.School) {
+				out.Spell.DamageSchool = combat.School(dmg.OverTime[0].School)
+			}
 			out.Type = InputOverTime
 			out.Spell.Type = combat.SpellDamageOverTime
 			addNote(&notes, seen, overTimeNote(dmg.OverTime))

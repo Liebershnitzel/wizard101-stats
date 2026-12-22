@@ -829,13 +829,14 @@ function explain() {
   const card = activeCard();
   if (!card) return;
   show("How Duel Oracle calculates forecasts", `
-    <p><b>${escapeHTML(card.name)}</b> is evaluated by the canonical Go combat engine (<code>internal/combat</code>) using the game's reported pipeline order:</p>
+    <p><b>${escapeHTML(card.name)}</b> is evaluated by the canonical Go combat engine (<code>internal/combat</code>) using modern (2026 Darkmoor) Wizard101 mechanics and the game's integer pipeline order:</p>
     <ul>
-      <li>Five equally spaced discrete base rolls plus flat enchant damage</li>
-      <li>Piecewise damage curve, flat damage jewels, outgoing aura, and oldest-first charms/weaknesses</li>
-      <li>Global scalar, incoming target aura, newest-first wards/prisms/absorbs, flat resist, and percent resist</li>
-      <li>Pierce allocation order: positive target aura, shields, then positive percent resist (unused pierce adds no damage)</li>
-      <li>Independent critical and block rolls; multiplier applied last</li>
+      <li>Five equally spaced discrete base rolls plus Sun enchant (100% direct/drain, 50/50 hybrid DoT, split across pure DoT ticks and multi-hit sub-hits)</li>
+      <li>Card school governs gear damage curve (275% soft cap PvE default, overridden by live Duel constants), flat damage jewels, pierce, accuracy, and crit rating</li>
+      <li>Outgoing aura, oldest-first charms/prism blades/pierce charms, school-matched global bubble, and incoming target aura (positive protection pierced)</li>
+      <li>Unified newest-first (LIFO) target stack of traps, shields, prisms, and unpierceable absorbs (drains ignore absorbs), then flat resist and pierced percent resist</li>
+      <li>Post-prism final damage school governs target wards, resist, and block; critical and block roll independently (DoTs share cast-time crit; heals cannot be blocked)</li>
+      <li>Pierce allocation order: positive target aura, shields, then positive raw resist before the resist curve (unused pierce is discarded)</li>
     </ul>
     <p><b>Automatic stat inference:</b> enemy stats that are hidden client-side are narrowed mathematically whenever observed hits land during battle. Check <b>Battle log</b> to inspect observed-vs-predicted deltas and export JSON regression fixtures.</p>`);
 }

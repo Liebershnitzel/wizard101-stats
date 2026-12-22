@@ -13,16 +13,36 @@ func near(t *testing.T, got, want, tol float64) {
 }
 
 func TestStatCurveBoundaries(t *testing.T) {
+	// 2026 Darkmoor PvE defaults: linear through 275%, 276% at 309 raw, asymptote 2.77.
 	d := DefaultRules().DamageCurve
-	near(t, d.Transform(150), 1.5, 1e-9)
-	if d.Transform(151) <= 1.5 {
-		t.Fatal("curve should continue increasing after intersection")
+	near(t, d.Transform(275), 2.75, 1e-9)
+	if d.Transform(276) <= 2.75 {
+		t.Fatal("2026 damage curve should continue increasing after intersection")
 	}
-	if math.Abs(d.Transform(100000)-2) > 1e-9 {
-		t.Fatalf("curve should approach asymptote, got %.12g", d.Transform(100000))
+	if math.Abs(d.Transform(100000)-2.77) > 1e-9 {
+		t.Fatalf("2026 damage curve should approach 2.77 asymptote, got %.12g", d.Transform(100000))
 	}
+	// Legacy Spring 2021 PvE rules: intersection 150%, asymptote 2.0.
+	legacy := Legacy2021PvERules().DamageCurve
+	near(t, legacy.Transform(150), 1.5, 1e-9)
+	if legacy.Transform(151) <= 1.5 {
+		t.Fatal("legacy curve should continue increasing after intersection")
+	}
+	if math.Abs(legacy.Transform(100000)-2) > 1e-9 {
+		t.Fatalf("legacy curve should approach 2.0 asymptote, got %.12g", legacy.Transform(100000))
+	}
+	// Resist curve intersection 100%, asymptote 1.25.
 	r := DefaultRules().ResistCurve
 	near(t, r.Transform(100), 1.0, 1e-9)
+	// PvP crit divisor per Karamelle dev diary.
+	pvp := PvPRules()
+	near(t, pvp.Critical.CriticalLevelDivisor, 185, 1e-9)
+	// Hard-cap guard prevents NaN/Inf.
+	hardCap := Curve{Limit: 2.0, K0: 200, N0: 0}
+	got := hardCap.Transform(250)
+	if math.IsNaN(got) || math.IsInf(got, 0) || got != 2.0 {
+		t.Fatalf("hard-cap curve returned %v, want 2.0", got)
+	}
 }
 
 func TestFiveDiscreteRolls(t *testing.T) {

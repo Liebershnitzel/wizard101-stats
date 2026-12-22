@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"wizoracle/internal/combat"
 	"wizoracle/internal/combatdb"
 )
 
@@ -461,3 +462,47 @@ func TestNilDatabaseIsOfflineButNotFatal(t *testing.T) {
 		t.Fatal("nil spell supported")
 	}
 }
+
+func TestMapHybridHoTDamageSchoolAndDivideDamage(t *testing.T) {
+	// Hybrid HoT (like Sprite): 30 initial + 270 over 3 rounds.
+	sprite := &combatdb.Spell{
+		ID:       "Sprite",
+		Name:     "Sprite",
+		School:   "Life",
+		Accuracy: 100,
+		Effects: []*combatdb.Effect{
+			{Type: "kHeal", Param: 30},
+			{Type: "kHealOverTime", Param: 270, NumRounds: 3},
+		},
+	}
+	inSprite := MapForecastInput(sprite)
+	if !inSprite.Supported || inSprite.Type != InputHealOverTime || inSprite.Spell.OverTime == nil {
+		t.Fatalf("hybrid HoT mapping failed: %+v", inSprite)
+	}
+	ot := inSprite.Spell.OverTime
+	if !ot.HasInitial || ot.InitialMin != 30 || ot.InitialMax != 30 || ot.TotalMin != 270 || ot.TotalMax != 270 || ot.NumRounds != 3 || !ot.IsHeal {
+		t.Fatalf("hybrid HoT OverTimeSpec unexpected: %+v", ot)
+	}
+
+	// Off-school damage (Balance card dealing Fire damage) + kDivideDamage.
+	spectralDivide := &combatdb.Spell{
+		ID:       "SpectralDivide",
+		Name:     "Spectral Divide",
+		School:   "Balance",
+		Accuracy: 85,
+		Damage: &combatdb.DamageSummary{
+			Direct: &combatdb.DamageEstimate{Min: 200, Max: 240, School: "Fire", Target: "kEnemyTeamAllAtOnce", Confidence: "high", Method: "fixed"},
+			Components: []combatdb.DamageComponent{
+				{EffectType: "kDivideDamage", Amount: 200, School: "Fire"},
+			},
+		},
+	}
+	inSpec := MapForecastInput(spectralDivide)
+	if inSpec.Spell.School != combat.SchoolBalance || inSpec.Spell.DamageSchool != combat.SchoolFire {
+		t.Fatalf("expected card=Balance damage=Fire, got card=%q damage=%q", inSpec.Spell.School, inSpec.Spell.DamageSchool)
+	}
+	if inSpec.Spell.TargetSplitMode != combat.SplitDivide {
+		t.Fatalf("expected SplitDivide, got %q", inSpec.Spell.TargetSplitMode)
+	}
+}
+

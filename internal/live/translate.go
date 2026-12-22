@@ -135,7 +135,14 @@ func RulesFromDuel(d *duel.Duel) combat.Rules {
 		}
 	}
 	if d.DamageLimit > 0 {
-		r.DamageLimit = d.DamageLimit
+		switch {
+		case d.DamageLimit <= 10:
+			r.DamageCurve.Limit = d.DamageLimit
+		case d.DamageLimit <= 1000:
+			r.DamageCurve.Limit = d.DamageLimit / 100.0
+		default:
+			r.DamageLimit = d.DamageLimit
+		}
 		overridden = true
 	}
 	if d.ResistLimit > 0 {
@@ -161,6 +168,34 @@ func RulesFromDuel(d *duel.Duel) combat.Rules {
 	if d.RN0 != 0 {
 		r.ResistCurve.N0 = d.RN0
 		overridden = true
+	}
+	for _, g := range d.Globals {
+		sch := SchoolFromID(g.DamageType)
+		switch g.EffectType {
+		case 29, 25: // kModifyOutgoingHeal, kModifyIncomingHeal
+			r.GlobalHealPercent += g.AmountPct
+		case 31: // kModifyOutgoingArmorPiercing
+			r.GlobalPierce += g.AmountPct
+		case 40: // kModifyAccuracy
+			r.GlobalAccuracy += g.AmountPct
+		case 23: // kModifyIncomingDamage (sign flip: negative reduces damage)
+			if sch != "" {
+				r.GlobalSchool = sch
+			}
+			r.GlobalPercent += -g.AmountPct
+		case 28: // kModifyOutgoingDamage
+			if sch != "" {
+				r.GlobalSchool = sch
+			}
+			r.GlobalPercent += g.AmountPct
+		default:
+			if g.EffectType == 0 && (strings.EqualFold(g.Kind, "global") || strings.EqualFold(g.Kind, "aura")) {
+				if sch != "" {
+					r.GlobalSchool = sch
+				}
+				r.GlobalPercent += g.AmountPct
+			}
+		}
 	}
 	if overridden {
 		r.ConstantsSource = "duel_runtime_overrides"
@@ -200,24 +235,164 @@ func buildSchoolMap(vec duel.FloatVector, allVal float64, unitScale string, isPc
 	return out
 }
 
-func convertEffects(src []duel.Effect, forTarget bool) ([]combat.Effect, float64) {
-	var out []combat.Effect
-	var auraSum float64
+type convertedEffects struct {
+	effects      []combat.Effect
+	auraDmg      float64
+	auraPierce   float64
+	auraAccuracy float64
+	auraHealOut  float64
+	auraHealIn   float64
+	critBonus    float64
+	blockBonus   float64
+}
+
+func isHangingSource(e duel.Effect) bool {
+	src := strings.ToLower(strings.TrimSpace(e.SourceList))
+	if src == "hanging" || src == "public" {
+		return true
+	}
+	if src == "aura" || src == "shadow" {
+		return false
+	}
+	k := strings.ToLower(strings.TrimSpace(e.Kind))
+	return k == "charm" || k == "ward"
+}
+
+func convertEffects(src []duel.Effect, forTarget bool) convertedEffects {
+	var res convertedEffects
 	for i, e := range src {
 		order := e.Order
 		if order == 0 {
 			order = i
 		}
 		school := SchoolFromID(e.DamageType)
+		if e.EffectType != 0 {
+			switch e.EffectType {
+			case 8, 43, 141: // kPushCharm, kCloakedCharm, kPushConvertedCharm
+				if !forTarget {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Charm, Amount: e.AmountPct,
+						School: school, Order: order, Variant: variantForEffect(e),
+					})
+				}
+			case 10, 44, 87, 143: // kPushWard, kCloakedWard, kCloakedWardNoRemove, kPushConvertedWard
+				if forTarget {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Ward, Amount: e.AmountPct,
+						School: school, Order: order, Variant: variantForEffect(e),
+					})
+				}
+			case 28: // kModifyOutgoingDamage
+				if !forTarget && e.AmountPct != 0 {
+					res.auraDmg += e.AmountPct
+				}
+			case 23: // kModifyIncomingDamage (Fortify=-15 -> AuraResist=+15)
+				if forTarget && e.AmountPct != 0 {
+					res.auraDmg += -e.AmountPct
+				}
+			case 138: // kModifyIncomingDamageOverTime
+				if forTarget && e.AmountPct != 0 {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Ward, Amount: e.AmountPct,
+						School: school, Order: order, Variant: variantForEffect(e), OverTimeOnly: true,
+					})
+				}
+			case 139: // kModifyIncomingHealOverTime
+				if forTarget && e.AmountPct != 0 {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.HealWard, Amount: e.AmountPct,
+						School: school, Order: order, Variant: variantForEffect(e), OverTimeOnly: true,
+					})
+				}
+			case 31: // kModifyOutgoingArmorPiercing
+				if !forTarget && e.AmountPct != 0 {
+					if isHangingSource(e) {
+						res.effects = append(res.effects, combat.Effect{
+							Name: e.Name, Kind: combat.PierceCharm, Amount: e.AmountPct,
+							School: school, Order: order, Variant: variantForEffect(e),
+						})
+					} else {
+						res.auraPierce += e.AmountPct
+					}
+				}
+			case 40: // kModifyAccuracy
+				if !forTarget && e.AmountPct != 0 {
+					if isHangingSource(e) {
+						res.effects = append(res.effects, combat.Effect{
+							Name: e.Name, Kind: combat.AccuracyCharm, Amount: e.AmountPct,
+							School: school, Order: order, Variant: variantForEffect(e),
+						})
+					} else {
+						res.auraAccuracy += e.AmountPct
+					}
+				}
+			case 29: // kModifyOutgoingHeal
+				if !forTarget && e.AmountPct != 0 {
+					if isHangingSource(e) {
+						res.effects = append(res.effects, combat.Effect{
+							Name: e.Name, Kind: combat.HealCharm, Amount: e.AmountPct,
+							School: school, Order: order, Variant: variantForEffect(e),
+						})
+					} else {
+						res.auraHealOut += e.AmountPct
+					}
+				}
+			case 25: // kModifyIncomingHeal
+				if forTarget && e.AmountPct != 0 {
+					if isHangingSource(e) {
+						res.effects = append(res.effects, combat.Effect{
+							Name: e.Name, Kind: combat.HealWard, Amount: e.AmountPct,
+							School: school, Order: order, Variant: variantForEffect(e),
+						})
+					} else {
+						res.auraHealIn += e.AmountPct
+					}
+				}
+			case 47, 98: // kCritBoost, kCritBoostSchoolSpecific
+				if !forTarget && e.AmountPct != 0 {
+					res.critBonus += e.AmountPct
+				}
+			case 48: // kCritBlock
+				if forTarget && e.AmountPct != 0 {
+					res.blockBonus += e.AmountPct
+				}
+			case 30: // kModifyOutgoingDamageType
+				if !forTarget {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Prism, School: school, Order: order,
+					})
+				}
+			case 26: // kModifyIncomingDamageType
+				if forTarget {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Prism, School: school, Order: order,
+					})
+				}
+			case 38: // kAbsorbDamage
+				if forTarget && e.AmountFlat != 0 {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.Absorb, Amount: e.AmountFlat, School: school, Order: order,
+					})
+				}
+			case 39: // kAbsorbHeal
+				if forTarget && e.AmountFlat != 0 {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: combat.HealAbsorb, Amount: e.AmountFlat, School: school, Order: order,
+					})
+				}
+			}
+			continue
+		}
+
 		kind := strings.ToLower(strings.TrimSpace(e.Kind))
 		switch kind {
 		case "aura", "aura-modifier":
 			if e.AmountPct != 0 {
-				auraSum += e.AmountPct
+				res.auraDmg += e.AmountPct
 			}
 		case "charm", "charm-related":
 			if !forTarget {
-				out = append(out, combat.Effect{
+				res.effects = append(res.effects, combat.Effect{
 					Name:    e.Name,
 					Kind:    combat.Charm,
 					Amount:  e.AmountPct,
@@ -226,9 +401,30 @@ func convertEffects(src []duel.Effect, forTarget bool) ([]combat.Effect, float64
 					Variant: variantForEffect(e),
 				})
 			}
+		case "pierce_charm":
+			if !forTarget {
+				res.effects = append(res.effects, combat.Effect{
+					Name: e.Name, Kind: combat.PierceCharm, Amount: e.AmountPct,
+					School: school, Order: order, Variant: variantForEffect(e),
+				})
+			}
+		case "accuracy_charm":
+			if !forTarget {
+				res.effects = append(res.effects, combat.Effect{
+					Name: e.Name, Kind: combat.AccuracyCharm, Amount: e.AmountPct,
+					School: school, Order: order, Variant: variantForEffect(e),
+				})
+			}
+		case "heal_charm":
+			if !forTarget {
+				res.effects = append(res.effects, combat.Effect{
+					Name: e.Name, Kind: combat.HealCharm, Amount: e.AmountPct,
+					School: school, Order: order, Variant: variantForEffect(e),
+				})
+			}
 		case "ward", "ward-related":
 			if forTarget {
-				out = append(out, combat.Effect{
+				res.effects = append(res.effects, combat.Effect{
 					Name:    e.Name,
 					Kind:    combat.Ward,
 					Amount:  e.AmountPct,
@@ -237,9 +433,16 @@ func convertEffects(src []duel.Effect, forTarget bool) ([]combat.Effect, float64
 					Variant: variantForEffect(e),
 				})
 			}
+		case "heal_ward":
+			if forTarget {
+				res.effects = append(res.effects, combat.Effect{
+					Name: e.Name, Kind: combat.HealWard, Amount: e.AmountPct,
+					School: school, Order: order, Variant: variantForEffect(e),
+				})
+			}
 		case "prism":
 			if forTarget {
-				out = append(out, combat.Effect{
+				res.effects = append(res.effects, combat.Effect{
 					Name:   e.Name,
 					Kind:   combat.Prism,
 					School: school,
@@ -248,7 +451,7 @@ func convertEffects(src []duel.Effect, forTarget bool) ([]combat.Effect, float64
 			}
 		case "absorb":
 			if forTarget && e.AmountFlat != 0 {
-				out = append(out, combat.Effect{
+				res.effects = append(res.effects, combat.Effect{
 					Name:   e.Name,
 					Kind:   combat.Absorb,
 					Amount: e.AmountFlat,
@@ -256,9 +459,16 @@ func convertEffects(src []duel.Effect, forTarget bool) ([]combat.Effect, float64
 					Order:  order,
 				})
 			}
+		case "heal_absorb":
+			if forTarget && e.AmountFlat != 0 {
+				res.effects = append(res.effects, combat.Effect{
+					Name: e.Name, Kind: combat.HealAbsorb, Amount: e.AmountFlat,
+					School: school, Order: order,
+				})
+			}
 		}
 	}
-	return out, auraSum
+	return res
 }
 
 func variantForEffect(e duel.Effect) string {
@@ -271,7 +481,7 @@ func variantForEffect(e duel.Effect) string {
 // CasterFromParticipant translates a live Participant into combat.Caster.
 // WizGameStats vectors and *All fields are normalized according to UnitScale,
 // without double-multiplying participant scalar caches.
-func CasterFromParticipant(p duel.Participant, d *duel.Duel) combat.Caster {
+func CasterFromParticipant(p duel.Participant, _ *duel.Duel) combat.Caster {
 	school := SchoolFromID(p.SchoolID)
 	us := p.Stats.UnitScale
 	c := combat.Caster{
@@ -338,18 +548,13 @@ func CasterFromParticipant(p duel.Participant, d *duel.Duel) combat.Caster {
 		c.HealOut = normGameStatPct(p.Stats.HealOutAllPct, us)
 	}
 
-	effs, aura := convertEffects(p.Effects, false)
-	c.Effects = effs
-	c.Aura = aura
-	if d != nil {
-		for _, g := range d.Globals {
-			if strings.EqualFold(g.Kind, "global") || strings.EqualFold(g.Kind, "aura") {
-				if g.DamageType == 0 || SchoolFromID(g.DamageType) == school {
-					c.Aura += g.AmountPct
-				}
-			}
-		}
-	}
+	ce := convertEffects(p.Effects, false)
+	c.Effects = ce.effects
+	c.Aura = ce.auraDmg
+	c.AuraPierce = ce.auraPierce
+	c.AuraAccuracy = ce.auraAccuracy
+	c.AuraHealOut = ce.auraHealOut
+	c.CriticalBonus = ce.critBonus
 	return c
 }
 
@@ -403,9 +608,11 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 		t.Block = p.Stats.BlockRatingAll
 	}
 
-	effs, aura := convertEffects(p.Effects, true)
-	t.Effects = effs
-	t.AuraResist = aura
+	te := convertEffects(p.Effects, true)
+	t.Effects = te.effects
+	t.AuraResist = te.auraDmg
+	t.AuraHealIn = te.auraHealIn
+	t.BlockBonus = te.blockBonus
 
 	// Overlay informative inferred beliefs onto hidden/enemy defensive stats.
 	usedInferred := false

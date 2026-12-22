@@ -99,6 +99,9 @@ func setHiddenStat(t *combat.Target, stat HiddenStat, school combat.School, x fl
 		t.FlatResistBySchool[school] = x
 	case HiddenBlock:
 		t.Block = x
+		if len(t.BlockBySchool) > 0 {
+			t.BlockBySchool[school] = x
+		}
 	}
 }
 

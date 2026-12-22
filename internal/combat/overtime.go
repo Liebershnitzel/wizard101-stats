@@ -84,24 +84,28 @@ func distKOProb(dist map[float64]float64, hp float64) float64 {
 	return clamp01(sum)
 }
 
+func isConsumableTargetEffect(kind EffectKind) bool {
+	return kind == Ward || kind == Prism || kind == Absorb || kind == HealWard || kind == HealAbsorb
+}
+
 func diffConsumedWards(before, after []Effect) []string {
 	if len(before) == len(after) {
 		return nil
 	}
 	counts := map[string]int{}
 	for _, e := range before {
-		if e.Kind == Ward || e.Kind == Prism || e.Kind == Absorb {
+		if isConsumableTargetEffect(e.Kind) {
 			counts[effectName(e, string(e.Kind))]++
 		}
 	}
 	for _, e := range after {
-		if e.Kind == Ward || e.Kind == Prism || e.Kind == Absorb {
+		if isConsumableTargetEffect(e.Kind) {
 			counts[effectName(e, string(e.Kind))]--
 		}
 	}
 	var out []string
 	for _, e := range before {
-		if e.Kind != Ward && e.Kind != Prism && e.Kind != Absorb {
+		if !isConsumableTargetEffect(e.Kind) {
 			continue
 		}
 		name := effectName(e, string(e.Kind))
@@ -159,9 +163,51 @@ func buildPulseSchedule(spec *OverTimeSpec) (mins, maxs []float64, notes []strin
 	return mins, maxs, notes, nil
 }
 
+func distributeOverTimeEnchant(total float64, numTicks int, hasInitial bool) (initEnch float64, tickEnch []float64, note string) {
+	tickEnch = make([]float64, numTicks)
+	if total == 0 {
+		return 0, tickEnch, ""
+	}
+	dotTotal := total
+	if hasInitial {
+		initEnch = math.Trunc(total / 2)
+		dotTotal = total - initEnch
+	}
+	if numTicks > 0 {
+		base := math.Trunc(dotTotal / float64(numTicks))
+		rem := dotTotal - base*float64(numTicks)
+		for i := 0; i < numTicks; i++ {
+			tickEnch[i] = base
+		}
+		tickEnch[numTicks-1] += rem
+	}
+	if hasInitial {
+		return initEnch, tickEnch, fmt.Sprintf("hybrid DoT/HoT enchant %.4g split 50/50: %.4g on initial hit, %.4g across %d tick(s)", total, initEnch, dotTotal, numTicks)
+	}
+	return 0, tickEnch, fmt.Sprintf("pure DoT/HoT enchant %.4g split evenly across %d tick(s) (remainder on final tick)", total, numTicks)
+}
+
+func combineBimodalDist(normalDist, critDist map[float64]float64, pCrit float64) map[float64]float64 {
+	pCrit = clamp01(pCrit)
+	pNorm := 1 - pCrit
+	out := make(map[float64]float64, len(normalDist)+len(critDist))
+	if pNorm > 0 {
+		for v, p := range normalDist {
+			out[v] += pNorm * p
+		}
+	}
+	if pCrit > 0 {
+		for v, p := range critDist {
+			out[v] += pCrit * p
+		}
+	}
+	return out
+}
+
 // ForecastOverTime evaluates a DoT or HoT spell across its initial hit (if any)
 // and each periodic tick. Caster charms persist across all pulses; target
-// wards, prisms, and absorbs are consumed per pulse.
+// wards, prisms, and absorbs are consumed per pulse; critical and block roll
+// once per target at cast time unless spec.IndependentCrit is set.
 func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, error) {
 	r = r.normalized()
 	spec := sp.OverTime
@@ -176,10 +222,19 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 		return OverTimeForecast{}, err
 	}
 
-	acc := AccuracyChance(sp.Accuracy, schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy))
-	if isHeal && sp.Accuracy == 0 {
-		acc = 1
+	var acc float64
+	if isHeal {
+		baseAcc := sp.Accuracy
+		if baseAcc == 0 {
+			baseAcc = 100
+		}
+		acc = effectiveAccuracyWithBase(sp, c, r, baseAcc)
+	} else {
+		acc = EffectiveAccuracyChance(sp, c, r)
 	}
+
+	sharedCrit := !spec.IndependentCrit
+	initEnch, tickEnch, enchNote := distributeOverTimeEnchant(sp.Enchant, len(mins), spec.HasInitial)
 
 	out := OverTimeForecast{
 		IsHeal:       isHeal,
@@ -190,6 +245,14 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 			"pending binary verification: ProcessDamage @ 0x142128b80 (kDamageOverTime=76)",
 		}, schedNotes...),
 	}
+	if sharedCrit {
+		out.Notes = append(out.Notes, "critical and block roll once per target at cast time (shared across all pulses)")
+	} else {
+		out.Notes = append(out.Notes, "IndependentCrit=true: each pulse rolls critical/block independently")
+	}
+	if enchNote != "" {
+		out.Notes = append(out.Notes, enchNote)
+	}
 	if spec.HasInitial {
 		out.Notes = append(out.Notes, "initial hit executes before periodic pulses and consumes eligible target wards first")
 	}
@@ -197,19 +260,19 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 	curTarget := t
 	curTarget.Effects = append([]Effect(nil), t.Effects...)
 	var dist map[float64]float64
+	var distNormal map[float64]float64
+	var distCrit map[float64]float64
+	var sharedCritProb float64
+	sharedCritCaptured := false
 	var cumNormMin, cumNormMax, cumCritMin, cumCritMax, cumExp float64
 
-	evalPulse := func(round int, isInitial bool, pMin, pMax float64) TickForecast {
+	evalPulse := func(round int, isInitial bool, pMin, pMax, pEnch float64) TickForecast {
 		pulseSpell := sp
 		pulseSpell.Min = pMin
 		pulseSpell.Max = pMax
+		pulseSpell.Enchant = pEnch
 		pulseSpell.OverTime = nil
-		// Enchant flat damage applies only to the initial hit when present,
-		// otherwise split across ticks? Keep simple and transparent: apply to
-		// initial hit or first tick only if no initial hit exists.
-		if !isInitial && (spec.HasInitial || round > 1) {
-			pulseSpell.Enchant = 0
-		}
+		isOTTick := !isInitial
 
 		var tf TickForecast
 		tf.Round = round
@@ -228,8 +291,8 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 					incoming = sp.Healing.Incoming
 				}
 			}
-			_, _, remEffects := healWithConsumption(pMin, pulseSpell, c, curTarget, r, outgoing, incoming, pulseSpell.Enchant)
-			hf := ForecastHeal(pulseSpell, c, curTarget, r)
+			_, _, remEffects := healWithConsumptionOptions(pMin, pulseSpell, c, curTarget, r, outgoing, incoming, pulseSpell.Enchant, isOTTick)
+			hf := forecastHealWithOptions(pulseSpell, c, curTarget, r, isOTTick)
 			tf.ConsumedWards = diffConsumedWards(curTarget.Effects, remEffects)
 			curTarget.Effects = remEffects
 			tf.Heal = &hf
@@ -254,6 +317,7 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 			cumExp += hf.ExpectedHeal
 		} else {
 			pulseSpell.Type = SpellDirectDamage
+			opts := pipelineOptions{isOverTimeTick: isOTTick}
 			// Compute consumption using the first roll (deterministic for which
 			// wards/prisms match, and representative for absorb pool).
 			rolls := BaseRolls(pMin, pMax)
@@ -261,26 +325,63 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 			if len(rolls) > 0 {
 				firstRoll = rolls[0]
 			}
-			_, _, _, _, remEffects, remAbsorb := directDamageWithConsumption(firstRoll, pulseSpell, c, curTarget, r)
-			pf := ForecastDirect(pulseSpell, c, curTarget, r)
+			_, _, _, _, remEffects, remAbsorb := directDamageWithOptions(firstRoll, pulseSpell, c, curTarget, r, opts)
+			pf := forecastDirectWithOptions(pulseSpell, c, curTarget, r, opts)
 			tf.ConsumedWards = diffConsumedWards(curTarget.Effects, remEffects)
 			curTarget.Effects = remEffects
 			curTarget.Absorb = remAbsorb
 			tf.Forecast = pf
 
-			outcomes := make([]pulseOutcome, 0, len(pf.Branches))
-			for _, b := range pf.Branches {
-				outcomes = append(outcomes, pulseOutcome{val: b.Damage, prob: b.Probability})
+			if sharedCrit {
+				if !sharedCritCaptured {
+					sharedCritProb = clamp01(pf.CriticalChance)
+					sharedCritCaptured = true
+				}
+				rollP := 1.0
+				if len(pf.Rolls) > 0 {
+					rollP = 1.0 / float64(len(pf.Rolls))
+				}
+				normalOutcomes := make([]pulseOutcome, 0, len(pf.Rolls))
+				critOutcomes := make([]pulseOutcome, 0, len(pf.Rolls))
+				for _, b := range pf.Branches {
+					if b.Critical {
+						critOutcomes = append(critOutcomes, pulseOutcome{val: b.Damage, prob: rollP})
+					} else {
+						normalOutcomes = append(normalOutcomes, pulseOutcome{val: b.Damage, prob: rollP})
+					}
+				}
+				distNormal = convolveDistribution(distNormal, normalOutcomes, 2048)
+				distCrit = convolveDistribution(distCrit, critOutcomes, 2048)
+				dist = combineBimodalDist(distNormal, distCrit, sharedCritProb)
+			} else {
+				outcomes := make([]pulseOutcome, 0, len(pf.Branches))
+				for _, b := range pf.Branches {
+					outcomes = append(outcomes, pulseOutcome{val: b.Damage, prob: b.Probability})
+				}
+				dist = convolveDistribution(dist, outcomes, 2048)
 			}
-			dist = convolveDistribution(dist, outcomes, 2048)
 
 			cumNormMin += pf.NormalMin
 			cumNormMax += pf.NormalMax
 			cumCritMin += pf.CritMin
 			cumCritMax += pf.CritMax
 			var condExp float64
-			for _, b := range pf.Branches {
-				condExp += b.Probability * b.Damage
+			if sharedCrit {
+				rollP := 1.0
+				if len(pf.Rolls) > 0 {
+					rollP = 1.0 / float64(len(pf.Rolls))
+				}
+				for _, b := range pf.Branches {
+					if b.Critical {
+						condExp += sharedCritProb * rollP * b.Damage
+					} else {
+						condExp += (1 - sharedCritProb) * rollP * b.Damage
+					}
+				}
+			} else {
+				for _, b := range pf.Branches {
+					condExp += b.Probability * b.Damage
+				}
 			}
 			cumExp += acc * condExp
 		}
@@ -304,11 +405,11 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 		if initMin == 0 && initMax == 0 {
 			initMin, initMax = sp.Min, sp.Max
 		}
-		initTick := evalPulse(0, true, initMin, initMax)
+		initTick := evalPulse(0, true, initMin, initMax, initEnch)
 		out.Initial = &initTick
 	}
 	for i := range mins {
-		tf := evalPulse(i+1, false, mins[i], maxs[i])
+		tf := evalPulse(i+1, false, mins[i], maxs[i], tickEnch[i])
 		out.Ticks = append(out.Ticks, tf)
 	}
 	out.NormalMin = cumNormMin

@@ -38,7 +38,9 @@ type DrainForecast struct {
 // each outcome branch into healing returned to the caster.
 func ForecastDrain(sp Spell, c Caster, t Target, r Rules) DrainForecast {
 	r = r.normalized()
-	dmg := ForecastDirect(sp, c, t, r)
+	spCopy := sp
+	spCopy.Type = SpellDrain
+	dmg := ForecastDirect(spCopy, c, t, r)
 
 	healFrac := 0.5
 	if sp.Drain != nil && sp.Drain.HealFraction > 0 {
@@ -52,14 +54,15 @@ func ForecastDrain(sp Spell, c Caster, t Target, r Rules) DrainForecast {
 		EvidenceTier: TierUnvalidated,
 		Confidence:   "direct-damage pipeline + proportional heal return; binary verification of ProcessStealHealth @ 0x142129d70 pending",
 		Notes: []string{
-			fmt.Sprintf("drain converts %.4g%% of dealt damage to healing", healFrac*100),
+			fmt.Sprintf("drain converts %.4g%% of full dealt damage (including overkill) to healing", healFrac*100),
+			"post-2020 mechanics: drains take 100% of Sun damage enchants and bypass all absorb shields",
 			"pending binary verification: ProcessStealHealth @ 0x142129d70",
 		},
 	}
 	if r.DrainApplyHealStats {
-		out.Notes = append(out.Notes, "Rules.DrainApplyHealStats=true: caster outgoing/incoming heal stats applied to converted heal")
+		out.Notes = append(out.Notes, "Rules.DrainApplyHealStats=true: caster outgoing heal stat applied to converted heal")
 	} else {
-		out.Notes = append(out.Notes, "Rules.DrainApplyHealStats=false: heal stats do not scale drain return by default")
+		out.Notes = append(out.Notes, "Rules.DrainApplyHealStats=false: outgoing/incoming heal stats, Infection, Sanctuary, and Doom & Gloom do not affect drain return by default")
 	}
 
 	hNormMin, hNormMax := math.Inf(1), math.Inf(-1)

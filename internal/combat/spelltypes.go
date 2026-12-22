@@ -3,6 +3,7 @@ package combat
 import (
 	"errors"
 	"fmt"
+	"math"
 )
 
 // SpellType identifies the mechanical family of a spell effect. Empty means
@@ -93,8 +94,9 @@ type OverTimeSpec struct {
 	InitialMax float64   `json:"initial_max,omitempty"`
 	HasInitial bool      `json:"has_initial,omitempty"`
 	TriggerEnd bool      `json:"trigger_end,omitempty"` // end-of-round versus start-of-round metadata
-	IsHeal     bool      `json:"is_heal,omitempty"`
-	SharedCrit bool      `json:"shared_crit,omitempty"`
+	IsHeal          bool      `json:"is_heal,omitempty"`
+	SharedCrit      bool      `json:"shared_crit,omitempty"`
+	IndependentCrit bool      `json:"independent_crit,omitempty"`
 }
 
 // GambitSpec captures OT Gambit metadata (not yet evaluated probabilistically).
@@ -107,6 +109,32 @@ type GambitSpec struct {
 type ShadowPactSpec struct {
 	Contract string `json:"contract,omitempty"`
 	Backlash int    `json:"backlash,omitempty"`
+}
+
+// ShadowPactBacklash computes the official November 2026 Darkmoor Shadow Pact
+// backlash percent and truncated HP damage. Contract level starts at 1 and
+// grows +1/round up to level 4 if unpaid:
+//   - Natural expiry: (level - 1) * 10% (0%, 10%, 20%, 30%)
+//   - Early replace / combat end: ((level - 1) + roundsRemaining) * 10%
+func ShadowPactBacklash(level, roundsRemaining int, earlyReplace bool, maxHP float64) (pct, damage float64) {
+	if level < 1 {
+		level = 1
+	} else if level > 4 {
+		level = 4
+	}
+	if roundsRemaining < 0 {
+		roundsRemaining = 0
+	}
+	steps := level - 1
+	if earlyReplace {
+		steps += roundsRemaining
+	}
+	pct = float64(steps) * 10
+	if maxHP < 0 {
+		maxHP = 0
+	}
+	damage = math.Trunc(maxHP * pct / 100)
+	return pct, damage
 }
 
 // ForecastSpell is the unified type-dispatching API covering direct damage,
@@ -167,7 +195,16 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 		if err != nil {
 			return Forecast{}, err
 		}
-		acc := AccuracyChance(sp.Accuracy, schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy))
+		var acc float64
+		if typ == SpellHealOverTime || sp.OverTime.IsHeal {
+			baseAcc := sp.Accuracy
+			if baseAcc == 0 {
+				baseAcc = 100
+			}
+			acc = effectiveAccuracyWithBase(sp, c, r, baseAcc)
+		} else {
+			acc = EffectiveAccuracyChance(sp, c, r)
+		}
 		return Forecast{
 			NormalMin:            otf.NormalMin,
 			NormalMax:            otf.NormalMax,
@@ -178,7 +215,7 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 			ExpectedDamage:       otf.ExpectedTotal,
 			KillProbability:      otf.KillProbability,
 			KillOnHitProbability: otf.KillOnHitProbability,
-			FinalSchool:          sp.School,
+			FinalSchool:          sp.EffectiveDamageSchool(),
 			Confidence:           otf.Confidence,
 			EvidenceTier:         otf.EvidenceTier,
 			Notes:                otf.Notes,
@@ -198,7 +235,7 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 		if err != nil {
 			return Forecast{}, err
 		}
-		acc := AccuracyChance(sp.Accuracy, schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy))
+		acc := EffectiveAccuracyChance(sp, c, r)
 		var firstPierce PierceLedger
 		if len(mhf.SubHits) > 0 {
 			firstPierce = mhf.SubHits[0].Forecast.Pierce

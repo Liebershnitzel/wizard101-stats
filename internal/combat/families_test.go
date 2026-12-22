@@ -91,12 +91,12 @@ func TestPerPipTempestAndAvailablePips(t *testing.T) {
 	}
 	c := Caster{School: SchoolStorm, Damage: 50, Accuracy: 30}
 	tg := Target{HP: 1000}
-	// Storm caster: regular=2, power=4, storm=2, ice=1 => 9 pips * 80 = 720 base; +100 enchant = 820; *1.5 = 1230
+	// Storm caster: regular=2, power=4, storm=2, ice=2 (primary school Storm) => 10 pips * 80 = 800 base; +100 enchant = 900; *1.5 = 1350
 	f, err := ForecastPerPip(sp, pool, c, tg, DefaultRules())
 	if err != nil {
 		t.Fatalf("ForecastPerPip: %v", err)
 	}
-	near(t, f.NormalMin, 1230, 1e-9)
+	near(t, f.NormalMin, 1350, 1e-9)
 	if f.SpellType != SpellPerPip {
 		t.Fatalf("spell type = %q", f.SpellType)
 	}

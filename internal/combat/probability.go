@@ -136,8 +136,8 @@ func CriticalProbabilityDetailed(attackerLevel, targetLevel int, critRating, blo
 
 	c := nonnegative(critRating)
 	b := nonnegative(blockRating)
-	critLevel := math.Min(float64(attackerLevel)/cfg.CriticalLevelDivisor, 1)
-	blockLevel := math.Min(float64(targetLevel)/cfg.BlockLevelDivisor, 1)
+	critLevel := clamp01(float64(attackerLevel) / cfg.CriticalLevelDivisor)
+	blockLevel := clamp01(float64(targetLevel) / cfg.BlockLevelDivisor)
 	scaledBlock := b / cfg.BlockScalarDivisor
 	shareDen := math.Max(1, c+scaledBlock)
 	baseCritRatio := c / shareDen
@@ -170,10 +170,17 @@ func CriticalProbability(level int, critRating, blockRating float64) CriticalDet
 }
 
 func criticalProbability(c Caster, t Target, cfg CriticalConfig) CriticalDetails {
-	return criticalProbabilityForSchool(c, t, cfg, c.School)
+	return criticalProbabilityForSchools(c, t, cfg, c.School, c.School)
 }
 
 func criticalProbabilityForSchool(c Caster, t Target, cfg CriticalConfig, school School) CriticalDetails {
+	return criticalProbabilityForSchools(c, t, cfg, school, school)
+}
+
+// criticalProbabilityForSchools looks up caster critical rating in casterSchool
+// (the card school) and target block rating in targetSchool (the post-prism
+// final damage school).
+func criticalProbabilityForSchools(c Caster, t Target, cfg CriticalConfig, casterSchool, targetSchool School) CriticalDetails {
 	targetLevel := t.Level
 	if targetLevel <= 0 {
 		// Level zero is not a real wizard/creature level. Treat it as omitted in
@@ -181,9 +188,48 @@ func criticalProbabilityForSchool(c Caster, t Target, cfg CriticalConfig, school
 		// all rating-based block for callers written before target level mattered.
 		targetLevel = c.Level
 	}
-	critRating := schoolValue(c.CriticalBySchool, school, c.Critical)
-	blockRating := schoolValue(t.BlockBySchool, school, t.Block)
+	critRating := schoolValue(c.CriticalBySchool, casterSchool, c.Critical)
+	blockRating := schoolValue(t.BlockBySchool, targetSchool, t.Block)
 	return CriticalProbabilityDetailed(c.Level, targetLevel, critRating, blockRating, c.CriticalBonus, t.BlockBonus, cfg)
+}
+
+// EffectiveAccuracyChance computes the spell's final accuracy probability after
+// gear accuracy (keyed by card school), caster accuracy aura, global accuracy,
+// and matching non-duplicate AccuracyCharm effects (such as Smoke Screen, Black
+// Mantle, Precision, and Guidance). Caster prism blades encountered oldest-first
+// update the charm-matching school just as in the damage pipeline.
+func EffectiveAccuracyChance(sp Spell, c Caster, r Rules) float64 {
+	return effectiveAccuracyWithBase(sp, c, r, sp.Accuracy)
+}
+
+func effectiveAccuracyWithBase(sp Spell, c Caster, r Rules, spellAcc float64) float64 {
+	r = r.normalized()
+	total := spellAcc + schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy) + c.AuraAccuracy + r.GlobalAccuracy
+	school := sp.EffectiveDamageSchool()
+	used := map[string]bool{}
+	for _, e := range orderedEffects(c.Effects, false) {
+		key := duplicateKey(e, r)
+		if r.DuplicateMode != DuplicateNone && used[key] {
+			continue
+		}
+		switch e.Kind {
+		case Prism:
+			if e.ConvertTo != "" && e.matches(school) {
+				if r.DuplicateMode != DuplicateNone {
+					used[key] = true
+				}
+				school = e.ConvertTo
+			}
+		case AccuracyCharm:
+			if e.matches(school) && e.Amount != 0 {
+				if r.DuplicateMode != DuplicateNone {
+					used[key] = true
+				}
+				total += e.Amount
+			}
+		}
+	}
+	return clamp01(total / 100)
 }
 
 // Critical preserves the original two-value helper. The returned chance is the

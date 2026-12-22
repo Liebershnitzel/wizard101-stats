@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 )
 
 // Canonical direct-damage pipeline.
@@ -54,7 +55,8 @@ func (s *calcState) roundStep() {
 	}
 }
 
-const effectParamLimit = 1000000
+// effectParamLimit is the modern 2M hit damage cap (pre-2023 binary clamp was 1M).
+const effectParamLimit = 2000000
 
 func clampEffectParamInt(x int32) int32 {
 	if x > effectParamLimit {
@@ -67,7 +69,7 @@ func clampEffectParamInt(x int32) int32 {
 }
 
 // binaryPercentStep reproduces the scalar helper at client VA 0x1420f7d70.
-// The helper clamps the integer effect parameter to +/-1,000,000, computes
+// The helper clamps the integer effect parameter, computes
 // float32(x*percent + x), converts with cvttss2si (truncation toward zero),
 // applies the same signed result comparison as the binary, and clamps again.
 // percent is the signed fractional modifier, not 1+percent.
@@ -111,18 +113,20 @@ func binaryFactorStep(x, factor float64, single bool) float64 {
 	return float64(clampEffectParamInt(result))
 }
 
-// apply is used for signed hanging-effect percentages. It deliberately uses
-// the client helper's x*delta+x operation order rather than x*(1+delta); the
-// two are observably different after float32 rounding (100 at +15% is 115).
+// applyPercent is used for signed hanging-effect percentages. It deliberately
+// passes the raw fractional delta directly to binaryPercentStep rather than
+// computing float32(1+delta)-1, avoiding lossy round-trip truncation
+// (100 at +15% stays 115 instead of 114).
 func binaryIntegerPipeline(policy RoundingPolicy) bool {
 	return policy.Mode == RoundTruncate && policy.EachStep && policy.Quantum == 1
 }
 
-func (s *calcState) apply(name string, factor float64, note string) {
+func (s *calcState) applyPercent(name string, percent float64, note string) {
 	before := s.x
-	factor = s.rounding.f32(factor)
+	percent = s.rounding.f32(percent)
+	factor := s.rounding.f32(1 + percent)
 	if binaryIntegerPipeline(s.rounding) {
-		s.x = binaryPercentStep(s.x, factor-1, s.rounding.UseSinglePrecision)
+		s.x = binaryPercentStep(s.x, percent, s.rounding.UseSinglePrecision)
 	} else {
 		// Preserve the configurable non-canonical rounding modes exactly as
 		// continuous arithmetic experiments; the integer helper is binary
@@ -131,6 +135,10 @@ func (s *calcState) apply(name string, factor float64, note string) {
 		s.roundStep()
 	}
 	s.steps = append(s.steps, Step{Name: name, Factor: factor, Before: before, After: s.x, Note: note})
+}
+
+func (s *calcState) apply(name string, factor float64, note string) {
+	s.applyPercent(name, factor-1, note)
 }
 
 // applyFactor is used where the resolver already has a total multiplier
@@ -261,10 +269,14 @@ func schoolValue(values map[School]float64, school School, fallback float64) flo
 	return 0
 }
 
+type pipelineOptions struct {
+	ignoreAbsorb   bool
+	isOverTimeTick bool
+}
+
 // directDamage evaluates one pre-critical base roll. It returns the final
 // non-critical hit, its ledger, its pierce ledger, and the final school after
-// any prisms. The final school is informational only; caster charm matching is
-// deliberately performed against sp.School before conversion.
+// any prisms.
 func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64, []Step, PierceLedger, School) {
 	dmg, steps, ledger, school, _, _ := directDamageWithConsumption(roll, sp, c, t, r)
 	return dmg, steps, ledger, school
@@ -275,8 +287,17 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 // scalar target absorb so DoT ticks and multi-hit sub-hits consume target
 // defenses per pulse while caster charms persist.
 func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r Rules) (float64, []Step, PierceLedger, School, []Effect, float64) {
+	return directDamageWithOptions(roll, sp, c, t, r, pipelineOptions{
+		ignoreAbsorb: sp.Type == SpellDrain,
+	})
+}
+
+func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules, opts pipelineOptions) (float64, []Step, PierceLedger, School, []Effect, float64) {
 	r = r.normalized()
 	policy := r.Rounding
+	cardSchool := sp.School
+	school := sp.EffectiveDamageSchool()
+
 	st := &calcState{x: policy.f32(roll), rounding: policy}
 	if sp.Enchant != 0 {
 		st.add("base + enchant", sp.Enchant, "enchant flat damage is part of base damage before gear percent")
@@ -284,49 +305,87 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 		st.roundStep()
 	}
 
-	// 2-3. Outgoing gear: percent first, then flat. Negative Damage remains a
-	// negative linear boost through Curve.Transform rather than disappearing.
-	rawDmg := schoolValue(c.DamageBySchool, sp.School, c.Damage)
+	// 2-3. Outgoing gear: percent first, then flat, keyed by card school
+	// (e.g., Balance gear applies to Hydra/Chimera/Spectral Blast and Balance
+	// weaving prism blades). Negative Damage remains a negative linear boost.
+	rawDmg := schoolValue(c.DamageBySchool, cardSchool, c.Damage)
 	dmgPct := r.DamageCurve.Transform(rawDmg) * 100
 	st.applyFactor("caster gear damage percent", 1+dmgPct/100, fmt.Sprintf("raw %.8g%% -> effective %.8g%%", rawDmg, dmgPct))
-	flatDamage := schoolValue(c.FlatDamageBySchool, sp.School, c.FlatDamage)
+	flatDamage := schoolValue(c.FlatDamageBySchool, cardSchool, c.FlatDamage)
 	if flatDamage != 0 {
 		st.add("caster flat damage", flatDamage, "flat damage is added after gear percent and before auras/charms")
 	}
 
-	// 4-6. Caster aura, ordered charms, then global scalar. Charm matching uses
-	// the printed/original spell school even if a prism later converts damage.
+	// 4-5. Caster aura, then ordered caster charms / prism blades / pierce
+	// charms (oldest to newest). Charm matching uses the running damage school
+	// so Balance prism blades can convert before subsequent off-school blades.
 	if c.Aura != 0 {
-		st.apply("caster aura", 1+c.Aura/100, "outgoing aura")
+		st.applyPercent("caster aura", c.Aura/100, "outgoing aura")
 	}
-	used := map[string]bool{}
+	var charmPierce float64
+	var used map[string]bool
 	if r.DuplicateMode != DuplicateNone {
 		used = make(map[string]bool)
 	}
 	for _, e := range orderedEffects(c.Effects, false) {
-		if e.Kind != Charm || !e.matches(sp.School) {
-			continue
-		}
 		key := duplicateKey(e, r)
 		if r.DuplicateMode != DuplicateNone && used[key] {
 			continue
 		}
-		if r.DuplicateMode != DuplicateNone {
-			used[key] = true
+		switch e.Kind {
+		case Prism:
+			if e.ConvertTo == "" || !e.matches(school) {
+				continue
+			}
+			if r.DuplicateMode != DuplicateNone {
+				used[key] = true
+			}
+			old := school
+			school = e.ConvertTo
+			st.steps = append(st.steps, Step{
+				Name: effectName(e, "prism"), Before: st.x, After: st.x,
+				Note: fmt.Sprintf("caster prism converts subsequent charms/global/target matching from %s to %s", old, school),
+			})
+		case Charm:
+			if !e.matches(school) {
+				continue
+			}
+			if r.DuplicateMode != DuplicateNone {
+				used[key] = true
+			}
+			kind := "charm"
+			if e.Amount < 0 {
+				kind = "weakness"
+			}
+			st.applyPercent(effectName(e, kind), e.Amount/100, fmt.Sprintf("caster charm matched %s damage school", school))
+			st.clampMinZero()
+		case PierceCharm:
+			if !e.matches(school) || e.Amount == 0 {
+				continue
+			}
+			if r.DuplicateMode != DuplicateNone {
+				used[key] = true
+			}
+			charmPierce += e.Amount
+			st.steps = append(st.steps, Step{
+				Name: effectName(e, "pierce charm"), Before: st.x, After: st.x,
+				Note: fmt.Sprintf("adds %.8g%% pierce matching %s", e.Amount, school),
+			})
 		}
-		kind := "charm"
-		if e.Amount < 0 {
-			kind = "weakness"
-		}
-		st.apply(effectName(e, kind), 1+e.Amount/100, "caster charm matched original spell school")
+	}
+
+	// 6. Global / battlefield bubble and legacy global factor.
+	if r.GlobalPercent != 0 && (strings.TrimSpace(string(r.GlobalSchool)) == "" || sameSchool(r.GlobalSchool, school)) {
+		st.applyPercent("global effect", r.GlobalPercent/100, fmt.Sprintf("battlefield/global bubble matched %s", school))
 	}
 	if r.GlobalFactor != 1 {
 		st.applyFactor("global effect", r.GlobalFactor, "battlefield/global scalar")
 	}
 
-	// Pierce is a finite positive budget. The scalar is part of the environment;
-	// negative net pierce is treated as zero rather than reverse resistance.
-	rawPierce := schoolValue(c.PierceBySchool, sp.School, c.Pierce)
+	// Pierce is a finite positive budget: gear (card school) + aura + pierce
+	// charms + global pierce, scaled by ScalarPierce. Negative net pierce is
+	// clamped to zero rather than becoming reverse resistance.
+	rawPierce := schoolValue(c.PierceBySchool, cardSchool, c.Pierce) + c.AuraPierce + charmPierce + r.GlobalPierce
 	pierce := math.Max(0, rawPierce*r.ScalarPierce)
 	ledger := PierceLedger{Start: pierce}
 
@@ -341,12 +400,12 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 		if t.AuraResist < 0 {
 			note = "negative incoming aura is a boost and does not consume pierce"
 		}
-		st.apply("target aura", 1-auraRemaining/100, note)
+		st.applyPercent("target aura", -auraRemaining/100, note)
 	}
 
-	// 8. Target wards and prisms, newest first. Effects are checked against the
-	// school current at that point in the walk. Non-matching effects do not
-	// consume their variant because they did not trigger on this pulse.
+	// 8. Target wards, prisms, and absorb shields in one unified newest-first
+	// (LIFO) stack. Absorbs are unpierceable, skipped entirely on drains, and
+	// short-circuit remaining older wards when they reduce incoming damage to 0.
 	indexedTarget := make([]indexedEffect, len(t.Effects))
 	for i, e := range t.Effects {
 		indexedTarget[i] = indexedEffect{e: e, i: i}
@@ -360,20 +419,24 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 	})
 
 	consumed := make(map[int]bool)
-	school := sp.School
+	absorbLeft := make(map[int]float64)
 	if r.DuplicateMode != DuplicateNone {
 		used = make(map[string]bool)
 	} else {
 		used = nil
 	}
+targetEffectLoop:
 	for _, item := range indexedTarget {
 		e := item.e
-		key := duplicateKey(e, r)
-		if r.DuplicateMode != DuplicateNone && used[key] {
+		if e.OverTimeOnly && !opts.isOverTimeTick {
 			continue
 		}
+		key := duplicateKey(e, r)
 		switch e.Kind {
 		case Prism:
+			if r.DuplicateMode != DuplicateNone && used[key] {
+				continue
+			}
 			if e.ConvertTo == "" || !e.matches(school) {
 				continue
 			}
@@ -388,6 +451,9 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 				Note: fmt.Sprintf("prism converts subsequent target-side matching from %s to %s", old, school),
 			})
 		case Ward:
+			if r.DuplicateMode != DuplicateNone && used[key] {
+				continue
+			}
 			if !e.matches(school) || e.Amount == 0 {
 				continue
 			}
@@ -396,21 +462,47 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 			}
 			consumed[item.i] = true
 			if e.Amount > 0 {
-				st.apply(effectName(e, "trap"), 1+e.Amount/100, fmt.Sprintf("target trap matched %s", school))
+				st.applyPercent(effectName(e, "trap"), e.Amount/100, fmt.Sprintf("target trap matched %s", school))
 			} else {
 				reduction := -e.Amount
 				name := effectName(e, "shield")
 				wardUsed := spendPierce(&ledger, &pierce, "ward", name, reduction)
 				ledger.Wards += wardUsed
 				reduction -= wardUsed
-				st.apply(name, 1-reduction/100, fmt.Sprintf("%.8g%% pierced; target shield matched %s", wardUsed, school))
+				st.applyPercent(name, -reduction/100, fmt.Sprintf("%.8g%% pierced; target shield matched %s", wardUsed, school))
+				st.clampMinZero()
+			}
+		case Absorb:
+			if opts.ignoreAbsorb || e.Amount <= 0 || !e.matches(school) || st.x <= 0 {
+				continue
+			}
+			absorbed := math.Min(st.x, e.Amount)
+			rem := e.Amount - absorbed
+			st.add(effectName(e, "absorb"), -absorbed, "target absorb ward in LIFO stack reduces damage before flat/percent resist")
+			st.clampMinZero()
+			if rem <= 0 {
+				consumed[item.i] = true
+			} else {
+				absorbLeft[item.i] = rem
+			}
+			if st.x <= 0 {
+				break targetEffectLoop
 			}
 		}
 	}
 
-	// 9. Flat resist is placed after wards and before percent resist. It is not
-	// a percentage defense, so pierce never interacts with it. Positive values
-	// subtract; negative values are flat vulnerability and add damage.
+	// Legacy scalar Target.Absorb pool sits immediately after the ward stack
+	// and before flat/percent resist. Drains ignore absorb shields.
+	remainingAbsorb := math.Max(0, t.Absorb)
+	if !opts.ignoreAbsorb && remainingAbsorb > 0 && st.x > 0 {
+		absorbed := math.Min(st.x, remainingAbsorb)
+		remainingAbsorb -= absorbed
+		st.add("absorb", -absorbed, "target absorb pool reduces damage before flat/percent resist")
+		st.clampMinZero()
+	}
+
+	// 9. Flat resist is placed after wards/absorbs and before percent resist.
+	// It is not a percentage defense, so pierce never interacts with it.
 	flatResist := schoolValue(t.FlatResistBySchool, school, t.FlatResist)
 	if flatResist != 0 {
 		st.add("target flat resist", -flatResist, fmt.Sprintf("after wards in %s school, before percent resist; pierce does not affect flat resist", school))
@@ -428,37 +520,9 @@ func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r R
 	resStat := rawRes - resUsed
 	effRes := r.ResistCurve.Transform(resStat) * 100
 	if effRes != 0 {
-		st.apply("target gear resist percent", 1-effRes/100, fmt.Sprintf("raw %.8g - pierce %.8g -> stat %.8g%%, effective %.8g%%", rawRes, resUsed, resStat, effRes))
+		st.applyPercent("target gear resist percent", -effRes/100, fmt.Sprintf("raw %.8g - pierce %.8g -> stat %.8g%%, effective %.8g%%", rawRes, resUsed, resStat, effRes))
 	}
 	st.clampMinZero()
-
-	// 10b. Absorb pool (Target.Absorb scalar plus Absorb hanging effects).
-	remainingAbsorb := math.Max(0, t.Absorb)
-	if remainingAbsorb > 0 && st.x > 0 {
-		absorbed := math.Min(st.x, remainingAbsorb)
-		remainingAbsorb -= absorbed
-		st.add("absorb", -absorbed, "target absorb pool reduces post-resist damage")
-		st.clampMinZero()
-	}
-	absorbLeft := make(map[int]float64)
-	for _, item := range indexedTarget {
-		e := item.e
-		if e.Kind != Absorb || e.Amount <= 0 || !e.matches(school) {
-			continue
-		}
-		if st.x <= 0 {
-			break
-		}
-		absorbed := math.Min(st.x, e.Amount)
-		rem := e.Amount - absorbed
-		st.add(effectName(e, "absorb"), -absorbed, "target absorb hanging effect reduces post-resist damage")
-		st.clampMinZero()
-		if rem <= 0 {
-			consumed[item.i] = true
-		} else {
-			absorbLeft[item.i] = rem
-		}
-	}
 
 	// 11. Optional environment cap. Final quantization is branch-specific: in
 	// final-only rounding modes the critical multiplication must happen before

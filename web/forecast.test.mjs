@@ -89,7 +89,7 @@ test("practice requests use the internal/combat snake_case JSON envelope", () =>
   assert.equal(request.rules.rounding.mode, "truncate");
   assert.equal(request.rules.rounding.each_step, true);
   assert.equal(request.rules.duplicate_mode, "variant");
-  assert.equal(request.rules.damage_curve.limit, 2);
+  assert.equal(request.rules.damage_curve.limit, 2.77);
   assert.equal(request.caster.effects[0].kind, "charm");
   assert.equal(request.target.effects[0].kind, "ward");
   assert.equal(Object.hasOwn(request.caster, "flatDamage"), false);
@@ -276,3 +276,78 @@ test("applyHydration mutates shared card objects in place and preserves identity
   assert.equal(applyHydration(list, null), 0);
   assert.equal(applyHydration(list, {}), 0);
 });
+
+test("2026 Darkmoor defaults, single-precision +15%, and hard-cap NaN safety", () => {
+  const res = forecastCombat({
+    spell: { name: "SinglePrecision", school: "Fire", min: 100, max: 100, accuracy: 100 },
+    caster: { damage: 275, effects: [{ name: "Blade", kind: "charm", amount: 15, school: "Fire" }] },
+    target: { hp: 1000 },
+    rules: { rounding: { mode: "truncate", quantum: 1, each_step: true, use_single_precision: true }, damage_curve: { limit: 2.77, k0: 276, n0: -1 }, resist_curve: { limit: 1.25, k0: 120, n0: -20 }, truncate_each_step: true },
+  });
+  // 275% linear -> 3.75 * 100 = 375 ; wait check exact +15% alone:
+  const plus15 = forecastCombat({
+    spell: { name: "Blade15", school: "Fire", min: 100, max: 100, accuracy: 100 },
+    caster: { effects: [{ name: "Blade", kind: "charm", amount: 15, school: "Fire" }] },
+    target: { hp: 500 },
+    rules: { rounding: { mode: "truncate", quantum: 1, each_step: true, use_single_precision: true }, damage_curve: { limit: 2.77, k0: 276, n0: -1 }, resist_curve: { limit: 1.25, k0: 120, n0: -20 }, truncate_each_step: true },
+  });
+  assert.equal(plus15.normal_min, 115);
+  assert.ok(Number.isFinite(res.effective_damage));
+  near(res.effective_damage, 275, 1e-9);
+
+  const hardCap = forecastCombat({
+    spell: { name: "HardCap", school: "Fire", min: 100, max: 100, accuracy: 100 },
+    caster: { damage: 300 },
+    target: { hp: 500 },
+    rules: { damage_curve: { limit: 2.0, k0: 200, n0: 0 }, resist_curve: { limit: 1.25, k0: 120, n0: -20 }, truncate_each_step: true },
+  });
+  assert.equal(hardCap.normal_min, 300);
+});
+
+test("JS mirrors drains ignoring absorbs, card vs damage school, caster prism, pierce/accuracy charms, and global bubble", () => {
+  const drain = forecastCombat({
+    spell: { name: "Vampire", school: "Death", min: 300, max: 300, enchant: 100, accuracy: 100, type: "drain" },
+    caster: { level: 100, school: "Death" },
+    target: { hp: 500, absorb: 200, effects: [{ name: "Spirit Armor", kind: "absorb", amount: 300 }] },
+  });
+  assert.equal(drain.normal_min, 400);
+
+  const weaved = forecastCombat({
+    spell: { name: "Weaved Spectral", school: "Balance", damage_school: "Fire", min: 100, max: 100, accuracy: 80 },
+    caster: {
+      level: 100,
+      school: "Balance",
+      damage_by_school: { Balance: 50, Fire: 0 },
+      flat_damage_by_school: { Balance: 20 },
+      pierce_by_school: { Balance: 10 },
+      accuracy_by_school: { Balance: 15 },
+      critical_by_school: { Balance: 300 },
+      effects: [
+        { name: "Fireblade", kind: "charm", amount: 40, school: "Fire", order: 1 },
+        { name: "Prism Blade", kind: "prism", school: "Fire", convert_to: "Ice", order: 2 },
+        { name: "Iceblade", kind: "charm", amount: 35, school: "Ice", order: 3 },
+        { name: "Ice Spear", kind: "pierce_charm", amount: 10, school: "Ice", order: 4 },
+        { name: "Precision", kind: "accuracy_charm", amount: 5, order: 5 },
+      ],
+    },
+    target: {
+      hp: 10000,
+      level: 100,
+      resist_by_school: { Fire: 80, Ice: 20 },
+      block_by_school: { Fire: 900, Ice: 100 },
+    },
+    rules: {
+      damage_curve: { limit: 2.77, k0: 276, n0: -1 },
+      resist_curve: { limit: 1.25, k0: 120, n0: -20 },
+      global_school: "Ice",
+      global_percent: 25,
+      truncate_each_step: true,
+    },
+  });
+  // 100*1.5=150 +20=170 *1.4=238 *1.35=321 *1.25=401 (pierce 10+10=20 cancels Ice resist 20 -> 401!)
+  assert.equal(weaved.normal_min, 401);
+  assert.equal(weaved.final_school, "Ice");
+  near(weaved.accuracy, 100, 1e-9); // 80 + 15 + 5 = 100%
+  near(weaved.critical_multiplier, 1.5, 1e-9); // crit 300 vs Ice block 100
+});
+

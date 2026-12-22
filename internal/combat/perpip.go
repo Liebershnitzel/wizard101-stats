@@ -56,7 +56,7 @@ func AvailablePipsForSchool(pool PipPool, casterSchool, spellSchool School) int 
 		if count <= 0 {
 			continue
 		}
-		if sameSchool(s, spellSchool) || sameSchool(s, casterSchool) || hasMastery(pool.Mastery, spellSchool) {
+		if sameSchool(s, spellSchool) || sameSchool(casterSchool, spellSchool) || hasMastery(pool.Mastery, spellSchool) {
 			total += count * 2
 		} else {
 			total += count
@@ -139,7 +139,7 @@ func ForecastPerPip(sp Spell, pool PipPool, c Caster, t Target, r Rules) (Foreca
 		if err != nil {
 			return Forecast{}, err
 		}
-		acc := AccuracyChance(resolved.Accuracy, schoolValue(c.AccuracyBySchool, resolved.School, c.Accuracy))
+		acc := EffectiveAccuracyChance(resolved, c, r)
 		notes := append([]string{
 			methodNote,
 			"pending binary verification: ProcessDamagePerPipPower @ 0x142128e00",

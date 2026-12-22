@@ -122,6 +122,7 @@ function curve(x, limit, k0, n0) {
   if (x <= intersection) return x / 100;
   if (limit <= 0) return x / 100;
   const l100 = 100 * limit;
+  if (intersection >= l100 || k0 >= l100) return limit;
   const k = k0 !== 0 ? Math.log(l100 / (l100 - k0)) / k0 : 1 / l100;
   const n = Math.log(1 - intersection / l100) + k * intersection;
   return limit - limit / Math.exp(k * x - n);
@@ -136,12 +137,21 @@ const formatG = (value, precision = 8, forceSign = false) => {
 const compact = n => formatG(n, 4);
 const clamp01 = x => (x < 0 || Number.isNaN(x) ? 0 : x > 1 ? 1 : x);
 const nonnegative = x => (x < 0 || Number.isNaN(x) ? 0 : x);
+const effectiveDamageSchool = spell => {
+  const dmgSchool = String(spell?.damage_school || "").trim();
+  return dmgSchool ? spell.damage_school : spell?.school;
+};
 
 export function defaultRules() {
   return {
-    damage_curve: { limit: 2, k0: 190, n0: -40 },   // PvE 150 intersection
-    resist_curve: { limit: 1.25, k0: 120, n0: -20 }, // PvE 100 intersection
+    damage_curve: { limit: 2.77, k0: 276, n0: -1 },   // 2026 Darkmoor PvE: linear through 275%, 276% at 309 raw
+    resist_curve: { limit: 1.25, k0: 120, n0: -20 },  // PvE 100 intersection
     global_factor: 1,
+    global_school: "",
+    global_percent: 0,
+    global_heal_percent: 0,
+    global_pierce: 0,
+    global_accuracy: 0,
     scalar_pierce: 1,
     damage_limit: 0,
     truncate_each_step: true,
@@ -181,7 +191,7 @@ const defaultCriticalConfig = () => ({
 const medianClamp = (x, low, high) => x < low ? low : x > high ? high : x;
 const positiveDivisor = (x, fallback) => x <= 0 || Number.isNaN(x) ? fallback : x;
 
-function criticalDetails(caster, target, config) {
+function criticalDetails(caster, target, config, casterSchool, targetSchool) {
   const defaults = defaultCriticalConfig();
   const zero = !config || Object.values(config).every(value => !value);
   const cfg = { ...(zero ? defaults : config) };
@@ -190,15 +200,15 @@ function criticalDetails(caster, target, config) {
   cfg.critical_scalar_divisor = positiveDivisor(cfg.critical_scalar_divisor, defaults.critical_scalar_divisor);
   cfg.block_scalar_divisor = positiveDivisor(cfg.block_scalar_divisor, defaults.block_scalar_divisor);
 
-  const c = nonnegative(caster.critical || 0);
-  const b = nonnegative(target.block || 0);
+  const c = nonnegative(schoolValue(caster.critical_by_school, casterSchool, caster.critical || 0));
+  const b = nonnegative(schoolValue(target.block_by_school, targetSchool, target.block || 0));
   const attackerLevel = caster.level || 0;
   let targetLevel = target.level || 0;
   // Level zero denotes an omitted target level in the combat compatibility
   // input; use the attacker's level rather than deleting rating-based block.
   if (targetLevel <= 0) targetLevel = attackerLevel;
-  const criticalLevel = Math.min(attackerLevel / cfg.critical_level_divisor, 1);
-  const blockLevel = Math.min(targetLevel / cfg.block_level_divisor, 1);
+  const criticalLevel = clamp01(attackerLevel / cfg.critical_level_divisor);
+  const blockLevel = clamp01(targetLevel / cfg.block_level_divisor);
   const scaledBlock = b / cfg.block_scalar_divisor;
   const shareDenominator = Math.max(1, c + scaledBlock);
   const baseCriticalRatio = c / shareDenominator;
@@ -229,6 +239,11 @@ function normalizeRules(source = {}) {
     damage_curve: { limit: 0, k0: 0, n0: 0, ...(source.damage_curve || {}) },
     resist_curve: { limit: 0, k0: 0, n0: 0, ...(source.resist_curve || {}) },
     global_factor: source.global_factor ?? 0,
+    global_school: source.global_school || "",
+    global_percent: source.global_percent ?? 0,
+    global_heal_percent: source.global_heal_percent ?? 0,
+    global_pierce: source.global_pierce ?? 0,
+    global_accuracy: source.global_accuracy ?? 0,
     scalar_pierce: source.scalar_pierce ?? 0,
     damage_limit: source.damage_limit ?? 0,
     truncate_each_step: Boolean(source.truncate_each_step),
@@ -257,6 +272,14 @@ function normalizeRules(source = {}) {
     rules.critical = defaultCriticalConfig();
   }
 
+  const canonicalRounding = rules.rounding.mode === "truncate" &&
+    rules.rounding.quantum === 1 &&
+    rules.rounding.each_step === true &&
+    rules.rounding.use_single_precision === false;
+  if (canonicalRounding && !rules.truncate_each_step) {
+    rules.rounding.each_step = false;
+  }
+
   const roundingZero = !rules.rounding.mode && rules.rounding.quantum === 0 &&
     !rules.rounding.each_step && !rules.rounding.use_single_precision;
   if (roundingZero) {
@@ -269,6 +292,42 @@ function normalizeRules(source = {}) {
   }
   return rules;
 }
+
+const EFFECT_PARAM_LIMIT = 2000000;
+function clampEffectParamInt(x) {
+  if (x > EFFECT_PARAM_LIMIT) return EFFECT_PARAM_LIMIT;
+  if (x < -EFFECT_PARAM_LIMIT) return -EFFECT_PARAM_LIMIT;
+  return x | 0;
+}
+function binaryPercentStep(x, percent, single) {
+  const orig = clampEffectParamInt(Math.trunc(x));
+  let result;
+  if (single) {
+    const xf = Math.fround(orig);
+    const pf = Math.fround(percent);
+    result = Math.trunc(Math.fround(Math.fround(xf * pf) + xf));
+  } else {
+    result = Math.trunc(orig * percent + orig);
+  }
+  if (percent > 0) {
+    if (orig > result) result = orig;
+  } else if (percent < 0) {
+    if (orig < result) result = orig;
+  }
+  return clampEffectParamInt(result);
+}
+function binaryFactorStep(x, factor, single) {
+  const orig = clampEffectParamInt(Math.trunc(x));
+  let result;
+  if (single) {
+    result = Math.trunc(Math.fround(Math.fround(orig) * Math.fround(factor)));
+  } else {
+    result = Math.trunc(orig * factor);
+  }
+  return clampEffectParamInt(result);
+}
+const binaryIntegerPipeline = policy =>
+  policy.mode === "truncate" && policy.each_step && policy.quantum === 1;
 
 const roundingQuantum = policy => policy.quantum === 0 ? 1 : Math.abs(policy.quantum);
 const float32 = (policy, value) => policy.use_single_precision ? Math.fround(value) : value;
@@ -295,15 +354,39 @@ function roundStep(state) {
     : float32(state.rounding, state.x);
 }
 
-function apply(state, name, factor, note = "") {
+function applyPercent(state, name, percent, note = "") {
   const before = state.x;
-  factor = float32(state.rounding, factor);
-  state.x = float32(state.rounding, state.x) * factor;
-  roundStep(state);
+  percent = float32(state.rounding, percent);
+  const factor = float32(state.rounding, 1 + percent);
+  if (binaryIntegerPipeline(state.rounding)) {
+    state.x = binaryPercentStep(state.x, percent, state.rounding.use_single_precision);
+  } else {
+    state.x = float32(state.rounding, state.x) * factor;
+    roundStep(state);
+  }
   const step = { name, before, after: state.x };
   // The combat wire type uses omitempty for Factor/Add. Preserve that shape:
   // a mathematically meaningful zero factor is still absent from the JSON
   // representation, and the adapter recognizes the resulting zeroed damage.
+  if (factor !== 0) step.factor = factor;
+  if (note) step.note = note;
+  state.steps.push(step);
+}
+
+function apply(state, name, factor, note = "") {
+  applyPercent(state, name, factor - 1, note);
+}
+
+function applyFactor(state, name, factor, note = "") {
+  const before = state.x;
+  factor = float32(state.rounding, factor);
+  if (binaryIntegerPipeline(state.rounding)) {
+    state.x = binaryFactorStep(state.x, factor, state.rounding.use_single_precision);
+  } else {
+    state.x = float32(state.rounding, state.x) * factor;
+    roundStep(state);
+  }
+  const step = { name, before, after: state.x };
   if (factor !== 0) step.factor = factor;
   if (note) step.note = note;
   state.steps.push(step);
@@ -393,8 +476,37 @@ const cloneLedger = ledger => ({
   allocations: (ledger.allocations || []).map(allocation => ({ ...allocation })),
 });
 
+function effectiveAccuracyChance(spell, caster, rules) {
+  let total = (spell.accuracy || 0) +
+    schoolValue(caster.accuracy_by_school, spell.school, caster.accuracy || 0) +
+    (caster.aura_accuracy || 0) +
+    (rules.global_accuracy || 0);
+  let school = effectiveDamageSchool(spell);
+  const suppressDuplicates = rules.duplicate_mode !== "none";
+  const used = new Set();
+  for (const effect of ordered(caster.effects, false)) {
+    const key = duplicateKey(effect, rules);
+    if (suppressDuplicates && used.has(key)) continue;
+    if (effect.kind === "prism") {
+      if (effect.convert_to && matches(effect, school)) {
+        if (suppressDuplicates) used.add(key);
+        school = effect.convert_to;
+      }
+    } else if (effect.kind === "accuracy_charm") {
+      if (matches(effect, school) && (effect.amount || 0) !== 0) {
+        if (suppressDuplicates) used.add(key);
+        total += effect.amount || 0;
+      }
+    }
+  }
+  return clamp01(total / 100);
+}
+
 function directDamage(roll, spell, caster, target, rules) {
   const policy = rules.rounding;
+  const cardSchool = spell.school;
+  let school = effectiveDamageSchool(spell);
+  const ignoreAbsorb = spell.type === "drain";
   const state = { x: float32(policy, roll), steps: [], rounding: policy };
   const enchant = spell.enchant || 0;
   if (enchant !== 0) {
@@ -403,33 +515,59 @@ function directDamage(roll, spell, caster, target, rules) {
     roundStep(state);
   }
 
-  const casterDamage = caster.damage || 0;
+  const casterDamage = schoolValue(caster.damage_by_school, cardSchool, caster.damage || 0);
   const damagePercent = transform(rules.damage_curve, casterDamage) * 100;
-  apply(state, "caster gear damage percent", 1 + damagePercent / 100,
+  applyFactor(state, "caster gear damage percent", 1 + damagePercent / 100,
     `raw ${formatG(casterDamage)}% -> effective ${formatG(damagePercent)}%`);
-  const flatDamage = schoolValue(caster.flat_damage_by_school, spell.school, caster.flat_damage || 0);
+  const flatDamage = schoolValue(caster.flat_damage_by_school, cardSchool, caster.flat_damage || 0);
   if (flatDamage !== 0) {
     add(state, "caster flat damage", flatDamage,
       "flat damage is added after gear percent and before auras/charms");
   }
-  if (caster.aura) apply(state, "caster aura", 1 + caster.aura / 100, "outgoing aura");
+  if (caster.aura) applyPercent(state, "caster aura", caster.aura / 100, "outgoing aura");
 
+  let charmPierce = 0;
   const suppressDuplicates = rules.duplicate_mode !== "none";
   let used = suppressDuplicates ? new Set() : null;
   for (const effect of ordered(caster.effects, false)) {
-    if (effect.kind !== "charm" || !matches(effect, spell.school)) continue;
     const key = duplicateKey(effect, rules);
     if (suppressDuplicates && used.has(key)) continue;
-    if (suppressDuplicates) used.add(key);
-    const kind = (effect.amount || 0) < 0 ? "weakness" : "charm";
-    apply(state, effectName(effect, kind), 1 + (effect.amount || 0) / 100,
-      "caster charm matched original spell school");
+    if (effect.kind === "prism") {
+      if (!effect.convert_to || !matches(effect, school)) continue;
+      if (suppressDuplicates) used.add(key);
+      const oldSchool = school;
+      school = effect.convert_to;
+      state.steps.push({
+        name: effectName(effect, "prism"), before: state.x, after: state.x,
+        note: `caster prism converts subsequent charms/global/target matching from ${oldSchool} to ${school}`,
+      });
+    } else if (effect.kind === "charm") {
+      if (!matches(effect, school)) continue;
+      if (suppressDuplicates) used.add(key);
+      const kind = (effect.amount || 0) < 0 ? "weakness" : "charm";
+      applyPercent(state, effectName(effect, kind), (effect.amount || 0) / 100,
+        `caster charm matched ${school} damage school`);
+      clampMinZero(state);
+    } else if (effect.kind === "pierce_charm") {
+      if (!matches(effect, school) || (effect.amount || 0) === 0) continue;
+      if (suppressDuplicates) used.add(key);
+      charmPierce += effect.amount || 0;
+      state.steps.push({
+        name: effectName(effect, "pierce charm"), before: state.x, after: state.x,
+        note: `adds ${formatG(effect.amount || 0)}% pierce matching ${school}`,
+      });
+    }
+  }
+  if (rules.global_percent && (!String(rules.global_school || "").trim() || sameSchool(rules.global_school, school))) {
+    applyPercent(state, "global effect", rules.global_percent / 100, `battlefield/global bubble matched ${school}`);
   }
   if (rules.global_factor !== 1) {
-    apply(state, "global effect", rules.global_factor, "battlefield/global scalar");
+    applyFactor(state, "global effect", rules.global_factor, "battlefield/global scalar");
   }
 
-  const budget = { value: Math.max(0, (caster.pierce || 0) * rules.scalar_pierce) };
+  const rawPierce = schoolValue(caster.pierce_by_school, cardSchool, caster.pierce || 0) +
+    (caster.aura_pierce || 0) + charmPierce + (rules.global_pierce || 0);
+  const budget = { value: Math.max(0, rawPierce * rules.scalar_pierce) };
   const ledger = { start: budget.value, aura: 0, wards: 0, resist: 0, unused: 0, allocations: [] };
 
   const targetAura = target.aura_resist || 0;
@@ -441,15 +579,15 @@ function directDamage(roll, spell, caster, target, rules) {
     const note = targetAura < 0
       ? "negative incoming aura is a boost and does not consume pierce"
       : `${formatG(auraUsed)}% pierced; positive protection is reduced before resist`;
-    apply(state, "target aura", 1 - auraRemaining / 100, note);
+    applyPercent(state, "target aura", -auraRemaining / 100, note);
   }
 
-  let school = spell.school;
   used = suppressDuplicates ? new Set() : null;
   for (const effect of ordered(target.effects, true)) {
+    if (effect.over_time_only) continue;
     const key = duplicateKey(effect, rules);
-    if (suppressDuplicates && used.has(key)) continue;
     if (effect.kind === "prism") {
+      if (suppressDuplicates && used.has(key)) continue;
       if (!effect.convert_to || !matches(effect, school)) continue;
       if (suppressDuplicates) used.add(key);
       const oldSchool = school;
@@ -458,22 +596,39 @@ function directDamage(roll, spell, caster, target, rules) {
         name: effectName(effect, "prism"), before: state.x, after: state.x,
         note: `prism converts subsequent target-side matching from ${oldSchool} to ${school}`,
       });
-      continue;
+    } else if (effect.kind === "ward") {
+      if (suppressDuplicates && used.has(key)) continue;
+      if (!matches(effect, school) || (effect.amount || 0) === 0) continue;
+      if (suppressDuplicates) used.add(key);
+      const amount = effect.amount || 0;
+      if (amount > 0) {
+        applyPercent(state, effectName(effect, "trap"), amount / 100, `target trap matched ${school}`);
+      } else {
+        let reduction = -amount;
+        const name = effectName(effect, "shield");
+        const wardUsed = spendPierce(ledger, budget, "ward", name, reduction);
+        ledger.wards += wardUsed;
+        reduction -= wardUsed;
+        applyPercent(state, name, -reduction / 100,
+          `${formatG(wardUsed)}% pierced; target shield matched ${school}`);
+        clampMinZero(state);
+      }
+    } else if (effect.kind === "absorb") {
+      const amount = effect.amount || 0;
+      if (ignoreAbsorb || amount <= 0 || !matches(effect, school) || state.x <= 0) continue;
+      const absorbed = Math.min(state.x, amount);
+      add(state, effectName(effect, "absorb"), -absorbed,
+        "target absorb ward in LIFO stack reduces damage before flat/percent resist");
+      clampMinZero(state);
+      if (state.x <= 0) break;
     }
-    if (effect.kind !== "ward" || !matches(effect, school) || (effect.amount || 0) === 0) continue;
-    if (suppressDuplicates) used.add(key);
-    const amount = effect.amount || 0;
-    if (amount > 0) {
-      apply(state, effectName(effect, "trap"), 1 + amount / 100, `target trap matched ${school}`);
-    } else {
-      let reduction = -amount;
-      const name = effectName(effect, "shield");
-      const wardUsed = spendPierce(ledger, budget, "ward", name, reduction);
-      ledger.wards += wardUsed;
-      reduction -= wardUsed;
-      apply(state, name, 1 - reduction / 100,
-        `${formatG(wardUsed)}% pierced; target shield matched ${school}`);
-    }
+  }
+
+  const scalarAbsorb = Math.max(0, target.absorb || 0);
+  if (!ignoreAbsorb && scalarAbsorb > 0 && state.x > 0) {
+    const absorbed = Math.min(state.x, scalarAbsorb);
+    add(state, "absorb", -absorbed, "target absorb pool reduces damage before flat/percent resist");
+    clampMinZero(state);
   }
 
   const flatResist = schoolValue(target.flat_resist_by_school, school, target.flat_resist || 0);
@@ -491,7 +646,7 @@ function directDamage(roll, spell, caster, target, rules) {
   const resistStat = rawResist - resistUsed;
   const effectiveResist = transform(rules.resist_curve, resistStat) * 100;
   if (effectiveResist !== 0) {
-    apply(state, "target gear resist percent", 1 - effectiveResist / 100,
+    applyPercent(state, "target gear resist percent", -effectiveResist / 100,
       `raw ${formatG(rawResist)} - pierce ${formatG(resistUsed)} -> stat ${formatG(resistStat)}%, effective ${formatG(effectiveResist)}%`);
   }
   clampMinZero(state);
@@ -510,8 +665,12 @@ function finishBranch(raw, steps, multiplier, critical, policy) {
   if (critical) {
     const before = x;
     multiplier = float32(policy, multiplier);
-    x *= multiplier;
-    x = stepRoundingEnabled(policy) ? quantize(policy, x) : float32(policy, x);
+    if (binaryIntegerPipeline(policy)) {
+      x = binaryFactorStep(x, multiplier, policy.use_single_precision);
+    } else {
+      x *= multiplier;
+      x = stepRoundingEnabled(policy) ? quantize(policy, x) : float32(policy, x);
+    }
     branchSteps.push({
       name: "critical hit", factor: multiplier, before, after: x,
       note: "critical is last in the direct-damage pipeline",
@@ -531,8 +690,29 @@ export function forecastCombat(request) {
   const { spell, caster, target } = request;
   const rules = normalizeRules(request.rules);
   const rolls = baseRolls(spell.min, spell.max);
-  const accuracy = clamp01(((spell.accuracy || 0) + (caster.accuracy || 0)) / 100);
-  const critical = criticalDetails(caster, target, rules.critical);
+  const accuracy = effectiveAccuracyChance(spell, caster, rules);
+  const rawDmg = schoolValue(caster.damage_by_school, spell.school, caster.damage || 0);
+
+  let finalSchool = effectiveDamageSchool(spell);
+  let firstLedger = { start: 0, aura: 0, wards: 0, resist: 0, unused: 0, allocations: [] };
+  let effectiveResist = 0;
+  const base = rolls.map((roll, index) => {
+    const hit = directDamage(roll, spell, caster, target, rules);
+    if (index === 0) {
+      firstLedger = cloneLedger(hit.ledger);
+      finalSchool = hit.finalSchool;
+      const rawResist = schoolValue(target.resist_by_school, hit.finalSchool, target.resist || 0);
+      effectiveResist = transform(rules.resist_curve, rawResist - hit.ledger.resist) * 100;
+    }
+    return hit;
+  });
+
+  const critical = criticalDetails(caster, target, rules.critical, spell.school, finalSchool);
+  if (spell.no_crit) {
+    critical.critical_roll_chance = 0;
+    critical.successful_chance = 0;
+    critical.multiplier = 1;
+  }
   const criticalSuccess = clamp01(critical.successful_chance);
   let rollProbability = 1;
   if (rolls.length > 0) rollProbability = 1 / rolls.length;
@@ -555,30 +735,21 @@ export function forecastCombat(request) {
     expected_damage: 0,
     kill_probability: 0,
     kill_on_hit_probability: 0,
-    effective_damage: transform(rules.damage_curve, caster.damage || 0) * 100,
-    effective_resist: 0,
-    final_school: spell.school,
-    pierce: { start: 0, aura: 0, wards: 0, resist: 0, unused: 0, allocations: [] },
+    effective_damage: transform(rules.damage_curve, rawDmg) * 100,
+    effective_resist: effectiveResist,
+    final_school: finalSchool,
+    pierce: firstLedger,
+    spell_type: "direct_damage",
     confidence: "documented plus client-resolver approximation; ordering, stat curves, pierce, and critical structure validated, exact rounding and PvP/accuracy parameters uncertain",
     notes: [
       "outgoing percent gear precedes flat damage; incoming flat resist precedes percent resist",
-      "caster charms are oldest-first; target wards/prisms are newest-first",
-      "prisms alter school only for subsequently checked target-side effects",
-      "pierce consumes positive target aura, shields, then positive raw resist; excess pierce does not boost damage",
+      "caster charms and prism blades are oldest-first; target wards/prisms/absorbs are newest-first",
+      "prisms alter school only for subsequently checked effects; card school governs gear damage/flat/pierce/accuracy/crit",
+      "pierce consumes positive target aura, shields, then positive raw resist; absorbs and flat resist are unpierceable",
     ],
   };
-
-  const base = rolls.map((roll, index) => {
-    const hit = directDamage(roll, spell, caster, target, rules);
-    if (index === 0) {
-      result.pierce = cloneLedger(hit.ledger);
-      const rawResist = schoolValue(target.resist_by_school, hit.finalSchool, target.resist || 0);
-      result.effective_resist = transform(rules.resist_curve,
-        rawResist - hit.ledger.resist) * 100;
-      result.final_school = hit.finalSchool;
-    }
-    return hit;
-  });
+  if (spell.no_crit) result.notes.push("kDamageNoCrit: critical roll disabled for this spell");
+  if (spell.type === "drain") result.notes.push("drains ignore damage absorb shields");
 
   let normalMin = Infinity, normalMax = -Infinity, critMin = Infinity, critMax = -Infinity;
   const appendBranch = (hit, isCritical, probability, roll) => {
@@ -611,8 +782,10 @@ export function forecastCombat(request) {
     }
   };
 
-  base.forEach((hit, index) => appendBranch(hit, false, normalProbability, rolls[index]));
-  base.forEach((hit, index) => appendBranch(hit, true, criticalProbability, rolls[index]));
+  base.forEach((hit, index) => {
+    appendBranch(hit, false, normalProbability, rolls[index]);
+    appendBranch(hit, true, criticalProbability, rolls[index]);
+  });
 
   if (rolls.length === 0) {
     normalMin = 0;

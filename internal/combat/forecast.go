@@ -40,11 +40,42 @@ func copyAllocations(in []PierceAllocation) []PierceAllocation {
 // roll failed, or it succeeded but was blocked) because their damage is the
 // same; CriticalChance exposes the final joint critical-success probability.
 func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
+	return forecastDirectWithOptions(sp, c, t, r, pipelineOptions{
+		ignoreAbsorb: sp.Type == SpellDrain,
+	})
+}
+
+func forecastDirectWithOptions(sp Spell, c Caster, t Target, r Rules, opts pipelineOptions) Forecast {
 	r = r.normalized()
 	rolls := BaseRolls(sp.Min, sp.Max)
-	casterAcc := schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy)
-	acc := AccuracyChance(sp.Accuracy, casterAcc)
-	crit := criticalProbabilityForSchool(c, t, r.Critical, sp.School)
+	acc := EffectiveAccuracyChance(sp, c, r)
+	rawDmg := schoolValue(c.DamageBySchool, sp.School, c.Damage)
+
+	type rolled struct {
+		raw    float64
+		steps  []Step
+		ledger PierceLedger
+		school School
+	}
+	base := make([]rolled, len(rolls))
+	finalSchool := sp.EffectiveDamageSchool()
+	var firstLedger PierceLedger
+	var effectiveResist float64
+	for i, roll := range rolls {
+		d, steps, ledger, fSchool, _, _ := directDamageWithOptions(roll, sp, c, t, r, opts)
+		base[i] = rolled{raw: d, steps: steps, ledger: ledger, school: fSchool}
+		if i == 0 {
+			firstLedger = copyLedger(ledger)
+			finalSchool = fSchool
+			rawRes := schoolValue(t.ResistBySchool, fSchool, t.Resist)
+			resStat := rawRes - ledger.Resist
+			effectiveResist = r.ResistCurve.Transform(resStat) * 100
+		}
+	}
+
+	// Caster critical rating uses the printed card school; target block rating
+	// uses the post-prism final damage school.
+	crit := criticalProbabilityForSchools(c, t, r.Critical, sp.School, finalSchool)
 	if sp.NoCrit {
 		crit.CriticalRollChance = 0
 		crit.SuccessfulChance = 0
@@ -57,7 +88,6 @@ func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 	}
 	normalP := (1 - critSuccess) * rollP
 	critP := critSuccess * rollP
-	rawDmg := schoolValue(c.DamageBySchool, sp.School, c.Damage)
 
 	out := Forecast{
 		Rolls:              rolls,
@@ -68,37 +98,24 @@ func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 		BlockChance:        crit.BlockChance,
 		CriticalMultiplier: crit.Multiplier,
 		EffectiveDamage:    r.DamageCurve.Transform(rawDmg) * 100,
+		EffectiveResist:    effectiveResist,
+		FinalSchool:        finalSchool,
+		Pierce:             firstLedger,
 		SpellType:          SpellDirectDamage,
 		EvidenceTier:       TierUnvalidated,
 		Confidence:         "documented plus client-resolver approximation; ordering, stat curves, pierce, and critical structure validated, exact rounding and PvP/accuracy parameters uncertain",
 		Notes: []string{
 			"outgoing percent gear precedes flat damage; incoming flat resist precedes percent resist",
-			"caster charms are oldest-first; target wards/prisms are newest-first",
-			"prisms alter school only for subsequently checked target-side effects",
-			"pierce consumes positive target aura, shields, then positive raw resist; excess pierce does not boost damage",
+			"caster charms and prism blades are oldest-first; target wards/prisms/absorbs are newest-first",
+			"prisms alter school only for subsequently checked effects; card school governs gear damage/flat/pierce/accuracy/crit",
+			"pierce consumes positive target aura, shields, then positive raw resist; absorbs and flat resist are unpierceable",
 		},
 	}
 	if sp.NoCrit {
 		out.Notes = append(out.Notes, "kDamageNoCrit: critical roll disabled for this spell")
 	}
-
-	type rolled struct {
-		raw    float64
-		steps  []Step
-		ledger PierceLedger
-		school School
-	}
-	base := make([]rolled, len(rolls))
-	for i, roll := range rolls {
-		d, steps, ledger, finalSchool := directDamage(roll, sp, c, t, r)
-		base[i] = rolled{raw: d, steps: steps, ledger: ledger, school: finalSchool}
-		if i == 0 {
-			out.Pierce = copyLedger(ledger)
-			out.FinalSchool = finalSchool
-			rawRes := schoolValue(t.ResistBySchool, finalSchool, t.Resist)
-			resStat := rawRes - ledger.Resist
-			out.EffectiveResist = r.ResistCurve.Transform(resStat) * 100
-		}
+	if sp.Type == SpellDrain {
+		out.Notes = append(out.Notes, "drains ignore damage absorb shields")
 	}
 
 	branchCount := len(rolls) * 2

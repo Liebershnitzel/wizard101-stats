@@ -16,6 +16,9 @@ func (c Curve) Transform(x float64) float64 {
 		return x / 100
 	}
 	l100 := 100 * c.Limit
+	if intersection >= l100 || c.K0 >= l100 {
+		return c.Limit
+	}
 	k := 0.0
 	if c.K0 != 0 {
 		k = math.Log(l100/(l100-c.K0)) / c.K0
@@ -104,14 +107,19 @@ func DefaultCriticalConfig() CriticalConfig {
 
 // Rules contains environment/dashboard values and configurable semantics.
 type Rules struct {
-	DamageCurve      Curve          `json:"damage_curve"`
-	ResistCurve      Curve          `json:"resist_curve"`
-	GlobalFactor     float64        `json:"global_factor"`
-	ScalarPierce     float64        `json:"scalar_pierce"`
-	DamageLimit      float64        `json:"damage_limit"`
-	TruncateEachStep bool           `json:"truncate_each_step"` // legacy compatibility knob
-	Rounding         RoundingPolicy `json:"rounding,omitempty"`
-	DuplicateMode    DuplicateMode  `json:"duplicate_mode,omitempty"`
+	DamageCurve       Curve          `json:"damage_curve"`
+	ResistCurve       Curve          `json:"resist_curve"`
+	GlobalFactor      float64        `json:"global_factor"`
+	GlobalSchool      School         `json:"global_school,omitempty"`
+	GlobalPercent     float64        `json:"global_percent,omitempty"`
+	GlobalHealPercent float64        `json:"global_heal_percent,omitempty"`
+	GlobalPierce      float64        `json:"global_pierce,omitempty"`
+	GlobalAccuracy    float64        `json:"global_accuracy,omitempty"`
+	ScalarPierce      float64        `json:"scalar_pierce"`
+	DamageLimit       float64        `json:"damage_limit"`
+	TruncateEachStep  bool           `json:"truncate_each_step"` // legacy compatibility knob
+	Rounding          RoundingPolicy `json:"rounding,omitempty"`
+	DuplicateMode     DuplicateMode  `json:"duplicate_mode,omitempty"`
 	// Critical contains the dashboard-style constants used by the client
 	// resolver. The zero value is replaced by DefaultCriticalConfig in
 	// normalized rules.
@@ -125,12 +133,13 @@ type Rules struct {
 	ConstantsSource string `json:"constants_source,omitempty"`
 }
 
-// DefaultRules returns the current public PvE dashboard values and canonical
-// compatibility behavior: integer truncation after every pipeline operation.
+// DefaultRules returns the modern 2026 Darkmoor PvE dashboard values and
+// canonical compatibility behavior: integer truncation after every pipeline
+// operation. Live Duel memory overrides replace these curves automatically.
 func DefaultRules() Rules {
 	return Rules{
-		DamageCurve:      Curve{Limit: 2, K0: 190, N0: -40},    // PvE intersection 150
-		ResistCurve:      Curve{Limit: 1.25, K0: 120, N0: -20}, // PvE intersection 100
+		DamageCurve:      Curve{Limit: 2.77, K0: 276, N0: -1},   // 2026 Darkmoor PvE: linear through 275%, 276% at 309 raw
+		ResistCurve:      Curve{Limit: 1.25, K0: 120, N0: -20},  // PvE intersection 100
 		GlobalFactor:     1,
 		ScalarPierce:     1,
 		TruncateEachStep: true,
@@ -141,18 +150,27 @@ func DefaultRules() Rules {
 		},
 		DuplicateMode:   DuplicateVariant,
 		Critical:        DefaultCriticalConfig(),
-		ConstantsSource: "static_pve_defaults",
+		ConstantsSource: "static_2026_pve_defaults",
 	}
 }
 
-// PvPRules returns the publicly documented January-2023 PvP stat curves.
-// Combat-critical behavior in PvP is intentionally not changed here because
-// KingsIsle has said it is separately tuned and has not published the same
-// complete probability model.
+// Legacy2021PvERules returns the Spring 2021 published PvE stat curves
+// (damage intersection 150%, asymptote 200%).
+func Legacy2021PvERules() Rules {
+	r := DefaultRules()
+	r.DamageCurve = Curve{Limit: 2, K0: 190, N0: -40}     // PvE intersection 150
+	r.ResistCurve = Curve{Limit: 1.25, K0: 120, N0: -20}  // PvE intersection 100
+	r.ConstantsSource = "static_2021_pve_defaults"
+	return r
+}
+
+// PvPRules returns the publicly documented PvP stat curves and level/185
+// critical divisor from KingsIsle's Karamelle PvP dev diary.
 func PvPRules() Rules {
 	r := DefaultRules()
 	r.DamageCurve = Curve{Limit: 2, K0: 140, N0: -40}  // intersection 100
 	r.ResistCurve = Curve{Limit: .70, K0: 65, N0: -15} // intersection 50
+	r.Critical.CriticalLevelDivisor = 185
 	r.ConstantsSource = "static_pvp_defaults"
 	return r
 }
