@@ -30,6 +30,19 @@ type ForecastRequest struct {
 	Rules     combat.Rules  `json:"rules"`
 	SpellID   string        `json:"spell_id,omitempty"`
 	SpellName string        `json:"spell_name,omitempty"`
+	Pips      int           `json:"pips,omitempty"`
+}
+
+// AOEForecastRequest evaluates one spell across multiple targets.
+type AOEForecastRequest struct {
+	Spell     combat.Spell    `json:"spell"`
+	Caster    combat.Caster   `json:"caster"`
+	Targets   []combat.Target `json:"targets"`
+	TargetIDs []string        `json:"target_ids,omitempty"`
+	Rules     combat.Rules    `json:"rules"`
+	SpellID   string          `json:"spell_id,omitempty"`
+	SpellName string          `json:"spell_name,omitempty"`
+	Pips      int             `json:"pips,omitempty"`
 }
 
 // ForecastResponse is an alias, not a copy, of the canonical combat forecast.
@@ -60,8 +73,8 @@ func rulesOrDefault(rules combat.Rules) combat.Rules {
 	return rules
 }
 
-func forecastFromRequest(req ForecastRequest) ForecastResponse {
-	return combat.ForecastDirect(req.Spell, req.Caster, req.Target, rulesOrDefault(req.Rules))
+func forecastFromRequest(req ForecastRequest) (ForecastResponse, error) {
+	return combat.ForecastSpell(req.Spell, req.Caster, req.Target, rulesOrDefault(req.Rules))
 }
 
 // spellResolution is the outcome of resolving spell_id/spell_name against
@@ -101,12 +114,19 @@ func (s *Server) resolveSpellInput(req *ForecastRequest) (resolution *spellResol
 		}
 	}
 	mapped := spelldb.MapForecastInput(sp)
+	if mapped.Type == spelldb.InputPerPip && req.Pips > 0 {
+		mapped = spelldb.MapPerPipInput(sp, req.Pips)
+	}
 	if !mapped.Supported {
 		return &spellResolution{spell: sp, input: mapped}, nil
 	}
 	// Database fields are authoritative for the card itself.  Enchant is the
 	// caller's application-time input and survives the replacement.
-	mapped.Spell.Enchant = req.Spell.Enchant
+	enchant := req.Spell.Enchant
+	mapped.Spell.Enchant = enchant
+	if mapped.Spell.Healing != nil && enchant != 0 {
+		mapped.Spell.Healing.Enchant = enchant
+	}
 	req.Spell = mapped.Spell
 	return &spellResolution{spell: sp, input: mapped}, nil
 }
@@ -144,7 +164,18 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	forecast := forecastFromRequest(req)
+	forecast, err := forecastFromRequest(req)
+	if err != nil {
+		if typ, ok := combat.IsUnsupportedSpellType(err); ok {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"err":        err.Error(),
+				"spell_type": typ,
+			})
+			return
+		}
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	if resolution != nil {
 		provenance := fmt.Sprintf("combatdb: spell input resolved from real client data (%s, %s)",
 			resolution.spell.ID, resolution.spell.Source.Path)
@@ -153,4 +184,58 @@ func (s *Server) handleForecast(w http.ResponseWriter, r *http.Request) {
 		forecast.Notes = append(notes, forecast.Notes...)
 	}
 	writeJSON(w, http.StatusOK, forecast)
+}
+
+func (s *Server) handleForecastAOE(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	if r.Method == http.MethodOptions {
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+
+	var req AOEForecastRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	single := ForecastRequest{
+		Spell:     req.Spell,
+		Caster:    req.Caster,
+		Rules:     req.Rules,
+		SpellID:   req.SpellID,
+		SpellName: req.SpellName,
+		Pips:      req.Pips,
+	}
+	resolution, err := s.resolveSpellInput(&single)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if resolution != nil && !resolution.input.Supported {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"err":        fmt.Sprintf("spell %q is %s and has no exact forecast input", resolution.spell.Name, resolution.input.Type),
+			"resolution": resolution.input,
+			"spell_id":   resolution.spell.ID,
+			"notes":      resolution.input.Notes,
+		})
+		return
+	}
+	out, err := combat.ForecastAOEWithIDs(single.Spell, req.Caster, req.Targets, req.TargetIDs, rulesOrDefault(req.Rules))
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if resolution != nil {
+		out.Notes = append([]string{
+			fmt.Sprintf("combatdb: spell input resolved from real client data (%s, %s)", resolution.spell.ID, resolution.spell.Source.Path),
+		}, out.Notes...)
+	}
+	writeJSON(w, http.StatusOK, out)
 }

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "name": "pve pierce through shield resist inference",
+  "description": "Synthetic regression fixture verified against combat.ForecastDirect: 30% caster pierce is completely spent on a 50% Fire shield (leaving 20% shield), so boss hidden 40% Fire resist yields trunc(trunc(1000*0.80)*0.60) = 480.",
+  "observations": [
+    {
+      "id": "boss-pierce-1",
+      "encounter_id": "pve-pierce-shield",
+      "round": 1,
+      "sequence": 1,
+      "state": {
+        "spell": {
+          "template_id": 930001,
+          "name": "Fixture Sunbird",
+          "school": "Fire",
+          "min": 1000,
+          "max": 1000,
+          "accuracy": 100
+        },
+        "caster": {
+          "participant_id": "wizard-1",
+          "level": 100,
+          "pierce": 30
+        },
+        "target": {
+          "participant_id": "boss-pierce",
+          "level": 100,
+          "effects": [
+            {
+              "name": "Fire Shield",
+              "kind": "ward",
+              "amount": -50,
+              "school": "Fire",
+              "order": 1
+            }
+          ]
+        }
+      },
+      "hidden": ["resist"],
+      "outcome": {
+        "hit": true,
+        "damage": 480,
+        "critical": false
+      }
+    }
+  ]
+}

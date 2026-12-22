@@ -12,12 +12,14 @@ import (
 type DB struct {
 	Database *combatdb.Database
 
-	byID             map[string]*combatdb.Spell
-	byName           map[string][]*combatdb.Spell
-	fusionByTemplate map[uint32]*combatdb.Fusion
-	fusionByResult   map[string][]*combatdb.Fusion
-	tierInfoByName   map[string][]*combatdb.TieredSpellInfo
-	tierGroupByIndex map[int32]*combatdb.TieredGroup
+	byID                 map[string]*combatdb.Spell
+	byTemplateID         map[uint32]*combatdb.Spell
+	creatureByTemplateID map[uint32]*combatdb.Creature
+	byName               map[string][]*combatdb.Spell
+	fusionByTemplate     map[uint32]*combatdb.Fusion
+	fusionByResult       map[string][]*combatdb.Fusion
+	tierInfoByName       map[string][]*combatdb.TieredSpellInfo
+	tierGroupByIndex     map[int32]*combatdb.TieredGroup
 }
 
 // normalizeName is the shared case-insensitive exact-match key.  Only case
@@ -31,13 +33,15 @@ func normalizeName(name string) string {
 // share one code path for the offline configuration.
 func New(db *combatdb.Database) *DB {
 	out := &DB{
-		Database:         db,
-		byID:             map[string]*combatdb.Spell{},
-		byName:           map[string][]*combatdb.Spell{},
-		fusionByTemplate: map[uint32]*combatdb.Fusion{},
-		fusionByResult:   map[string][]*combatdb.Fusion{},
-		tierInfoByName:   map[string][]*combatdb.TieredSpellInfo{},
-		tierGroupByIndex: map[int32]*combatdb.TieredGroup{},
+		Database:             db,
+		byID:                 map[string]*combatdb.Spell{},
+		byTemplateID:         map[uint32]*combatdb.Spell{},
+		creatureByTemplateID: map[uint32]*combatdb.Creature{},
+		byName:               map[string][]*combatdb.Spell{},
+		fusionByTemplate:     map[uint32]*combatdb.Fusion{},
+		fusionByResult:       map[string][]*combatdb.Fusion{},
+		tierInfoByName:       map[string][]*combatdb.TieredSpellInfo{},
+		tierGroupByIndex:     map[int32]*combatdb.TieredGroup{},
 	}
 	if db == nil {
 		return out
@@ -47,8 +51,21 @@ func New(db *combatdb.Database) *DB {
 			continue
 		}
 		out.byID[sp.ID] = sp
+		if sp.TemplateID != 0 {
+			if existing, dup := out.byTemplateID[sp.TemplateID]; !dup || rankMatch(sp) > rankMatch(existing) {
+				out.byTemplateID[sp.TemplateID] = sp
+			}
+		}
 		key := normalizeName(sp.Name)
 		out.byName[key] = append(out.byName[key], sp)
+	}
+	for _, cr := range db.Creatures {
+		if cr == nil || cr.TemplateID == 0 {
+			continue
+		}
+		if _, dup := out.creatureByTemplateID[cr.TemplateID]; !dup {
+			out.creatureByTemplateID[cr.TemplateID] = cr
+		}
 	}
 	for _, f := range db.Fusions {
 		if f == nil {
@@ -83,6 +100,45 @@ func (d *DB) SpellByID(id string) *combatdb.Spell {
 		return nil
 	}
 	return d.byID[id]
+}
+
+// SpellByTemplateID returns the best spell matching the numeric m_templateID.
+func (d *DB) SpellByTemplateID(id uint32) *combatdb.Spell {
+	if d == nil || id == 0 {
+		return nil
+	}
+	return d.byTemplateID[id]
+}
+
+// CreatureByTemplateID returns the creature template matching id, if indexed.
+func (d *DB) CreatureByTemplateID(id uint32) *combatdb.Creature {
+	if d == nil || id == 0 {
+		return nil
+	}
+	return d.creatureByTemplateID[id]
+}
+
+// EnchantFlatDamage extracts flat card-damage/heal bonus from an enchantment spell.
+func EnchantFlatDamage(sp *combatdb.Spell) (float64, bool) {
+	if sp == nil {
+		return 0, false
+	}
+	var walk func(effects []*combatdb.Effect) (float64, bool)
+	walk = func(effects []*combatdb.Effect) (float64, bool) {
+		for _, e := range effects {
+			if e == nil {
+				continue
+			}
+			if (e.Type == "kModifyCardDamage" || e.Type == "kModifyCardHeal") && e.Param != 0 {
+				return float64(e.Param), true
+			}
+			if v, ok := walk(e.Effects); ok {
+				return v, true
+			}
+		}
+		return 0, false
+	}
+	return walk(sp.Effects)
 }
 
 // SpellsByName returns every row with this exact case-insensitive name.

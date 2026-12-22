@@ -22,27 +22,46 @@ var (
 type Reader struct {
 	R   proc.Reader
 	Sch *schema.Schema
-	// Layouts resolved at construction (desc-keyed).
+	// Layouts resolved at construction (desc-keyed, with field-signature fallback).
 	Duel        Layout
 	Participant Layout
 	Stats       Layout
+	EffectLay   EffectLayout
+	CardLay     CardLayout
 }
 
-// NewReader resolves the three core layouts from the schema.
+// NewReader resolves the core layouts from the schema, falling back to
+// distinctive field-signature lookup if hardcoded descriptor VAs shifted in a
+// newer game build.
 func NewReader(r proc.Reader, sch *schema.Schema) (*Reader, error) {
-	rd := &Reader{R: r, Sch: sch}
-	resolve := func(desc uint64) Layout {
+	rd := &Reader{
+		R:         r,
+		Sch:       sch,
+		EffectLay: DefaultEffectLayout(),
+		CardLay:   DefaultCardLayout(),
+	}
+	resolve := func(desc uint64, signature ...string) Layout {
 		l := Layout{}
-		if c, ok := sch.ClassForDesc(desc); ok {
+		if sch == nil {
+			return l
+		}
+		c, ok := sch.ClassForDesc(desc)
+		if !ok && len(signature) > 0 {
+			if found := sch.FindClassByFields(signature...); len(found) > 0 {
+				c = found[0]
+				ok = true
+			}
+		}
+		if ok {
 			for n, f := range c.Fields {
 				l[n] = FieldOff{Off: f.Offset, Tag: f.Tag}
 			}
 		}
 		return l
 	}
-	rd.Duel = resolve(DuelDesc)
-	rd.Participant = resolve(ParticipantDesc)
-	rd.Stats = resolve(StatBlockDesc)
+	rd.Duel = resolve(DuelDesc, "m_flatParticipantList", "m_roundNum")
+	rd.Participant = resolve(ParticipantDesc, "m_playerHealth", "m_maxPlayerHealth", "m_hangingEffects")
+	rd.Stats = resolve(StatBlockDesc, "m_dmgBonusPercent", "m_dmgBonusPercentAll")
 	if len(rd.Duel) == 0 || len(rd.Participant) == 0 {
 		return nil, errors.New("core duel layouts not in schema")
 	}
@@ -86,20 +105,26 @@ func (rd *Reader) decodeList(va uint64, maxCount int) (listContainer, error) {
 	return listContainer{}, fmt.Errorf("no plausible list at 0x%x", va)
 }
 
-// readPointerVector validates a MSVC std::vector of pointer-like entries.
-// m_flatParticipantList occupies 0x18 bytes before the next registered field,
-// which is structural proof of vector layout.  Shared-pointer element width is
-// not yet proven, so both 8 and 16 byte strides are validated and pointer
-// plausibility is required.
+// readPointerVector validates a MSVC x64 std::vector ({begin +0, end +8,
+// capacity +16}) of pointer-like or shared_ptr entries. Stride 16 is checked
+// first because shared_ptr vectors carry a control block at +8 whose use count
+// sits in [1, 100000].
 func (rd *Reader) readPointerVector(va uint64, maxCount int) ([]uint64, int, error) {
 	begin, e1 := proc.U64(rd.R, va)
 	end, e2 := proc.U64(rd.R, va+8)
-	if e1 != nil || e2 != nil || begin < 0x10000 || end < begin {
-		return nil, 0, fmt.Errorf("invalid vector bounds")
+	capEnd, e3 := proc.U64(rd.R, va+16)
+	if e1 != nil || e2 != nil || e3 != nil {
+		return nil, 0, fmt.Errorf("vector header unreadable")
+	}
+	if !isUserPtr(begin) || begin%8 != 0 || end < begin || capEnd < end {
+		return nil, 0, fmt.Errorf("invalid vector bounds begin=0x%x end=0x%x cap=0x%x", begin, end, capEnd)
 	}
 	extent := end - begin
-	for _, stride := range []uint64{8, 16} {
-		if extent%stride != 0 {
+	if capEnd-begin > uint64(maxCount)*16*8 {
+		return nil, 0, fmt.Errorf("implausible vector capacity %#x", capEnd-begin)
+	}
+	for _, stride := range []uint64{16, 8} {
+		if extent == 0 || extent%stride != 0 {
 			continue
 		}
 		n := extent / stride
@@ -107,61 +132,52 @@ func (rd *Reader) readPointerVector(va uint64, maxCount int) ([]uint64, int, err
 			continue
 		}
 		vals := make([]uint64, 0, n)
-		good := 0
+		ok := true
 		for i := uint64(0); i < n; i++ {
-			v, e := proc.U64(rd.R, begin+i*stride)
-			if e == nil && v > 0x10000 && v < 0x0000800000000000 {
-				good++
-				vals = append(vals, v)
-			} else {
-				vals = append(vals, 0)
+			entry := begin + i*stride
+			v, e := proc.U64(rd.R, entry)
+			if e != nil || !isUserPtr(v) {
+				ok = false
+				break
 			}
+			if stride == 16 {
+				ctrl, ce := proc.U64(rd.R, entry+8)
+				if ce != nil {
+					ok = false
+					break
+				}
+				if ctrl != 0 {
+					if !isUserPtr(ctrl) {
+						ok = false
+						break
+					}
+					uses, ue := proc.U32(rd.R, ctrl+8)
+					if ue != nil || uses == 0 || uses > 100000 {
+						ok = false
+						break
+					}
+				}
+			}
+			vals = append(vals, v)
 		}
-		if good == int(n) {
+		if ok {
 			return vals, int(n), nil
 		}
 	}
 	return nil, 0, fmt.Errorf("no plausible pointer-vector stride extent=%x", extent)
 }
 
-// LocateDuel scans committed regions for an object matching the Duel
-// signature: roundNum in [1,512), valid participant list (2..12), sane
-// bools. Returns the best candidate address.
+// LocateDuel scans committed regions for strictly validated Duel candidates,
+// returning the highest-scoring valid object or ErrNoActiveDuel.
 func LocateDuel(pr *proc.ProcessReader, rd *Reader) (uint64, error) {
-	regs, err := pr.CommittedRegions()
+	cands, err := LocateDuelCandidates(pr, rd, 32)
 	if err != nil {
 		return 0, err
 	}
-	roundOff, _ := rd.Duel.off("m_roundNum")
-	listOff, _ := rd.Duel.off("m_flatParticipantList")
-	if roundOff == 0 {
-		roundOff = 0xc0
+	if len(cands) == 0 {
+		return 0, ErrNoActiveDuel
 	}
-	if listOff == 0 {
-		listOff = 0x50
-	}
-	for _, reg := range regs {
-		if reg.Size > 64<<20 {
-			continue // cap scan size per region
-		}
-		mem, err := pr.ReadRegion(reg)
-		if err != nil {
-			continue
-		}
-		for i := 0; i+0x200 <= len(mem); i += 8 {
-			obj := reg.Base + uint64(i)
-			// cheap filters first
-			round := u32at(mem, i+int(roundOff))
-			if round == 0 || round >= 512 {
-				continue
-			}
-			// duel candidates -> validate by reading through process
-			if rd.validateDuelCandidate(obj) {
-				return obj, nil
-			}
-		}
-	}
-	return 0, errors.New("no duel object found (not in a battle?)")
+	return cands[0].Addr, nil
 }
 
 // u32at reads a LE u32 from an in-memory region copy.
@@ -172,34 +188,14 @@ func u32at(mem []byte, off int) uint32 {
 	return uint32(mem[off]) | uint32(mem[off+1])<<8 | uint32(mem[off+2])<<16 | uint32(mem[off+3])<<24
 }
 
-// validateDuelCandidate checks a candidate object reads as a sane duel.
+// validateDuelCandidate checks a candidate object reads as a sane active duel.
 func (rd *Reader) validateDuelCandidate(obj uint64) bool {
-	listOff, _ := rd.Duel.off("m_flatParticipantList")
-	items, n, err := rd.readPointerVector(obj+listOff, 12)
-	if err != nil || n < 2 {
-		return false
-	}
-	// first participant must read as sane
-	p := items[0]
-	if p < 0x10000 {
-		return false
-	}
-	hpOff, _ := rd.Participant.off("m_playerHealth")
-	mhpOff, _ := rd.Participant.off("m_maxPlayerHealth")
-	if hpOff == 0 {
-		hpOff = 0xfc
-	}
-	if mhpOff == 0 {
-		mhpOff = 0x100
-	}
-	hp, err1 := proc.U32(rd.R, p+hpOff)
-	mhp, err2 := proc.U32(rd.R, p+mhpOff)
-	return err1 == nil && err2 == nil && mhp > 0 && mhp < 1_000_000 && hp <= mhp
+	return rd.ValidateDuelCandidate(obj).Valid
 }
 
 // ReadDuel reads the full duel graph at objAddr.
 func (rd *Reader) ReadDuel(objAddr uint64) (*Duel, error) {
-	d := &Duel{Addr: objAddr}
+	d := &Duel{Addr: objAddr, Decode: DecodeMeta{Confidence: "high"}}
 	get := func(name string, def uint64) uint64 {
 		if o, ok := rd.Duel.off(name); ok {
 			return o
@@ -212,39 +208,80 @@ func (rd *Reader) ReadDuel(objAddr uint64) (*Duel, error) {
 	if v, err := proc.U32(rd.R, objAddr+get("m_roundNum", 0xc0)); err == nil {
 		d.Round = int(v)
 	}
+	if v, err := proc.U32(rd.R, objAddr+get("m_duelPhase", 0xc4)); err == nil {
+		d.Phase = int(v)
+		d.PhaseName = DuelPhaseName(int(v))
+	}
 	if v, err := proc.U8(rd.R, objAddr+get("m_bPVP", 0xb0)); err == nil {
 		d.IsPVP = v != 0
 	}
 	if v, err := proc.U8(rd.R, objAddr+get("m_bRaid", 0xb2)); err == nil {
 		d.IsRaid = v != 0
 	}
-	if v, err := proc.F32(rd.R, objAddr+get("m_scalarDamage", 0x258)); err == nil {
+	if v, err := proc.U64(rd.R, objAddr+get("m_combatResolver", 0x88)); err == nil && isUserPtr(v) {
+		d.CombatResolverAddr = v
+	}
+	if v, err := proc.F32(rd.R, objAddr+get("m_scalarDamage", 0x258)); err == nil && saneFloat(v, 0.05, 20.0, true) {
 		d.ScalarDamage = float64(v)
 	}
-	if v, err := proc.F32(rd.R, objAddr+get("m_scalarPierce", 0x260)); err == nil {
+	if o, ok := rd.Duel.off("m_scalarResist"); ok {
+		if v, err := proc.F32(rd.R, objAddr+o); err == nil && saneFloat(v, 0.05, 20.0, true) {
+			d.ScalarResist = float64(v)
+		}
+	}
+	if v, err := proc.F32(rd.R, objAddr+get("m_scalarPierce", 0x260)); err == nil && saneFloat(v, 0.05, 20.0, true) {
 		d.ScalarPierce = float64(v)
 	}
-	if v, err := proc.F32(rd.R, objAddr+get("m_damageLimit", 0x264)); err == nil {
+	if v, err := proc.F32(rd.R, objAddr+get("m_damageLimit", 0x264)); err == nil && saneFloat(v, 0, 10_000_000, true) {
 		d.DamageLimit = float64(v)
 	}
-	if v, err := proc.F32(rd.R, objAddr+get("m_resistLimit", 0x270)); err == nil {
+	if v, err := proc.F32(rd.R, objAddr+get("m_resistLimit", 0x270)); err == nil && saneFloat(v, 0, 1000, true) {
 		d.ResistLimit = float64(v)
 	}
-	if v, err := proc.F32(rd.R, objAddr+get("m_planningTimer", 0x90)); err == nil {
+	if v, err := proc.F32(rd.R, objAddr+get("m_planningTimer", 0x90)); err == nil && saneFloat(v, -5, 600, true) {
 		d.PlanningTimer = float64(v)
 	}
+	// Optional curve constants read strictly from schema offsets if present.
+	for _, spec := range []struct {
+		name string
+		dst  *float64
+	}{
+		{"m_dK0", &d.DK0}, {"m_dN0", &d.DN0}, {"m_rK0", &d.RK0}, {"m_rN0", &d.RN0},
+	} {
+		if o, ok := rd.Duel.off(spec.name); ok {
+			if v, err := proc.F32(rd.R, objAddr+o); err == nil && !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) && math.Abs(float64(v)) < 10000 {
+				*spec.dst = float64(v)
+			}
+		}
+	}
+	// Optional global/battlefield effects read strictly from schema offsets if present.
+	for _, gName := range []string{"m_globalEffect", "m_battlefieldEffects"} {
+		if o, ok := rd.Duel.off(gName); ok {
+			effs, meta := rd.ReadHangingEffects(objAddr, o, rd.EffectLay)
+			if len(effs) > 0 {
+				for i := range effs {
+					effs[i].SourceList = gName
+					effs[i].Order = i
+				}
+				d.Globals = append(d.Globals, effs...)
+			} else if len(meta.Warnings) > 0 {
+				d.Decode.evidence(gName, "present in schema but not readable as SpellEffect list")
+			}
+		}
+	}
 
-	items, n, err := rd.readPointerVector(objAddr+get("m_flatParticipantList", 0x50), 12)
+	items, n, err := rd.readPointerVector(objAddr+get("m_flatParticipantList", 0x50), 16)
 	if err != nil {
 		return d, fmt.Errorf("participant vector: %w", err)
 	}
 	for i := 0; i < n; i++ {
 		pAddr := items[i]
-		if pAddr < 0x10000 {
+		if !isUserPtr(pAddr) {
 			continue
 		}
 		p, err := rd.ReadParticipant(pAddr)
 		if err != nil {
+			d.Decode.warn("participant[%d] @0x%x: %v", i, pAddr, err)
 			continue
 		}
 		d.Participants = append(d.Participants, *p)
@@ -252,10 +289,12 @@ func (rd *Reader) ReadDuel(objAddr uint64) (*Duel, error) {
 	if len(d.Participants) == 0 {
 		return d, errors.New("no participants decoded")
 	}
+	d.Decode.evidence("source", "schema-driven ReadDuel with validated participant vector")
 	return d, nil
 }
 
-// ReadParticipant reads one CombatParticipant.
+// ReadParticipant reads one CombatParticipant, using the binary-proven
+// ReadParticipantEffects and ReadHand decoders from card_effect_decode.go.
 func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 	p := &Participant{Addr: addr}
 	get := func(name string, def uint64) uint64 {
@@ -306,26 +345,130 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 	if v, ok := u8(get("m_untargetable", 0xce)); ok {
 		p.Untargetable = v != 0
 	}
+	if o, ok := rd.Participant.off("m_subcircle"); ok {
+		if v, vok := u32(o); vok {
+			p.SubCircle = int(v)
+		}
+	}
+	if o, ok := rd.Participant.off("m_mobLevel"); ok {
+		if v, vok := u32(o); vok && v < 500 {
+			p.MobLevel = int(v)
+		}
+	} else if v, vok := u32(0x364); vok && v < 500 {
+		p.MobLevel = int(v)
+	}
+	if o, ok := rd.Participant.off("m_bossMob"); ok {
+		if v, vok := u8(o); vok && isBoolByte(v) {
+			p.IsBoss = v != 0
+		}
+	}
+	if o, ok := rd.Participant.off("m_backlash"); ok {
+		if v, vok := u32(o); vok && int32(v) >= -1000 && int32(v) <= 1000 {
+			p.Backlash = int(int32(v))
+		}
+	}
+	// Archmastery / Power Orb state decoded strictly when schema provides offsets.
+	if ptsOff, ok := rd.Participant.off("m_archmasteryPoints"); ok {
+		am := &ArchmasteryState{Confidence: "medium", Evidence: "schema-resolved Archmastery member offsets"}
+		if v, vok := u32(ptsOff); vok {
+			am.Points = int(v)
+		}
+		if maxOff, mok := rd.Participant.off("m_maxArchmasteryPoints"); mok {
+			if v, vok := u32(maxOff); vok {
+				am.MaxPoints = int(v)
+			}
+		}
+		if schOff, sok := rd.Participant.off("m_archmasterySchool"); sok {
+			if v, vok := u32(schOff); vok {
+				am.SchoolID = int(v)
+			}
+		}
+		if flgOff, fok := rd.Participant.off("m_archmasteryFlags"); fok {
+			if v, vok := u32(flgOff); vok {
+				am.Flags = v
+			}
+		}
+		p.Archmastery = am
+	}
+
 	// participant-level stat totals — the hidden enemy numbers
-	if v, ok := f32(get("m_statDamage", 0x358)); ok {
+	if v, ok := f32(get("m_statDamage", 0x358)); ok && saneFloat(v, -500, 5000, true) {
 		p.Stats.StatDamage = float64(v)
 	}
-	if v, ok := f32(get("m_statResist", 0x35c)); ok {
+	if v, ok := f32(get("m_statResist", 0x35c)); ok && saneFloat(v, -500, 5000, true) {
 		p.Stats.StatResist = float64(v)
 	}
-	if v, ok := f32(get("m_statPierce", 0x360)); ok {
+	if v, ok := f32(get("m_statPierce", 0x360)); ok && saneFloat(v, -500, 5000, true) {
 		p.Stats.StatPierce = float64(v)
 	}
 	// gear/stat block object (if pGameStats pointer resolvable)
-	if v, ok := u64(get("m_pGameStats", 0x148)); ok && v > 0x10000 {
+	if v, ok := u64(get("m_pGameStats", 0x148)); ok && isUserPtr(v) {
+		p.GameStatsAddr = v
 		rd.readStats(v, &p.Stats)
 	}
-	// hanging effects
-	if v, ok := u64(get("m_hangingEffects", 0x1b8)); ok && v != 0 {
-		p.Effects = rd.readEffects(addr + get("m_hangingEffects", 0x1b8))
+	if o, ok := rd.Participant.off("m_pSavedGameStats"); ok {
+		if v, vok := u64(o); vok && isUserPtr(v) {
+			p.SavedGameStatsAddr = v
+		}
 	}
-	// hand object (cards live behind m_pHand — layout TBD at runtime)
-	p.Hand = rd.readHand(addr + get("m_pHand", 0x110))
+
+	// Wire binary-proven hanging-effect lists from card_effect_decode.go.
+	lists := rd.ReadParticipantEffects(addr, rd.EffectLay)
+	p.EffectLists = &lists
+	p.EffectsDecode = lists.Decode
+	primaryListName := "public"
+	primaryList := lists.Public
+	if len(primaryList) == 0 && len(lists.Hanging) > 0 {
+		primaryListName = "hanging"
+		primaryList = lists.Hanging
+	}
+	order := 0
+	for _, e := range primaryList {
+		e.SourceList = primaryListName
+		e.Order = order
+		order++
+		p.Effects = append(p.Effects, e)
+	}
+	for _, e := range lists.Auras {
+		e.SourceList = "aura"
+		if e.Kind == "aura-modifier" || e.Kind == "other" || e.Kind == "unknown" {
+			e.Kind = "aura"
+		}
+		e.Order = order
+		order++
+		p.Effects = append(p.Effects, e)
+	}
+
+	// Wire binary-proven hand container decoder from card_effect_decode.go.
+	if hPtr, ok := u64(get("m_pHand", participantHandPtr)); ok && isUserPtr(hPtr) {
+		p.HandAddr = hPtr
+	}
+	handCards, hMeta := rd.ReadHand(addr, rd.CardLay)
+	p.HandDecode = hMeta
+	for _, hc := range handCards {
+		tid := uint64(hc.TemplateID)
+		if tid == 0 && hc.SpellTemplateID != 0 {
+			tid = uint64(hc.SpellTemplateID)
+		}
+		if tid == 0 {
+			continue
+		}
+		qty := int(hc.Quantity)
+		if qty <= 0 {
+			qty = 1
+		}
+		p.Hand = append(p.Hand, Card{
+			TemplateID:   tid,
+			EnchantID:    uint64(hc.Enchantment),
+			PipCost:      hc.PipCost,
+			Quantity:     qty,
+			Cloaked:      hc.Cloaked,
+			TreasureCard: hc.TreasureCard,
+			SideBoard:    hc.SideBoard,
+			Confidence:   hc.Confidence,
+			Evidence:     hc.Evidence,
+		})
+	}
 	if p.MaxHP == 0 {
 		return nil, fmt.Errorf("participant @0x%x reads empty", addr)
 	}
@@ -441,24 +584,21 @@ func (rd *Reader) decodePipCount(addr, pipOff uint64, p *Participant) {
 func (rd *Reader) readMSVCListPointers(va uint64, max int) []uint64 {
 	head, e1 := proc.U64(rd.R, va)
 	count, e2 := proc.U64(rd.R, va+8)
-	if e1 != nil || e2 != nil || head < 0x10000 || count == 0 || count > uint64(max) {
+	if e1 != nil || e2 != nil || !isUserPtr(head) || count == 0 || count > uint64(max) {
 		return nil
 	}
 	var out []uint64
 	node := head
 	for i := uint64(0); i < count && i < uint64(max); i++ {
 		next, err := proc.U64(rd.R, node)
-		if err != nil || next < 0x10000 {
-			return out
-		}
-		// MSVC list nodes store the first value qword at +0x10.
-		val, _ := proc.U64(rd.R, node+0x10)
-		if val > 0x10000 {
-			out = append(out, val)
+		if err != nil || !isUserPtr(next) || next == head {
+			break
 		}
 		node = next
-		if node == head {
-			break
+		// MSVC list nodes store the first value qword at +0x10 (sentinel carries no payload).
+		val, err := proc.U64(rd.R, node+0x10)
+		if err == nil && isUserPtr(val) {
+			out = append(out, val)
 		}
 	}
 	return out
@@ -478,6 +618,11 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 			s.Decode.warn("missing/unreadable %s", name)
 		}
 	}
+	setOpt := func(dst *float64, name string) {
+		if v, ok := rd.statF32(addr, name); ok && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			*dst = v
+		}
+	}
 	set(&s.DamageAllPct, "m_dmgBonusPercentAll")
 	set(&s.DamageFlatAll, "m_dmgBonusFlatAll")
 	set(&s.ResistAllPct, "m_dmgReducePercentAll")
@@ -494,6 +639,11 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 	set(&s.ArchmasteryBase, "m_archmasteryBase")
 	set(&s.ArchmasteryFlat, "m_archmasteryBonusFlat")
 	set(&s.ArchmasteryPercent, "m_archmasteryBonusPercentage")
+	setOpt(&s.ReferenceLevel, "m_referenceLevel")
+	setOpt(&s.BaseHitpoints, "m_baseHitpoints")
+	setOpt(&s.CurrentHitpoints, "m_currentHitpoints")
+	setOpt(&s.ShadowPipRating, "m_shadowPipRating")
+
 	// Backward-compatible scalar fields mean the universal/all-school component.
 	s.DamagePct = s.DamageAllPct
 	s.DamageFlat = s.DamageFlatAll
@@ -505,6 +655,7 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 	s.BlockRating = s.BlockRatingAll
 	s.HealOutPct = s.HealOutAllPct
 	s.HealInPct = s.HealInAllPct
+
 	vecs := []struct {
 		dst  *FloatVector
 		name string
@@ -521,17 +672,72 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 			s.Decode.warn("invalid/unreadable vector %s", x.name)
 		}
 	}
+	// Optional extended school vectors (absence does not downgrade core decode).
+	for _, x := range []struct {
+		dst  *FloatVector
+		name string
+	}{
+		{&s.HealOutByIndex, "m_healBonusPercent"},
+		{&s.HealInByIndex, "m_healIncBonusPercent"},
+		{&s.CritPctByIndex, "m_criticalHitPercentBySchool"},
+		{&s.BlockPctByIndex, "m_blockPercentBySchool"},
+		{&s.PipConversionRatingByIndex, "m_pipConversionRatingPerSchool"},
+	} {
+		if _, ok := rd.Stats.off(x.name); ok {
+			*x.dst = rd.statVec(addr, x.name)
+		}
+	}
+	// Optional mastery booleans.
+	masteryFields := []struct{ school, name string }{
+		{"balance", "m_balanceMastery"}, {"death", "m_deathMastery"},
+		{"fire", "m_fireMastery"}, {"ice", "m_iceMastery"},
+		{"life", "m_lifeMastery"}, {"myth", "m_mythMastery"},
+		{"storm", "m_stormMastery"},
+	}
+	for _, mf := range masteryFields {
+		if o, ok := rd.Stats.off(mf.name); ok {
+			if b, err := proc.U8(rd.R, addr+o); err == nil && isBoolByte(b) {
+				if s.Mastery == nil {
+					s.Mastery = map[string]bool{}
+				}
+				s.Mastery[mf.school] = b != 0
+			}
+		}
+	}
+
 	// Positional names are explicitly marked inference; raw indexed vectors above
 	// are the high-confidence representation.
 	names := []string{"balance", "death", "fire", "ice", "life", "myth", "storm"}
 	if s.DamageByIndex.Valid {
 		s.SchoolPositional = map[string]float64{}
+		maxAbs := math.Abs(s.DamageAllPct)
+		nonZero := math.Abs(s.DamageAllPct) > 0
 		for i, n := range names {
 			if i < len(s.DamageByIndex.Values) {
-				s.SchoolPositional[n] = s.DamageByIndex.Values[i]
+				v := s.DamageByIndex.Values[i]
+				s.SchoolPositional[n] = v
+				if math.Abs(v) > maxAbs {
+					maxAbs = math.Abs(v)
+				}
+				if v != 0 {
+					nonZero = true
+				}
 			}
 		}
-		s.Decode.evidence("school_order", "positional inference from adjacent mastery/pip member ordering; not enum-proven")
+		s.SchoolOrderStatus = "positional_inferred"
+		switch {
+		case !nonZero:
+			s.UnitScale = "unverified"
+		case maxAbs > 5.0:
+			s.UnitScale = "percent_points"
+		default:
+			s.UnitScale = "decimal_fraction"
+		}
+		s.Decode.evidence("school_order", "positional inference from adjacent mastery/pip member ordering; verify via live -stats-audit")
+		s.Decode.evidence("unit_scale", "heuristic magnitude check (percent_points vs decimal_fraction); verify against in-game character sheet")
+	} else {
+		s.SchoolOrderStatus = "unavailable"
+		s.UnitScale = "unverified"
 	}
 }
 

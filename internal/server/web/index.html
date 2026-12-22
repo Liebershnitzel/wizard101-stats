@@ -171,6 +171,26 @@ h1{font-size:15px;margin:0;letter-spacing:.12em;text-transform:uppercase;
 .m-moon{background:linear-gradient(160deg,var(--c-moon),#4a5ba8)}
 .m-shadow{background:linear-gradient(160deg,var(--c-shadow),#38297a)}
 .m-any{background:linear-gradient(160deg,var(--c-any),#4a5468)}
+/* additive badges, tabs, family pills & battle-log highlights */
+.pip.sch{width:10px;height:10px;border-color:#ffffffaa}
+.archbadge{font-size:9px;color:var(--gold);border:1px solid #7a5f1e;border-radius:6px;padding:0 4px;margin-left:3px}
+.infline{font-size:9.5px;color:#9cc2ff;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evbadge{display:inline-block;padding:1px 6px;border-radius:6px;font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);color:var(--dim)}
+.ev-decoded{color:var(--good);border-color:#2f9e4f88;background:#46c76914}
+.ev-template{color:#8ab8ff;border-color:#3d6ab088;background:#4d8cff14}
+.ev-inferred{color:var(--gold);border-color:#7a5f1e88;background:#f0b42914}
+.ev-assumed{color:#c9d4e8;border-color:#4a546888;background:#8a95a814}
+.ev-unsupported{color:var(--bad);border-color:#c73c3c88;background:#f0524a14}
+.fpill{display:inline-block;font-size:8.5px;padding:0 4px;border-radius:4px;border:1px solid var(--line);color:var(--dim);margin-left:4px;text-transform:uppercase}
+.dtabs{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.dtab{background:var(--panel2);border:1px solid var(--line);color:var(--dim);border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;text-transform:uppercase;letter-spacing:.08em}
+.dtab.active{color:var(--fg);border-color:var(--gold)}
+.dexp{margin-left:auto;font-size:11px;color:#8ab8ff;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px}
+.dexp:hover{border-color:#8ab8ff}
+.unsup{color:var(--bad);background:#f0524a14;border:1px solid #c73c3c66;border-radius:6px;padding:3px 8px;font-size:11px}
+.delta-warn{color:var(--bad);font-weight:700}
+.delta-ok{color:var(--good)}
+.subbd{font-size:10.5px;color:var(--dim);margin-top:2px}
 </style>
 </head>
 <body>
@@ -200,13 +220,32 @@ const SCHOOLS = {0:['any','any'],1:['fire','Fire'],2:['ice','Ice'],3:['storm','S
   8:['star','Star'],9:['sun','Sun'],10:['moon','Moon'],11:['shadow','Shadow']};
 const GLYPH = {fire:'F',ice:'I',storm:'S',myth:'Y',life:'L',death:'D',balance:'B',
   star:'★',sun:'☼',moon:'☾',shadow:'◆',any:'?'};
-const PHASES = {0:'idle',1:'planning',2:'execution',3:'ending'};
+const PHASES = {0:'Starting',1:'PrePlanning',2:'Planning',3:'PreExecution',4:'Execution',5:'Resolution',6:'Victory',7:'Ended'};
 
-let lastSnap = null, selCard = null, selCardKey = null;
+let lastSnap = null, selCard = null, selCardKey = null, drawerTab = 'pred';
 const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sch = id => (SCHOOLS[id]||['any','?']);
 const fmt = n => Math.round(n).toLocaleString();
-const range = (a,b) => a===b ? fmt(a) : fmt(a)+'–'+fmt(b);
+const pct = n => `${(Number(n||0)*100).toFixed(1)}%`;
+const range = (a,b) => Math.round(a)===Math.round(b) ? fmt(a) : fmt(a)+'–'+fmt(b);
+
+function evBadge(tier){
+  const t = String(tier||'assumed').toLowerCase();
+  const cls = ['decoded','template','inferred','assumed','unsupported'].includes(t) ? t : 'assumed';
+  return `<span class="evbadge ev-${cls}">${esc(cls)}</span>`;
+}
+
+function fmtCandRanges(c){
+  if(!c || !c.ranges || !c.ranges.length) return '';
+  if(c.conflict) return 'conflict';
+  return c.ranges.map(r => r.min===r.max ? `${Math.round(r.min)}` : `${Math.round(r.min)}–${Math.round(r.max)}`).join(', ');
+}
+
+function beliefForParticipant(snap, p){
+  if(!snap || !Array.isArray(snap.beliefs)) return null;
+  const key = p.gid ? ('0x'+p.gid.toString(16)) : (p.name||'');
+  return snap.beliefs.find(b => b.target_id===key || (p.name && b.target_id===p.name)) || null;
+}
 
 function myTeam(d){
   for(const p of d.participants) if(p.is_player) return p.team_id;
@@ -226,17 +265,30 @@ function arcPos(i, n, side){
 
 function pipDots(p){
   let s='';
-  const n=Math.min(p.pips.normal||0,9), pw=Math.min(p.pips.power||0,9), sh=Math.min(p.pips.shadow||0,3);
+  const pips = p.pips||{};
+  const n=Math.min(pips.normal||0,9), pw=Math.min(pips.power||0,9), sh=Math.min(pips.shadow||0,3);
   for(let i=0;i<n;i++) s+='<i class="pip n"></i>';
   for(let i=0;i<pw;i++) s+='<i class="pip p"></i>';
   for(let i=0;i<sh;i++) s+='<i class="pip s"></i>';
+  if(pips.school){
+    for(const [k,v] of Object.entries(pips.school)){
+      const cnt = Math.min(v||0, 4);
+      for(let i=0;i<cnt;i++) s+=`<i class="pip sch m-${esc(k)}" title="${esc(k)} pip"></i>`;
+    }
+  }
+  if(p.archmastery){
+    const am = p.archmastery;
+    s += `<span class="archbadge" title="Archmastery Power Orb">${am.points||0}/${am.max_points||0}</span>`;
+  }
   return s||'<span style="font-size:9px;color:var(--dim)">no pips</span>';
 }
 
 function effChips(p){
   return (p.effects||[]).map(e=>{
-    const v=Math.round(e.amount_pct||0);
-    return `<span class="eff ${v<0?'neg':'pos'}" title="${esc(e.name||e.kind)} ${v>0?'+':''}${v}%${e.cloaked?' (cloaked)':''}">${v>0?'+':''}${v}</span>`;
+    const v=Math.round(e.amount_flat||e.amount_pct||0);
+    const unit = e.amount_flat ? '' : '%';
+    const label = e.name||e.kind;
+    return `<span class="eff ${v<0?'neg':'pos'}" title="${esc(label)} ${v>0?'+':''}${v}${unit}${e.cloaked?' (cloaked)':''}">${e.kind==='prism'?'prism':(v>0?'+':'')+v}</span>`;
   }).join('');
 }
 
@@ -268,11 +320,24 @@ function renderArena(d,snap){
       const dmg = Math.round(stats.stat_damage||stats.damage_pct||0);
       const res = Math.round(stats.stat_resist||stats.resist_pct||0);
       const prc = Math.round(stats.stat_pierce||stats.pierce||0);
+      const bel = beliefForParticipant(snap, p);
+      let infText = '';
+      if(bel){
+        const parts = [];
+        if(bel.schools){
+          for(const [sn,sb] of Object.entries(bel.schools)){
+            if(sb.resist && sb.resist.informative) parts.push(`${sn} res ${fmtCandRanges(sb.resist)}%`);
+            if(sb.flat_resist && sb.flat_resist.informative) parts.push(`${sn} flat ${fmtCandRanges(sb.flat_resist)}`);
+          }
+        }
+        if(bel.block && bel.block.informative) parts.push(`blk ${fmtCandRanges(bel.block)}`);
+        if(parts.length) infText = `<div class="infline" title="${esc(parts.join(' · '))}">inf: ${esc(parts.slice(0,2).join(' · '))}</div>`;
+      }
       html += `<div class="unit ${t?'aim':''}" style="left:${pos.x}%;top:${pos.y}%">
-        <div class="dmgfloat">${t?`
+        <div class="dmgfloat">${t && t.supported!==false?`
           <div class="dmgnum ${'s-'+sch(selCard.damage_type)[0]}">${range(t.min,t.max)}</div>
           <div class="dmgcrit">crit ${range(t.crit_min,t.crit_max)}</div>
-          ${t.kills?'<div class="dmgko">K.O.</div>':''}`:''}</div>
+          ${t.kills?'<div class="dmgko">K.O.</div>':''}`:t?'<div class="dmgcrit">unsupported</div>':''}</div>
         <div class="medal m-${s[0]}">${GLYPH[s[0]]||'?'}</div>
         <div class="plate">
           <div class="uname">${esc(p.name||('0x'+p.gid.toString(16)))}</div>
@@ -281,6 +346,7 @@ function renderArena(d,snap){
           <div class="pips">${pipDots(p)}</div>
           <div class="effs">${effChips(p)}</div>
           <div class="statline"><span>dmg <b>${dmg}%</b></span><span>res <b>${res}%</b></span><span>prc <b>${prc}%</b></span><span>crit <b>${Math.round(stats.crit_rating||0)}</b></span><span>blk <b>${Math.round(stats.block_rating||0)}</b></span></div>
+          ${infText}
         </div>
       </div>`;
     });
@@ -291,6 +357,11 @@ function renderArena(d,snap){
 
 /* ---------- hand ---------- */
 function cardKey(c){ return c.template_id; }
+function familyPill(spellType){
+  const m = {drain:'drain',healing:'heal',damage_over_time:'DoT',heal_over_time:'HoT',multi_hit:'multi',per_pip:'X-pip',per_pip_scaling:'X-pip',complex:'unsup',gambit:'gambit',shadow_pact:'pact',fusion:'fusion'};
+  const lbl = m[spellType];
+  return lbl ? `<span class="fpill">${esc(lbl)}</span>` : '';
+}
 
 function renderHand(d,snap){
   const myT = myTeam(d);
@@ -304,56 +375,128 @@ function renderHand(d,snap){
   $('hand').innerHTML = cards.map(c=>{
     const s = sch(c.damage_type);
     const sel = selCard && selCardKey===cardKey(c);
+    const pr = (snap.predictions||[]).find(x=>x.card.template_id===c.template_id);
+    const t0 = pr && pr.targets && pr.targets[0];
+    const pill = familyPill((t0 && t0.supported===false ? (t0.spell_type||'complex') : (c.spell_type||(t0&&t0.spell_type))));
     return `<div class="card s-${s[0]} ${sel?'sel':''}" data-k="${c.template_id}">
       <div class="pipsb">${'<i class="pip n"></i>'.repeat(Math.min(c.pip_cost||0,7))}</div>
-      <div class="cschool">${s[1]}${c.enchant_id?' · enchanted':''}</div>
+      <div class="cschool">${s[1]}${c.enchant_id?' · ench':''}${pill}</div>
       <div class="cname">${esc(c.name||('card '+c.template_id))}</div>
-      <div class="cdmg">${range(c.base_min,c.base_max)}</div>
+      <div class="cdmg">${c.base_max?range(c.base_min,c.base_max):'—'}</div>
       <div class="cmeta"><span>${c.pip_cost||0} pip${c.pip_cost===1?'':'s'}</span><span>#${c.template_id}</span></div>
     </div>`;
   }).join('');
 }
 
 /* ---------- drawer ---------- */
+function familyBreakdownHTML(f){
+  if(!f) return '';
+  const bits = [];
+  if(f.heal) bits.push(`heal ${range(f.heal.normal_min,f.heal.normal_max)} (crit ${range(f.heal.crit_min,f.heal.crit_max)})`);
+  if(f.drain) bits.push(`drain ${Math.round((f.drain.heal_fraction||0)*100)}% → exp heal ${fmt(f.drain.expected_heal||0)}`);
+  if(f.over_time && Array.isArray(f.over_time.ticks)){
+    bits.push('ticks: ' + f.over_time.ticks.map(tk=>`${tk.initial?'init':'r'+tk.round} ${range(tk.normal_min,tk.normal_max)}`).join(' · '));
+  }
+  if(f.multi_hit && Array.isArray(f.multi_hit.hits)){
+    bits.push('hits: ' + f.multi_hit.hits.map(h=>`#${h.index+1} ${range(h.normal_min,h.normal_max)}`).join(' · '));
+  }
+  return bits.length ? `<div class="subbd">${esc(bits.join(' | '))}</div>` : '';
+}
+
+function renderDrawerTabs(){
+  return `<div class="dtabs">
+    <button class="dtab ${drawerTab==='pred'?'active':''}" data-tab="pred">Predictions</button>
+    <button class="dtab ${drawerTab==='log'?'active':''}" data-tab="log">Battle Log &amp; Inference</button>
+    <a class="dexp" href="/api/infer/fixture" download="wizoracle-session-fixture.json">Export Fixture</a>
+  </div>`;
+}
+
+function renderLogTab(snap){
+  const events = Array.isArray(snap.combat_log) ? snap.combat_log : [];
+  const beliefs = Array.isArray(snap.beliefs) ? snap.beliefs : [];
+  const logRows = events.length ? [...events].reverse().slice(0,25).map(ev=>{
+    const pred = (ev.predicted_max>0) ? `${range(ev.predicted_min,ev.predicted_max)}` : '—';
+    const hasDelta = ev.within_predicted===false && ev.delta_from_pred;
+    const dCls = hasDelta ? 'delta-warn' : (ev.within_predicted===true ? 'delta-ok' : '');
+    const dTxt = ev.within_predicted===true ? 'in range' : (hasDelta ? `${ev.delta_from_pred>0?'+':''}${ev.delta_from_pred}` : '—');
+    return `<tr>
+      <td>R${ev.round} ${esc(ev.kind)} ${ev.spell_name?('· '+esc(ev.spell_name)):''}</td>
+      <td>${esc(ev.target_name||('0x'+(ev.target_gid||0).toString(16)))}</td>
+      <td>${ev.observed_amount?fmt(ev.observed_amount):'—'}</td>
+      <td>${pred}</td>
+      <td class="${dCls}">${esc(dTxt)}</td>
+      <td>${evBadge(ev.inference_applied?'inferred':ev.confidence||'assumed')}</td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--dim)">no combat events recorded yet</td></tr>`;
+
+  const belRows = beliefs.length ? beliefs.map(b=>{
+    const sList = [];
+    if(b.schools){
+      for(const [sn,sb] of Object.entries(b.schools)){
+        if(sb.resist && sb.resist.constrained) sList.push(`${sn} res: ${fmtCandRanges(sb.resist)}%`);
+        if(sb.flat_resist && sb.flat_resist.constrained) sList.push(`${sn} flat: ${fmtCandRanges(sb.flat_resist)}`);
+      }
+    }
+    const blk = (b.block && b.block.constrained) ? fmtCandRanges(b.block) : '—';
+    return `<tr><td>${esc(b.target_id)}</td><td>${esc(sList.join(' · ')||'—')}</td><td>${esc(blk)}</td><td>${evBadge(b.evidence&&b.evidence.label==='conflict'?'unsupported':'inferred')}</td></tr>`;
+  }).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--dim)">no narrowed hidden-stat beliefs yet</td></tr>`;
+
+  return `${renderDrawerTabs()}
+    <h2>observed vs predicted</h2>
+    <table class="mtable"><thead><tr><th>event</th><th>target</th><th>observed</th><th>predicted</th><th>delta</th><th>source</th></tr></thead><tbody>${logRows}</tbody></table>
+    <h2 style="margin-top:12px">active inferred beliefs</h2>
+    <table class="mtable"><thead><tr><th>target</th><th>school resist / flat</th><th>block</th><th>status</th></tr></thead><tbody>${belRows}</tbody></table>`;
+}
+
 function renderDrawer(d,snap){
   const el=$('drawer');
-  if(!selCard || !snap.predictions){ el.innerHTML='<div class="hint">select a card to see predicted damage per enemy, including the full calculation trace</div>'; return; }
+  if(drawerTab==='log'){ el.innerHTML = renderLogTab(snap); return; }
+  if(!selCard || !snap.predictions){ el.innerHTML = renderDrawerTabs() + '<div class="hint">select a card to see predicted damage per target, including the full calculation trace</div>'; return; }
   const pr = snap.predictions.find(x=>x.card.template_id===selCardKey);
-  if(!pr){ el.innerHTML='<div class="hint">no prediction data for this card</div>'; return; }
+  if(!pr){ el.innerHTML = renderDrawerTabs() + '<div class="hint">no prediction data for this card</div>'; return; }
   const byGid = {}; for(const p of d.participants) byGid[p.gid]=p;
   const rows = pr.targets.map(t=>{
     const e = byGid[t.gid]||{gid:t.gid,hp:0,max_hp:0};
     const s = sch(e.school_id);
+    if(t.supported===false){
+      return `<tr>
+        <td><b class="s-${s[0]}">${esc(e.name||('0x'+e.gid.toString(16)))}</b></td>
+        <td colspan="4"><span class="unsup">${evBadge('unsupported')} ${esc(t.unsupported_reason||'unsupported spell type')}</span></td>
+      </tr>`;
+    }
     const over = t.min - e.hp;
     const pctHp = e.max_hp? Math.min(100, t.max/e.max_hp*100) : 0;
+    const pierce = t.forecast && t.forecast.pierce ? `p:${Math.round(t.forecast.pierce.start)}→u:${Math.round(t.forecast.pierce.unused)}` : '—';
+    const koStr = t.kill_probability>0 ? `${pct(t.kill_on_hit_probability)} hit / ${pct(t.kill_probability)} acc` : (t.kills?'K.O.':(e.hp?Math.ceil(e.hp/Math.max(t.min,1))+' hit':'—'));
     return `<tr class="${t.kills?'kill':''}">
       <td><b class="s-${s[0]}">${esc(e.name||('0x'+e.gid.toString(16)))}</b> <span style="color:var(--dim)">${fmt(e.hp)}hp</span>
-        <div class="pctbar"><i style="width:${pctHp.toFixed(0)}%"></i></div></td>
-      <td class="hit">${range(t.min,t.max)}</td>
-      <td class="critv">crit ${range(t.crit_min,t.crit_max)}</td>
-      <td>${t.kills?'<b style="color:var(--good)">K.O.</b>'+(over>0?` <span style="color:var(--dim)">+${fmt(over)} over</span>`:''):'<span style="color:var(--dim)">'+(e.hp?Math.ceil(e.hp/Math.max(t.min,1))+' hit':'—')+'</span>'}</td>
+        ${evBadge(t.evidence_tier||t.confidence)}
+        <div class="pctbar"><i style="width:${pctHp.toFixed(0)}%"></i></div>${familyBreakdownHTML(t.forecast)}</td>
+      <td class="hit">${range(t.min,t.max)}<div class="subbd">exp ${fmt(t.expected_damage||0)}</div></td>
+      <td class="critv">crit ${range(t.crit_min,t.crit_max)}<div class="subbd">${pct(t.critical_chance||0)}</div></td>
+      <td>${t.kills?'<b style="color:var(--good)">K.O.</b>'+(over>0?` <span style="color:var(--dim)">+${fmt(over)}</span>`:''):`<span style="color:var(--dim)">${esc(koStr)}</span>`}<div class="subbd">${esc(pierce)}</div></td>
       <td><details class="steps"><summary>trace</summary><ul>${(t.steps||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details></td>
     </tr>`;
   }).join('');
-  el.innerHTML = `<h2>predicted: ${esc(pr.card.name||'card '+pr.card.template_id)} → each enemy</h2>
-    <table class="mtable"><thead><tr><th>enemy</th><th>damage</th><th>crit</th><th>outcome</th><th>math</th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.innerHTML = `${renderDrawerTabs()}<h2>predicted: ${esc(pr.card.name||'card '+pr.card.template_id)} → each target</h2>
+    <table class="mtable"><thead><tr><th>target</th><th>damage / exp</th><th>crit</th><th>ko / pierce</th><th>math</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function renderHeader(d,snap){
   if(snap.err && !snap.duel){ $('status').textContent=snap.err; $('dot').className='dot'; return; }
   $('status').textContent='live'; $('dot').className='dot live';
   if(!d){ $('meta').innerHTML=''; return; }
-  const ph = PHASES[d.phase]||('phase '+d.phase);
+  const ph = d.phase_name || PHASES[d.phase] || ('phase '+d.phase);
   const t = d.planning_timer>0 ? `<span class="twrap"><i style="width:${Math.min(100,d.planning_timer/30*100)}%"></i></span>` : '';
   $('meta').innerHTML = `<span class="badge round">ROUND ${d.round}</span>
-    <span class="badge">${ph}</span>
+    <span class="badge">${esc(ph)}</span>
     ${d.is_pvp?'<span class="badge pvp">PVP</span>':''}${d.is_raid?'<span class="badge raid">RAID</span>':''}${t}`;
 }
 
 function render(snap){
   lastSnap=snap;
   if(!snap.duel){ $('empty').style.display='flex'; $('units').innerHTML=''; $('hand').innerHTML='';
-    renderHeader(null,snap); return; }
+    renderHeader(null,snap); if(drawerTab==='log') $('drawer').innerHTML=renderLogTab(snap); return; }
   renderHeader(snap.duel,snap);
   renderArena(snap.duel,snap);
   renderHand(snap.duel,snap);
@@ -372,12 +515,22 @@ $('hand').addEventListener('click',ev=>{
   const el = ev.target.closest('.card'); if(!el) return;
   const k = +el.dataset.k;
   if(selCardKey===k){ selCard=null; selCardKey=null; }
-  else { selCardKey=k; selCard=lastSnap.predictions? lastSnap.predictions.find(p=>p.card.template_id===k).card : null; }
+  else {
+    selCardKey=k;
+    const found = lastSnap && lastSnap.predictions ? lastSnap.predictions.find(p=>p.card.template_id===k) : null;
+    selCard = found ? found.card : null;
+  }
   if(lastSnap) render(lastSnap);
 });
 
+$('drawer').addEventListener('click',ev=>{
+  const tab = ev.target.closest('.dtab'); if(!tab) return;
+  drawerTab = tab.dataset.tab;
+  if(lastSnap) renderDrawer(lastSnap.duel||{participants:[]}, lastSnap);
+});
+
 const es = new EventSource('/events');
-es.onmessage = ev => { try{ syncSelection.__=0; lastSnap=JSON.parse(ev.data); syncSelection(); render(lastSnap);}catch(e){console.error(e)} };
+es.onmessage = ev => { try{ lastSnap=JSON.parse(ev.data); syncSelection(); render(lastSnap);}catch(e){console.error(e)} };
 es.onerror = () => { $('status').textContent='disconnected'; $('dot').className='dot'; };
 setInterval(async ()=>{ if(es.readyState===2){ try{ lastSnap=await (await fetch('/api/snapshot')).json(); syncSelection(); render(lastSnap);}catch(e){} } }, 2000);
 </script>

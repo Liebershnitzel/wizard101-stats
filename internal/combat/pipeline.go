@@ -266,6 +266,15 @@ func schoolValue(values map[School]float64, school School, fallback float64) flo
 // any prisms. The final school is informational only; caster charm matching is
 // deliberately performed against sp.School before conversion.
 func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64, []Step, PierceLedger, School) {
+	dmg, steps, ledger, school, _, _ := directDamageWithConsumption(roll, sp, c, t, r)
+	return dmg, steps, ledger, school
+}
+
+// directDamageWithConsumption evaluates one pre-critical base roll and also
+// returns unconsumed target effects (in original slice order) plus remaining
+// scalar target absorb so DoT ticks and multi-hit sub-hits consume target
+// defenses per pulse while caster charms persist.
+func directDamageWithConsumption(roll float64, sp Spell, c Caster, t Target, r Rules) (float64, []Step, PierceLedger, School, []Effect, float64) {
 	r = r.normalized()
 	policy := r.Rounding
 	st := &calcState{x: policy.f32(roll), rounding: policy}
@@ -277,8 +286,9 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 
 	// 2-3. Outgoing gear: percent first, then flat. Negative Damage remains a
 	// negative linear boost through Curve.Transform rather than disappearing.
-	dmgPct := r.DamageCurve.Transform(c.Damage) * 100
-	st.applyFactor("caster gear damage percent", 1+dmgPct/100, fmt.Sprintf("raw %.8g%% -> effective %.8g%%", c.Damage, dmgPct))
+	rawDmg := schoolValue(c.DamageBySchool, sp.School, c.Damage)
+	dmgPct := r.DamageCurve.Transform(rawDmg) * 100
+	st.applyFactor("caster gear damage percent", 1+dmgPct/100, fmt.Sprintf("raw %.8g%% -> effective %.8g%%", rawDmg, dmgPct))
 	flatDamage := schoolValue(c.FlatDamageBySchool, sp.School, c.FlatDamage)
 	if flatDamage != 0 {
 		st.add("caster flat damage", flatDamage, "flat damage is added after gear percent and before auras/charms")
@@ -316,7 +326,8 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 
 	// Pierce is a finite positive budget. The scalar is part of the environment;
 	// negative net pierce is treated as zero rather than reverse resistance.
-	pierce := math.Max(0, c.Pierce*r.ScalarPierce)
+	rawPierce := schoolValue(c.PierceBySchool, sp.School, c.Pierce)
+	pierce := math.Max(0, rawPierce*r.ScalarPierce)
 	ledger := PierceLedger{Start: pierce}
 
 	// 7. Target aura. AuraResist uses reduction sign convention: positive is
@@ -336,13 +347,27 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 	// 8. Target wards and prisms, newest first. Effects are checked against the
 	// school current at that point in the walk. Non-matching effects do not
 	// consume their variant because they did not trigger on this pulse.
+	indexedTarget := make([]indexedEffect, len(t.Effects))
+	for i, e := range t.Effects {
+		indexedTarget[i] = indexedEffect{e: e, i: i}
+	}
+	sort.SliceStable(indexedTarget, func(a, b int) bool {
+		x, y := indexedTarget[a], indexedTarget[b]
+		if x.e.Order != y.e.Order {
+			return x.e.Order > y.e.Order
+		}
+		return x.i > y.i
+	})
+
+	consumed := make(map[int]bool)
 	school := sp.School
 	if r.DuplicateMode != DuplicateNone {
 		used = make(map[string]bool)
 	} else {
 		used = nil
 	}
-	for _, e := range orderedEffects(t.Effects, true) {
+	for _, item := range indexedTarget {
+		e := item.e
 		key := duplicateKey(e, r)
 		if r.DuplicateMode != DuplicateNone && used[key] {
 			continue
@@ -355,6 +380,7 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 			if r.DuplicateMode != DuplicateNone {
 				used[key] = true
 			}
+			consumed[item.i] = true
 			old := school
 			school = e.ConvertTo
 			st.steps = append(st.steps, Step{
@@ -368,6 +394,7 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 			if r.DuplicateMode != DuplicateNone {
 				used[key] = true
 			}
+			consumed[item.i] = true
 			if e.Amount > 0 {
 				st.apply(effectName(e, "trap"), 1+e.Amount/100, fmt.Sprintf("target trap matched %s", school))
 			} else {
@@ -405,6 +432,34 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 	}
 	st.clampMinZero()
 
+	// 10b. Absorb pool (Target.Absorb scalar plus Absorb hanging effects).
+	remainingAbsorb := math.Max(0, t.Absorb)
+	if remainingAbsorb > 0 && st.x > 0 {
+		absorbed := math.Min(st.x, remainingAbsorb)
+		remainingAbsorb -= absorbed
+		st.add("absorb", -absorbed, "target absorb pool reduces post-resist damage")
+		st.clampMinZero()
+	}
+	absorbLeft := make(map[int]float64)
+	for _, item := range indexedTarget {
+		e := item.e
+		if e.Kind != Absorb || e.Amount <= 0 || !e.matches(school) {
+			continue
+		}
+		if st.x <= 0 {
+			break
+		}
+		absorbed := math.Min(st.x, e.Amount)
+		rem := e.Amount - absorbed
+		st.add(effectName(e, "absorb"), -absorbed, "target absorb hanging effect reduces post-resist damage")
+		st.clampMinZero()
+		if rem <= 0 {
+			consumed[item.i] = true
+		} else {
+			absorbLeft[item.i] = rem
+		}
+	}
+
 	// 11. Optional environment cap. Final quantization is branch-specific: in
 	// final-only rounding modes the critical multiplication must happen before
 	// the single final rounding operation, so directDamage returns the running
@@ -414,5 +469,19 @@ func directDamage(roll float64, sp Spell, c Caster, t Target, r Rules) (float64,
 		st.x = r.DamageLimit
 		st.steps = append(st.steps, Step{Name: "damage limit", Before: before, After: st.x})
 	}
-	return st.x, st.steps, ledger, school
+
+	var remainingEffects []Effect
+	if len(t.Effects) > 0 {
+		remainingEffects = make([]Effect, 0, len(t.Effects))
+		for i, e := range t.Effects {
+			if consumed[i] {
+				continue
+			}
+			if rem, ok := absorbLeft[i]; ok {
+				e.Amount = rem
+			}
+			remainingEffects = append(remainingEffects, e)
+		}
+	}
+	return st.x, st.steps, ledger, school, remainingEffects, remainingAbsorb
 }

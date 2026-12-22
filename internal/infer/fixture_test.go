@@ -179,3 +179,74 @@ func TestResetClearsPropagatedBeliefButKeepsObservation(t *testing.T) {
 		t.Fatalf("ResetTarget should retain immutable observations, got %d", len(tracker.Observations()))
 	}
 }
+
+func TestPvERegressionFixtures(t *testing.T) {
+	// 1. Multi-hit narrowing around true 35% Fire resist.
+	t.Run("boss_narrowing", func(t *testing.T) {
+		fix, err := LoadFixture(filepath.Join("testdata", "pve_boss_narrowing_fixture.json"))
+		if err != nil {
+			t.Fatalf("LoadFixture: %v", err)
+		}
+		if len(fix.Observations) != 3 {
+			t.Fatalf("expected 3 observations, got %d", len(fix.Observations))
+		}
+		tracker := NewTracker(WithOptions(fix.Options))
+		var prevWidth float64
+		for i, obs := range fix.Observations {
+			res, err := tracker.Record(obs)
+			if err != nil {
+				t.Fatalf("obs %d Record: %v", i, err)
+			}
+			cand := statCandidateForTest(t, res, HiddenResist)
+			if cand.Posterior == nil || cand.Posterior.Conflict || !cand.Posterior.Contains(35) {
+				t.Fatalf("obs %d posterior missing true resist 35: %+v", i, cand.Posterior)
+			}
+			w := 0.0
+			for _, r := range cand.Posterior.Ranges {
+				w += r.width()
+			}
+			if i > 0 && w > prevWidth+1e-6 {
+				t.Fatalf("obs %d width grew: %v -> %v", i, prevWidth, w)
+			}
+			prevWidth = w
+		}
+		if prevWidth > 1.5 {
+			t.Fatalf("expected narrow final resist interval, got width=%v", prevWidth)
+		}
+	})
+
+	// 2. Critical hit narrowing hidden boss block rating around 300.
+	t.Run("crit_block", func(t *testing.T) {
+		fix, err := LoadFixture(filepath.Join("testdata", "pve_crit_block_fixture.json"))
+		if err != nil {
+			t.Fatalf("LoadFixture: %v", err)
+		}
+		tracker := NewTracker(WithOptions(fix.Options))
+		res, err := tracker.Record(fix.Observations[0])
+		if err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+		cand := statCandidateForTest(t, res, HiddenBlock)
+		if !cand.Measurement.Informative || cand.Measurement.Conflict || !cand.Measurement.Contains(300) {
+			t.Fatalf("block candidate should narrow and contain 300: %+v", cand.Measurement)
+		}
+	})
+
+	// 3. Pierce through 50% Fire shield leaving 40% Fire resist ("pierce insurance").
+	t.Run("pierce_shield", func(t *testing.T) {
+		fix, err := LoadFixture(filepath.Join("testdata", "pve_pierce_shield_fixture.json"))
+		if err != nil {
+			t.Fatalf("LoadFixture: %v", err)
+		}
+		tracker := NewTracker(WithOptions(fix.Options))
+		res, err := tracker.Record(fix.Observations[0])
+		if err != nil {
+			t.Fatalf("Record: %v", err)
+		}
+		cand := statCandidateForTest(t, res, HiddenResist)
+		if !cand.Measurement.Informative || cand.Measurement.Conflict || !cand.Measurement.Contains(40) {
+			t.Fatalf("resist candidate should narrow and contain 40: %+v", cand.Measurement)
+		}
+	})
+}
+

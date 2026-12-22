@@ -170,6 +170,10 @@ func CriticalProbability(level int, critRating, blockRating float64) CriticalDet
 }
 
 func criticalProbability(c Caster, t Target, cfg CriticalConfig) CriticalDetails {
+	return criticalProbabilityForSchool(c, t, cfg, c.School)
+}
+
+func criticalProbabilityForSchool(c Caster, t Target, cfg CriticalConfig, school School) CriticalDetails {
 	targetLevel := t.Level
 	if targetLevel <= 0 {
 		// Level zero is not a real wizard/creature level. Treat it as omitted in
@@ -177,7 +181,9 @@ func criticalProbability(c Caster, t Target, cfg CriticalConfig) CriticalDetails
 		// all rating-based block for callers written before target level mattered.
 		targetLevel = c.Level
 	}
-	return CriticalProbabilityDetailed(c.Level, targetLevel, c.Critical, t.Block, c.CriticalBonus, t.BlockBonus, cfg)
+	critRating := schoolValue(c.CriticalBySchool, school, c.Critical)
+	blockRating := schoolValue(t.BlockBySchool, school, t.Block)
+	return CriticalProbabilityDetailed(c.Level, targetLevel, critRating, blockRating, c.CriticalBonus, t.BlockBonus, cfg)
 }
 
 // Critical preserves the original two-value helper. The returned chance is the

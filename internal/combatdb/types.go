@@ -110,6 +110,7 @@ type UnknownField struct {
 
 type Spell struct {
 	ID                     string         `json:"id"`
+	TemplateID             uint32         `json:"template_id,omitempty"`
 	Name                   string         `json:"name"`
 	DisplayKey             string         `json:"display_key,omitempty"`
 	DescriptionKey         string         `json:"description_key,omitempty"`

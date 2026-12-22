@@ -25,18 +25,30 @@ const (
 	SchoolShadow  School = "Shadow"
 )
 
+// EvidenceTier classifies the provenance/trustworthiness of a forecast number.
+type EvidenceTier string
+
+const (
+	TierDecoded     EvidenceTier = "decoded"
+	TierTemplate    EvidenceTier = "template"
+	TierInferred    EvidenceTier = "inferred"
+	TierUnvalidated EvidenceTier = "unvalidated"
+	TierUnsupported EvidenceTier = "unsupported"
+)
+
 // EffectKind identifies where a hanging effect sits. Charms are on the caster
 // (blades, Weakness and other outgoing modifiers); wards are on the target
 // (traps, shields and prisms). Aura remains as a kind for callers that model
 // auras as effects, although the direct pipeline primarily uses the explicit
-// aura fields on Caster and Target.
+// aura fields on Caster and Target. Absorb represents a damage/heal absorb shield.
 type EffectKind string
 
 const (
-	Charm EffectKind = "charm"
-	Ward  EffectKind = "ward"
-	Aura  EffectKind = "aura"
-	Prism EffectKind = "prism"
+	Charm  EffectKind = "charm"
+	Ward   EffectKind = "ward"
+	Aura   EffectKind = "aura"
+	Prism  EffectKind = "prism"
+	Absorb EffectKind = "absorb"
 )
 
 // Effect is one hanging combat modifier.
@@ -128,9 +140,14 @@ type Caster struct {
 	// CriticalBonus is a flat critical chance addition in percent points (for
 	// example Vengeance), applied after the rating/level ratio and before the
 	// critical median clamp. It is not added to the Critical rating itself.
-	CriticalBonus float64  `json:"critical_bonus,omitempty"`
-	Effects       []Effect `json:"effects,omitempty"`
-	Aura          float64  `json:"aura"` // outgoing damage aura percent
+	CriticalBonus    float64            `json:"critical_bonus,omitempty"`
+	HealOut          float64            `json:"heal_out,omitempty"`
+	DamageBySchool   map[School]float64 `json:"damage_by_school,omitempty"`
+	PierceBySchool   map[School]float64 `json:"pierce_by_school,omitempty"`
+	AccuracyBySchool map[School]float64 `json:"accuracy_by_school,omitempty"`
+	CriticalBySchool map[School]float64 `json:"critical_by_school,omitempty"`
+	Effects          []Effect           `json:"effects,omitempty"`
+	Aura             float64            `json:"aura"` // outgoing damage aura percent
 }
 
 // Target carries direct-damage inputs for the defender. The scalar Resist and
@@ -154,30 +171,35 @@ type Target struct {
 	// prism conversion. Positive values subtract; negative values add.
 	FlatResistBySchool map[School]float64 `json:"flat_resist_by_school,omitempty"`
 	Block              float64            `json:"block"`
+	BlockBySchool      map[School]float64 `json:"block_by_school,omitempty"`
 	// BlockBonus is a flat block chance addition in percent points (for example
 	// Conviction), applied after the rating/level ratio and before the block
 	// median clamp. It is not added to the Block rating itself.
 	BlockBonus float64  `json:"block_bonus,omitempty"`
+	HealIn     float64  `json:"heal_in,omitempty"`
+	Absorb     float64  `json:"absorb,omitempty"`
 	Effects    []Effect `json:"effects,omitempty"`
 	AuraResist float64  `json:"aura_resist"` // positive percent reduction; negative is incoming boost
 }
 
-// Spell describes one direct-damage spell or damage pulse. Type is empty for
-// ordinary direct damage. Min/Max are the printed finite range before enchant.
+// Spell describes one spell or damage pulse. Type is empty for ordinary direct
+// damage. Min/Max are the printed finite range before enchant.
 type Spell struct {
-	Name     string    `json:"name"`
-	School   School    `json:"school"`
-	Min      float64   `json:"min"`
-	Max      float64   `json:"max"`
-	Accuracy float64   `json:"accuracy"`
-	Enchant  float64   `json:"enchant"`
-	Type     SpellType `json:"type,omitempty"`
-	// Optional family-specific payloads. They are metadata-only until the
-	// corresponding mechanics are validated; ForecastSpell still returns typed
-	// unsupported errors for non-direct families.
-	Healing  *HealingSpec  `json:"healing,omitempty"`
-	Drain    *DrainSpec    `json:"drain,omitempty"`
-	OverTime *OverTimeSpec `json:"over_time,omitempty"`
+	Name       string          `json:"name"`
+	School     School          `json:"school"`
+	Min        float64         `json:"min"`
+	Max        float64         `json:"max"`
+	Accuracy   float64         `json:"accuracy"`
+	Enchant    float64         `json:"enchant"`
+	Type       SpellType       `json:"type,omitempty"`
+	NoCrit     bool            `json:"no_crit,omitempty"`
+	Healing    *HealingSpec    `json:"healing,omitempty"`
+	Drain      *DrainSpec      `json:"drain,omitempty"`
+	OverTime   *OverTimeSpec   `json:"over_time,omitempty"`
+	PerPip     *PerPipSpec     `json:"per_pip,omitempty"`
+	MultiHit   *MultiHitSpec   `json:"multi_hit,omitempty"`
+	Gambit     *GambitSpec     `json:"gambit,omitempty"`
+	ShadowPact *ShadowPactSpec `json:"shadow_pact,omitempty"`
 }
 
 // Step is one explanatory ledger entry in the exact order evaluated.
@@ -227,29 +249,35 @@ type PierceLedger struct {
 	Allocations []PierceAllocation `json:"allocations,omitempty"`
 }
 
-// Forecast is a probabilistic direct-hit forecast. Unless noted, probabilities
+// Forecast is a probabilistic combat forecast. Unless noted, probabilities
 // on branches are conditional on a successful (non-fizzle) cast; aggregate
 // expected and kill probabilities are unconditional and include accuracy.
 type Forecast struct {
-	Rolls                []float64    `json:"rolls"`
-	Branches             []Branch     `json:"branches"`
-	NormalMin            float64      `json:"normal_min"`
-	NormalMax            float64      `json:"normal_max"`
-	CritMin              float64      `json:"crit_min"`
-	CritMax              float64      `json:"crit_max"`
-	Accuracy             float64      `json:"accuracy"` // percent form, retained for API compatibility
-	AccuracyChance       float64      `json:"accuracy_chance"`
-	CriticalChance       float64      `json:"critical_chance"` // final chance after both critical and block rolls
-	CriticalRollChance   float64      `json:"critical_roll_chance"`
-	BlockChance          float64      `json:"block_chance"`
-	CriticalMultiplier   float64      `json:"critical_multiplier"`
-	ExpectedDamage       float64      `json:"expected_damage"`  // unconditional, including fizzle
-	KillProbability      float64      `json:"kill_probability"` // unconditional, including fizzle/crit
-	KillOnHitProbability float64      `json:"kill_on_hit_probability"`
-	EffectiveDamage      float64      `json:"effective_damage"` // transformed outgoing percent
-	EffectiveResist      float64      `json:"effective_resist"`
-	FinalSchool          School       `json:"final_school"` // school used for target gear after prisms
-	Pierce               PierceLedger `json:"pierce"`
-	Confidence           string       `json:"confidence"`
-	Notes                []string     `json:"notes,omitempty"`
+	Rolls                []float64         `json:"rolls"`
+	Branches             []Branch          `json:"branches"`
+	NormalMin            float64           `json:"normal_min"`
+	NormalMax            float64           `json:"normal_max"`
+	CritMin              float64           `json:"crit_min"`
+	CritMax              float64           `json:"crit_max"`
+	Accuracy             float64           `json:"accuracy"` // percent form, retained for API compatibility
+	AccuracyChance       float64           `json:"accuracy_chance"`
+	CriticalChance       float64           `json:"critical_chance"` // final chance after both critical and block rolls
+	CriticalRollChance   float64           `json:"critical_roll_chance"`
+	BlockChance          float64           `json:"block_chance"`
+	CriticalMultiplier   float64           `json:"critical_multiplier"`
+	ExpectedDamage       float64           `json:"expected_damage"`  // unconditional, including fizzle
+	KillProbability      float64           `json:"kill_probability"` // unconditional, including fizzle/crit
+	KillOnHitProbability float64           `json:"kill_on_hit_probability"`
+	EffectiveDamage      float64           `json:"effective_damage"` // transformed outgoing percent
+	EffectiveResist      float64           `json:"effective_resist"`
+	FinalSchool          School            `json:"final_school"` // school used for target gear after prisms
+	Pierce               PierceLedger      `json:"pierce"`
+	Confidence           string            `json:"confidence"`
+	Notes                []string          `json:"notes,omitempty"`
+	SpellType            SpellType         `json:"spell_type,omitempty"`
+	EvidenceTier         EvidenceTier      `json:"evidence_tier,omitempty"`
+	Heal                 *HealForecast     `json:"heal,omitempty"`
+	Drain                *DrainForecast    `json:"drain,omitempty"`
+	OverTime             *OverTimeForecast `json:"over_time,omitempty"`
+	MultiHit             *MultiHitForecast `json:"multi_hit,omitempty"`
 }

@@ -230,10 +230,10 @@ func TestSpellDetailIncludesInputTierAndFusion(t *testing.T) {
 		t.Fatalf("fusion def %v", def)
 	}
 
-	// Vampire honestly refuses exact direct input.
+	// Vampire maps to the canonical drain forecast with pending binary-verification note.
 	_, doc = getJSON(t, mux, "/api/spells/Vampire")
 	input = doc["forecast_input"].(map[string]any)
-	if input["supported"] != false || input["type"] != "drain" {
+	if input["supported"] != true || input["type"] != "drain" {
 		t.Fatalf("vampire input %v", input)
 	}
 
@@ -356,14 +356,23 @@ func TestForecastResolvesSpellNameFromCombatDB(t *testing.T) {
 		t.Fatalf("tempest fabricated exact damage %v", inSpell)
 	}
 
-	// Drain refuses too, but the reference damage decode is visible.
-	rec = postForecast(t, mux, `{"spell_name": "Vampire", "caster": {}, "target": {}}`)
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("vampire status %d", rec.Code)
+	// Tempest with explicit pips resolves through MapPerPipInput.
+	rec = postForecast(t, mux, `{"spell_name": "Tempest", "pips": 4, "caster": {"level": 100}, "target": {"hp": 1000}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tempest with pips=4 status %d: %s", rec.Code, rec.Body.String())
+	}
+	if jsonDoc(t, rec)["spell_type"] != "per_pip" {
+		t.Fatalf("tempest spell_type %v", jsonDoc(t, rec)["spell_type"])
+	}
+
+	// Drain is now supported via the canonical drain pipeline.
+	rec = postForecast(t, mux, `{"spell_name": "Vampire", "caster": {"level": 100}, "target": {"hp": 1000}}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("vampire status %d: %s", rec.Code, rec.Body.String())
 	}
 	doc = jsonDoc(t, rec)
-	if doc["resolution"].(map[string]any)["type"] != "drain" {
-		t.Fatalf("vampire resolution %v", doc)
+	if doc["spell_type"] != "drain" || doc["drain"] == nil {
+		t.Fatalf("vampire drain forecast missing: %v", doc)
 	}
 
 	// Unknown names and unloaded databases are honest errors.

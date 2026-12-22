@@ -116,6 +116,13 @@ type Rules struct {
 	// resolver. The zero value is replaced by DefaultCriticalConfig in
 	// normalized rules.
 	Critical CriticalConfig `json:"critical,omitempty"`
+	// DrainApplyHealStats controls whether outgoing/incoming heal stats modify
+	// the heal portion of drain spells. Defaults to false per standard mechanics
+	// (pending binary verification of ProcessStealHealth @ 0x142129d70).
+	DrainApplyHealStats bool `json:"drain_apply_heal_stats,omitempty"`
+	// ConstantsSource documents whether curve/crit constants came from static
+	// PvE/PvP defaults or a live decoded Duel object.
+	ConstantsSource string `json:"constants_source,omitempty"`
 }
 
 // DefaultRules returns the current public PvE dashboard values and canonical
@@ -132,8 +139,9 @@ func DefaultRules() Rules {
 			Quantum:  1,
 			EachStep: true,
 		},
-		DuplicateMode: DuplicateVariant,
-		Critical:      DefaultCriticalConfig(),
+		DuplicateMode:   DuplicateVariant,
+		Critical:        DefaultCriticalConfig(),
+		ConstantsSource: "static_pve_defaults",
 	}
 }
 
@@ -145,6 +153,7 @@ func PvPRules() Rules {
 	r := DefaultRules()
 	r.DamageCurve = Curve{Limit: 2, K0: 140, N0: -40}  // intersection 100
 	r.ResistCurve = Curve{Limit: .70, K0: 65, N0: -15} // intersection 50
+	r.ConstantsSource = "static_pvp_defaults"
 	return r
 }
 

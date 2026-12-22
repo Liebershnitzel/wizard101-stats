@@ -764,6 +764,10 @@ func classifyEffectType(t int) string {
 		return "ward"
 	case "kPushOverTime", "kPushConvertedOverTime", "kDamageOverTime", "kHealOverTime":
 		return "overtime"
+	case "kModifyIncomingDamageType", "kModifyOutgoingDamageType":
+		return "prism"
+	case "kAbsorbDamage", "kAbsorbHeal":
+		return "absorb"
 	}
 	switch {
 	case strings.HasPrefix(name, "kModifyIncoming") || strings.HasPrefix(name, "kModifyOutgoing"):
@@ -795,22 +799,55 @@ func (rd *Reader) ReadEffectObject(addr uint64, lay EffectLayout) Effect {
 		return v, err == nil
 	}
 	et, okType := readI(lay.EffectType)
+	if okType {
+		e.EffectType = int(et)
+	}
 	if v, ok := readU(lay.DamageType); ok {
 		e.DamageType = int(v)
 	}
 	if v, ok := readU(lay.SpellTemplate); ok {
 		e.SpellID = uint64(v)
 	}
+	if v, ok := readU(lay.EnchantSpell); ok && lay.EnchantSpell != 0 {
+		e.EnchantID = uint64(v)
+	}
+	if v, ok := readI(lay.Disposition); ok && lay.Disposition != 0 {
+		e.Disposition = int(v)
+	}
+	if v, ok := readI(lay.EffectTarget); ok && lay.EffectTarget != 0 {
+		e.EffectTarget = int(v)
+	}
+	if v, ok := readI(lay.ParamPerRound); ok && lay.ParamPerRound != 0 {
+		e.ParamPerRound = int(v)
+	}
+	if v, ok := readI(lay.Rank); ok && lay.Rank != 0 {
+		e.Rank = int(v)
+	}
 	if v, ok := readI(lay.EffectParam); ok {
 		// effect params are integer percent/flat magnitudes in this engine;
 		// sign carries buff/debuff polarity for modification effects.
-		e.AmountPct = float64(v)
+		switch int(et) {
+		case 38, 39, 120, 122: // kAbsorbDamage, kAbsorbHeal, kModifyIncomingDamageFlat, kModifyOutgoingDamageFlat
+			e.AmountFlat = float64(v)
+		default:
+			e.AmountPct = float64(v)
+		}
 	}
 	if v, ok := readI(lay.NumRounds); ok && v >= 0 && v < 1000 {
 		e.RoundsLeft = int(v)
 	}
 	if b, err := proc.U8(rd.R, addr+lay.Cloaked); err == nil {
 		e.Cloaked = b != 0
+	}
+	if lay.Protected != 0 {
+		if b, err := proc.U8(rd.R, addr+lay.Protected); err == nil {
+			e.Protected = b != 0
+		}
+	}
+	if lay.Converted != 0 {
+		if b, err := proc.U8(rd.R, addr+lay.Converted); err == nil {
+			e.Converted = b != 0
+		}
 	}
 	if okType {
 		e.Kind = classifyEffectType(int(et))

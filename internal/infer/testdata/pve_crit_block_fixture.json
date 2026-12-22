@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "pve crit block inference",
+  "description": "Synthetic regression fixture verified against combat.ForecastDirect: critical 1000 Fire hit against a PvE boss with known 20% Fire resist and hidden 300 block rating (caster crit 300 -> mult 1.25 -> 1000 final damage).",
+  "observations": [
+    {
+      "id": "boss-block-1",
+      "encounter_id": "pve-crit-block",
+      "round": 1,
+      "sequence": 1,
+      "state": {
+        "spell": {
+          "template_id": 920001,
+          "name": "Fixture Meteor",
+          "school": "Fire",
+          "min": 1000,
+          "max": 1000,
+          "accuracy": 100
+        },
+        "caster": {
+          "participant_id": "wizard-1",
+          "level": 100,
+          "critical": 300
+        },
+        "target": {
+          "participant_id": "boss-block",
+          "level": 100,
+          "resist": 20,
+          "flat_resist": 0
+        }
+      },
+      "hidden": ["block"],
+      "outcome": {
+        "hit": true,
+        "damage": 1000,
+        "critical": true
+      }
+    }
+  ]
+}

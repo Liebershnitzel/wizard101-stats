@@ -48,7 +48,7 @@ export function hydrateSpell(spell, detail) {
   const merged = { ...spell };
   const cost = hydrationCost(row.cost);
   const confidence = input.confidence || "";
-  const adopt = input.supported === true && HYDRATION_CONFIDENCE.has(confidence) &&
+  const adopt = input.supported === true && input.type === "direct_damage" && HYDRATION_CONFIDENCE.has(confidence) &&
     typeof input.spell?.min === "number" && typeof input.spell?.max === "number" &&
     input.spell.min > 0 && input.spell.max >= input.spell.min;
 
@@ -815,6 +815,12 @@ export function adaptEngineForecast(engine, spell, wizard, enemy, source = "engi
     criticalMultiplier: engine.critical_multiplier || 2,
     expectedDamage: engine.expected_damage || 0,
     confidence: engine.confidence || "unknown",
+    spellType: engine.spell_type || "",
+    evidenceTier: engine.evidence_tier || "",
+    heal: engine.heal || null,
+    drain: engine.drain || null,
+    overTime: engine.over_time || null,
+    multiHit: engine.multi_hit || null,
     notes: engine.notes || [],
     missing: Math.max(0, spell.cost - pipValue(wizard, spell)),
   };

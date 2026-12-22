@@ -636,66 +636,89 @@ func (s *Server) handleTiered(w http.ResponseWriter, r *http.Request) {
 // older dashboards ignore it.
 func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 	db := s.SpellDB()
-	if db == nil {
+	beliefs := s.Tracker().Beliefs()
+	events := s.CombatLog().Events()
+	if db == nil && len(beliefs) == 0 && len(events) == 0 {
 		return raw
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return raw
 	}
-	names := map[string]bool{}
-	collect := func(hand any) {
-		list, ok := hand.([]any)
-		if !ok {
-			return
-		}
-		for _, item := range list {
-			card, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
+	changed := false
+	if db != nil {
+		names := map[string]bool{}
+		tids := map[uint32]bool{}
+		collectCard := func(card map[string]any) {
 			if name, ok := card["name"].(string); ok && strings.TrimSpace(name) != "" {
 				names[name] = true
 			}
-		}
-	}
-	if predictions, ok := doc["predictions"].([]any); ok {
-		for _, item := range predictions {
-			pred, ok := item.(map[string]any)
-			if !ok {
-				continue
+			if tid, ok := card["template_id"].(float64); ok && tid > 0 {
+				tids[uint32(tid)] = true
 			}
-			if card, ok := pred["card"].(map[string]any); ok {
-				if name, ok := card["name"].(string); ok && strings.TrimSpace(name) != "" {
-					names[name] = true
+		}
+		collect := func(hand any) {
+			list, ok := hand.([]any)
+			if !ok {
+				return
+			}
+			for _, item := range list {
+				if card, ok := item.(map[string]any); ok {
+					collectCard(card)
 				}
 			}
 		}
-	}
-	if duelDoc, ok := doc["duel"].(map[string]any); ok {
-		if participants, ok := duelDoc["participants"].([]any); ok {
-			for _, item := range participants {
-				participant, ok := item.(map[string]any)
+		if predictions, ok := doc["predictions"].([]any); ok {
+			for _, item := range predictions {
+				pred, ok := item.(map[string]any)
 				if !ok {
 					continue
 				}
-				collect(participant["hand"])
+				if card, ok := pred["card"].(map[string]any); ok {
+					collectCard(card)
+				}
 			}
 		}
-	}
-	if len(names) == 0 {
-		return raw
-	}
-	matched := map[string]spellSummary{}
-	for name := range names {
-		if sp := db.LookupName(name); sp != nil {
-			matched[name] = summarizeSpell(sp)
+		if duelDoc, ok := doc["duel"].(map[string]any); ok {
+			if participants, ok := duelDoc["participants"].([]any); ok {
+				for _, item := range participants {
+					participant, ok := item.(map[string]any)
+					if !ok {
+						continue
+					}
+					collect(participant["hand"])
+				}
+			}
+		}
+		matched := map[string]spellSummary{}
+		for name := range names {
+			if sp := db.LookupName(name); sp != nil {
+				matched[name] = summarizeSpell(sp)
+			}
+		}
+		for tid := range tids {
+			if sp := db.SpellByTemplateID(tid); sp != nil {
+				if _, dup := matched[sp.Name]; !dup {
+					matched[sp.Name] = summarizeSpell(sp)
+				}
+			}
+		}
+		if len(matched) > 0 {
+			doc["combatdb"] = map[string]any{"spells": matched}
+			changed = true
 		}
 	}
-	if len(matched) == 0 {
+	if len(beliefs) > 0 {
+		doc["beliefs"] = beliefs
+		changed = true
+	}
+	if len(events) > 0 {
+		doc["combat_log"] = events
+		changed = true
+	}
+	if !changed {
 		return raw
 	}
-	doc["combatdb"] = map[string]any{"spells": matched}
 	out, err := json.Marshal(doc)
 	if err != nil {
 		return raw

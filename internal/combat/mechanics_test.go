@@ -350,10 +350,12 @@ func TestSchoolMatching(t *testing.T) {
 }
 
 func TestUnsupportedSpellFamilies(t *testing.T) {
-	for _, typ := range []SpellType{SpellHealing, SpellDrain, SpellDamageOverTime, SpellHealOverTime} {
+	// Empty-spec calls and unmodeled modern mechanics must return typed
+	// UnsupportedSpellTypeError rather than fabricating pseudo-exact output.
+	for _, typ := range []SpellType{SpellHealing, SpellDrain, SpellDamageOverTime, SpellHealOverTime, SpellPerPip, SpellMultiHit, SpellGambit, SpellShadowPact, SpellFusion} {
 		_, err := ForecastSpell(Spell{Type: typ}, Caster{}, Target{}, DefaultRules())
 		if err == nil {
-			t.Fatalf("%s unexpectedly supported", typ)
+			t.Fatalf("%s unexpectedly succeeded without required spec", typ)
 		}
 		got, ok := IsUnsupportedSpellType(err)
 		if !ok || got != typ {
@@ -366,8 +368,13 @@ func TestUnsupportedSpellFamilies(t *testing.T) {
 	if err := ValidateSpellType(SpellDirectDamage); err != nil {
 		t.Fatalf("direct damage should validate: %v", err)
 	}
-	if err := ValidateSpellType(SpellDamageOverTime); err == nil {
-		t.Fatal("damage-over-time should remain explicitly unsupported")
+	if err := ValidateSpellType(SpellDamageOverTime); err != nil {
+		t.Fatalf("damage-over-time should validate when spec is provided: %v", err)
+	}
+	for _, typ := range []SpellType{SpellGambit, SpellShadowPact, SpellFusion} {
+		if err := ValidateSpellType(typ); err == nil {
+			t.Fatalf("%s should remain explicitly unsupported", typ)
+		}
 	}
 	f, err := ForecastSpell(Spell{Min: 100, Max: 100, Accuracy: 100}, Caster{}, Target{}, DefaultRules())
 	if err != nil || len(f.Branches) != 2 {

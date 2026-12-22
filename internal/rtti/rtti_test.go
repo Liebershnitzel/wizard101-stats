@@ -2,6 +2,7 @@ package rtti
 
 import (
 	"encoding/binary"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,9 @@ const stagedExe = "../../../staging/bin/WizardGraphicalClient.exe"
 // the walk is verified end-to-end on a third-party class.
 func TestCOLScan(t *testing.T) {
 	abs, _ := filepath.Abs(stagedExe)
+	if _, err := os.Stat(abs); err != nil {
+		t.Skipf("staged exe not available: %v", err)
+	}
 	img, err := pe.Open(abs)
 	if err != nil {
 		t.Fatal(err)

@@ -2,6 +2,9 @@
 /oracle
 /arena
 *.exe
+!dist/
+!dist/**
+!dist/**/*.exe
 /.cache/
 /.practice-check/
 /go.mod.tmp

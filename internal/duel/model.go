@@ -38,7 +38,12 @@
 //	  m_damageResistanceRating +0x214  m_stunResistancePercent +0x244
 package duel
 
-import "fmt"
+import (
+	"fmt"
+
+	"wizoracle/internal/combat"
+	"wizoracle/internal/infer"
+)
 
 // FieldOff maps a logical name to an object-member offset.
 type FieldOff struct {
@@ -137,6 +142,19 @@ type Stats struct {
 	BlockRatingByIndex   FloatVector `json:"block_rating_by_index"`
 	PipConversionByIndex FloatVector `json:"pip_conversion_by_index"`
 
+	ReferenceLevel             float64         `json:"reference_level,omitempty"`
+	BaseHitpoints              float64         `json:"base_hitpoints,omitempty"`
+	CurrentHitpoints           float64         `json:"current_hitpoints,omitempty"`
+	ShadowPipRating            float64         `json:"shadow_pip_rating,omitempty"`
+	HealOutByIndex             FloatVector     `json:"heal_out_by_index,omitempty"`
+	HealInByIndex              FloatVector     `json:"heal_in_by_index,omitempty"`
+	CritPctByIndex             FloatVector     `json:"crit_pct_by_index,omitempty"`
+	BlockPctByIndex            FloatVector     `json:"block_pct_by_index,omitempty"`
+	PipConversionRatingByIndex FloatVector     `json:"pip_conversion_rating_by_index,omitempty"`
+	Mastery                    map[string]bool `json:"mastery,omitempty"`
+	SchoolOrderStatus          string          `json:"school_order_status,omitempty"`
+	UnitScale                  string          `json:"unit_scale,omitempty"`
+
 	// Positional names are balance,death,fire,ice,life,myth,storm for the
 	// first seven entries.  This ordering is inferred from the adjacent named
 	// mastery/pip members, not from a numeric enum table in the binary.
@@ -144,17 +162,27 @@ type Stats struct {
 	Decode           DecodeMeta         `json:"decode"`
 }
 
-// Effect is a hanging effect (blade/trap/shield/aura/global).
+// Effect is a hanging effect (blade/trap/shield/aura/global/prism/absorb).
 type Effect struct {
-	Addr       uint64  `json:"addr"`
-	Kind       string  `json:"kind"` // charm|ward|aura|global|unknown
-	Name       string  `json:"name,omitempty"`
-	AmountPct  float64 `json:"amount_pct"` // signed: +buff / -debuff
-	AmountFlat float64 `json:"amount_flat"`
-	DamageType int     `json:"damage_type"`
-	SpellID    uint64  `json:"spell_id"`
-	Cloaked    bool    `json:"cloaked"`
-	RoundsLeft int     `json:"rounds_left,omitempty"`
+	Addr          uint64  `json:"addr"`
+	Kind          string  `json:"kind"` // charm|ward|aura|global|prism|absorb|overtime|unknown
+	Name          string  `json:"name,omitempty"`
+	AmountPct     float64 `json:"amount_pct"` // signed: +buff / -debuff
+	AmountFlat    float64 `json:"amount_flat"`
+	DamageType    int     `json:"damage_type"`
+	SpellID       uint64  `json:"spell_id"`
+	Cloaked       bool    `json:"cloaked"`
+	RoundsLeft    int     `json:"rounds_left,omitempty"`
+	EffectType    int     `json:"effect_type,omitempty"`
+	Disposition   int     `json:"disposition,omitempty"`
+	EffectTarget  int     `json:"effect_target,omitempty"`
+	EnchantID     uint64  `json:"enchant_id,omitempty"`
+	ParamPerRound int     `json:"param_per_round,omitempty"`
+	Protected     bool    `json:"protected,omitempty"`
+	Converted     bool    `json:"converted,omitempty"`
+	Rank          int     `json:"rank,omitempty"`
+	SourceList    string  `json:"source_list,omitempty"`
+	Order         int     `json:"order,omitempty"`
 }
 
 // PipSet is a participant's pip counts (index per school convention TBD).
@@ -168,70 +196,127 @@ type PipSet struct {
 	Evidence   string         `json:"evidence,omitempty"`
 }
 
+// ArchmasteryState captures a participant's Power Orb / Archmastery state.
+type ArchmasteryState struct {
+	Points     int    `json:"points"`
+	MaxPoints  int    `json:"max_points"`
+	SchoolID   int    `json:"school_id"`
+	Flags      uint32 `json:"flags,omitempty"`
+	Confidence string `json:"confidence,omitempty"`
+	Evidence   string `json:"evidence,omitempty"`
+}
+
 // Card is one card in hand.
 type Card struct {
-	TemplateID uint64  `json:"template_id"`
-	EnchantID  uint64  `json:"enchant_id,omitempty"`
-	Name       string  `json:"name,omitempty"`
-	BaseMin    float64 `json:"base_min"`
-	BaseMax    float64 `json:"base_max"`
-	DamageType int     `json:"damage_type"`
-	PipCost    int     `json:"pip_cost"`
+	TemplateID   uint64  `json:"template_id"`
+	EnchantID    uint64  `json:"enchant_id,omitempty"`
+	Name         string  `json:"name,omitempty"`
+	BaseMin      float64 `json:"base_min"`
+	BaseMax      float64 `json:"base_max"`
+	DamageType   int     `json:"damage_type"`
+	PipCost      int     `json:"pip_cost"`
+	Quantity     int     `json:"quantity,omitempty"`
+	Cloaked      bool    `json:"cloaked,omitempty"`
+	TreasureCard bool    `json:"treasure_card,omitempty"`
+	BattleCard   bool    `json:"battle_card,omitempty"`
+	ItemCard     bool    `json:"item_card,omitempty"`
+	SideBoard    bool    `json:"sideboard,omitempty"`
+	Accuracy     float64 `json:"accuracy,omitempty"`
+	School       string  `json:"school,omitempty"`
+	SpellType    string  `json:"spell_type,omitempty"`
+	Confidence   string  `json:"confidence,omitempty"`
+	Evidence     string  `json:"evidence,omitempty"`
+	DBMatched    bool    `json:"db_matched,omitempty"`
 }
 
 // Participant is one combatant.
 type Participant struct {
-	Addr         uint64   `json:"addr"`
-	GID          uint64   `json:"gid"`
-	TemplateID   uint64   `json:"template_id"`
-	TeamID       int      `json:"team_id"`
-	IsPlayer     bool     `json:"is_player"`
-	IsMinion     bool     `json:"is_minion"`
-	IsMonster    bool     `json:"is_monster"`
-	SchoolID     int      `json:"school_id"`
-	Name         string   `json:"name,omitempty"`
-	HP           int      `json:"hp"`
-	MaxHP        int      `json:"max_hp"`
-	Pips         PipSet   `json:"pips"`
-	Stats        Stats    `json:"stats"`
-	Effects      []Effect `json:"effects"`
-	Hand         []Card   `json:"hand,omitempty"`
-	MaxHandSize  int      `json:"max_hand_size"`
-	Stunned      bool     `json:"stunned"`
-	Untargetable bool     `json:"untargetable"`
+	Addr               uint64              `json:"addr"`
+	GID                uint64              `json:"gid"`
+	TemplateID         uint64              `json:"template_id"`
+	TeamID             int                 `json:"team_id"`
+	IsPlayer           bool                `json:"is_player"`
+	IsMinion           bool                `json:"is_minion"`
+	IsMonster          bool                `json:"is_monster"`
+	SchoolID           int                 `json:"school_id"`
+	Name               string              `json:"name,omitempty"`
+	HP                 int                 `json:"hp"`
+	MaxHP              int                 `json:"max_hp"`
+	Pips               PipSet              `json:"pips"`
+	Stats              Stats               `json:"stats"`
+	Effects            []Effect            `json:"effects"`
+	Hand               []Card              `json:"hand,omitempty"`
+	MaxHandSize        int                 `json:"max_hand_size"`
+	Stunned            bool                `json:"stunned"`
+	Untargetable       bool                `json:"untargetable"`
+	SubCircle          int                 `json:"sub_circle,omitempty"`
+	MobLevel           int                 `json:"mob_level,omitempty"`
+	IsBoss             bool                `json:"is_boss,omitempty"`
+	Backlash           int                 `json:"backlash,omitempty"`
+	GameStatsAddr      uint64              `json:"game_stats_addr,omitempty"`
+	SavedGameStatsAddr uint64              `json:"saved_game_stats_addr,omitempty"`
+	HandAddr           uint64              `json:"hand_addr,omitempty"`
+	Archmastery        *ArchmasteryState   `json:"archmastery,omitempty"`
+	EffectLists        *ParticipantEffects `json:"effect_lists,omitempty"`
+	EffectsDecode      DecodeMeta          `json:"effects_decode,omitempty"`
+	HandDecode         DecodeMeta          `json:"hand_decode,omitempty"`
 }
 
 // Duel is the whole battle state.
 type Duel struct {
-	Addr          uint64        `json:"addr"`
-	DuelID        uint64        `json:"duel_id"`
-	Round         int           `json:"round"`
-	Phase         int           `json:"phase"`
-	IsPVP         bool          `json:"is_pvp"`
-	IsRaid        bool          `json:"is_raid"`
-	PlanningTimer float64       `json:"planning_timer"`
-	ScalarDamage  float64       `json:"scalar_damage"`
-	ScalarPierce  float64       `json:"scalar_pierce"`
-	DamageLimit   float64       `json:"damage_limit"`
-	ResistLimit   float64       `json:"resist_limit"`
-	Participants  []Participant `json:"participants"`
-	Globals       []Effect      `json:"globals"`
+	Addr               uint64        `json:"addr"`
+	DuelID             uint64        `json:"duel_id"`
+	Round              int           `json:"round"`
+	Phase              int           `json:"phase"`
+	PhaseName          string        `json:"phase_name,omitempty"`
+	IsPVP              bool          `json:"is_pvp"`
+	IsRaid             bool          `json:"is_raid"`
+	PlanningTimer      float64       `json:"planning_timer"`
+	ScalarDamage       float64       `json:"scalar_damage"`
+	ScalarResist       float64       `json:"scalar_resist,omitempty"`
+	ScalarPierce       float64       `json:"scalar_pierce"`
+	DamageLimit        float64       `json:"damage_limit"`
+	ResistLimit        float64       `json:"resist_limit"`
+	DK0                float64       `json:"d_k0,omitempty"`
+	DN0                float64       `json:"d_n0,omitempty"`
+	RK0                float64       `json:"r_k0,omitempty"`
+	RN0                float64       `json:"r_n0,omitempty"`
+	CombatResolverAddr uint64        `json:"combat_resolver_addr,omitempty"`
+	Participants       []Participant `json:"participants"`
+	Globals            []Effect      `json:"globals"`
+	Decode             DecodeMeta    `json:"decode,omitempty"`
 }
 
-// Predictions attaches per-card×target results (filled by damage pkg).
+// Predictions attaches per-card×target results.
 type Prediction struct {
 	Card    Card            `json:"card"`
 	Targets []TargetPredict `json:"targets"`
 }
 
 type TargetPredict struct {
-	GID     uint64   `json:"gid"`
-	Min     float64  `json:"min"`
-	Max     float64  `json:"max"`
-	CritMin float64  `json:"crit_min"`
-	CritMax float64  `json:"crit_max"`
-	Kills   bool     `json:"kills"`
-	Steps   []string `json:"steps,omitempty"`
+	GID                  uint64           `json:"gid"`
+	Min                  float64          `json:"min"`
+	Max                  float64          `json:"max"`
+	CritMin              float64          `json:"crit_min"`
+	CritMax              float64          `json:"crit_max"`
+	Kills                bool             `json:"kills"`
+	Steps                []string         `json:"steps,omitempty"`
+	Supported            bool             `json:"supported"`
+	SpellType            string           `json:"spell_type,omitempty"`
+	UnsupportedReason    string           `json:"unsupported_reason,omitempty"`
+	EvidenceTier         string           `json:"evidence_tier,omitempty"`
+	Confidence           string           `json:"confidence,omitempty"`
+	ExpectedDamage       float64          `json:"expected_damage,omitempty"`
+	KillProbability      float64          `json:"kill_probability,omitempty"`
+	KillOnHitProbability float64          `json:"kill_on_hit_probability,omitempty"`
+	CriticalChance       float64          `json:"critical_chance,omitempty"`
+	CriticalMultiplier   float64          `json:"critical_multiplier,omitempty"`
+	Accuracy             float64          `json:"accuracy,omitempty"`
+	FinalSchool          string           `json:"final_school,omitempty"`
+	Forecast             *combat.Forecast `json:"forecast,omitempty"`
+	InferredResist       *infer.Candidate `json:"inferred_resist,omitempty"`
+	InferredFlatResist   *infer.Candidate `json:"inferred_flat_resist,omitempty"`
+	InferredBlock        *infer.Candidate `json:"inferred_block,omitempty"`
 }
 
 // Snapshot is what the server pushes.

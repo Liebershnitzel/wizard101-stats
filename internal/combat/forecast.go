@@ -42,8 +42,14 @@ func copyAllocations(in []PierceAllocation) []PierceAllocation {
 func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 	r = r.normalized()
 	rolls := BaseRolls(sp.Min, sp.Max)
-	acc := AccuracyChance(sp.Accuracy, c.Accuracy)
-	crit := criticalProbability(c, t, r.Critical)
+	casterAcc := schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy)
+	acc := AccuracyChance(sp.Accuracy, casterAcc)
+	crit := criticalProbabilityForSchool(c, t, r.Critical, sp.School)
+	if sp.NoCrit {
+		crit.CriticalRollChance = 0
+		crit.SuccessfulChance = 0
+		crit.Multiplier = 1
+	}
 	critSuccess := clamp01(crit.SuccessfulChance)
 	rollP := 1.0
 	if len(rolls) > 0 {
@@ -51,6 +57,7 @@ func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 	}
 	normalP := (1 - critSuccess) * rollP
 	critP := critSuccess * rollP
+	rawDmg := schoolValue(c.DamageBySchool, sp.School, c.Damage)
 
 	out := Forecast{
 		Rolls:              rolls,
@@ -60,7 +67,9 @@ func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 		CriticalRollChance: crit.CriticalRollChance,
 		BlockChance:        crit.BlockChance,
 		CriticalMultiplier: crit.Multiplier,
-		EffectiveDamage:    r.DamageCurve.Transform(c.Damage) * 100,
+		EffectiveDamage:    r.DamageCurve.Transform(rawDmg) * 100,
+		SpellType:          SpellDirectDamage,
+		EvidenceTier:       TierUnvalidated,
 		Confidence:         "documented plus client-resolver approximation; ordering, stat curves, pierce, and critical structure validated, exact rounding and PvP/accuracy parameters uncertain",
 		Notes: []string{
 			"outgoing percent gear precedes flat damage; incoming flat resist precedes percent resist",
@@ -68,6 +77,9 @@ func ForecastDirect(sp Spell, c Caster, t Target, r Rules) Forecast {
 			"prisms alter school only for subsequently checked target-side effects",
 			"pierce consumes positive target aura, shields, then positive raw resist; excess pierce does not boost damage",
 		},
+	}
+	if sp.NoCrit {
+		out.Notes = append(out.Notes, "kDamageNoCrit: critical roll disabled for this spell")
 	}
 
 	type rolled struct {

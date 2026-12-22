@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -9,17 +10,26 @@ import (
 
 const stagedExe = "../../../staging/bin/WizardGraphicalClient.exe"
 
-func harvestStaged(t *testing.T) *Schema {
+func openStaged(t *testing.T) *pe.Image {
 	t.Helper()
 	abs, err := filepath.Abs(stagedExe)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(abs); err != nil {
+		t.Skipf("staged exe not available: %v", err)
+	}
 	img, err := pe.Open(abs)
 	if err != nil {
 		t.Fatalf("open staged exe: %v", err)
 	}
-	defer img.Close()
+	t.Cleanup(func() { img.Close() })
+	return img
+}
+
+func harvestStaged(t *testing.T) *Schema {
+	t.Helper()
+	img := openStaged(t)
 	s, err := Harvest(img)
 	if err != nil {
 		t.Fatalf("harvest: %v", err)
@@ -114,15 +124,7 @@ func TestFindDuelishClasses(t *testing.T) {
 
 // Targeted single-field harvest on duel-critical member names.
 func TestHarvestFields(t *testing.T) {
-	abs, err := filepath.Abs(stagedExe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := pe.Open(abs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer img.Close()
+	img := openStaged(t)
 	for _, name := range []string{
 		"m_flatParticipantList", "m_damageBonusPercent", "m_damageBonusFlat",
 		"m_damageReducePercent", "m_damageReduceFlat", "m_baseSpellDamage",

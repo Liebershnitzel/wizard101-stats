@@ -278,8 +278,31 @@ function summary(result) {
       <span class="divider"></span><span>${probabilityText(result.accuracyAdjustedLethalChance)} lethal after accuracy</span></div>
     <div class="odds"><span>Five-roll KO <b>${kills}/${rolls}</b> = ${probabilityText(result.fiveRollKillProbability)}</span>
       <span>On-hit lethal <b>${probabilityText(lethalOnHit)}</b> &middot; accuracy ${percentText(accuracy)}</span></div>
-    <div class="confidence" title="${notes}">${forecastSource(result)} &middot; Confidence: ${escapeHTML(confidenceText(result.confidence))}</div>
+    <div class="confidence" title="${notes}">${forecastSource(result)} &middot; Confidence: ${escapeHTML(confidenceText(result.confidence))}${result.evidenceTier ? ` &middot; Tier: ${escapeHTML(confidenceText(result.evidenceTier))}` : ""}</div>
     ${missing ? `<div class="notice">Preview only &middot; Need ${missing} more pip${missing > 1 ? "s" : ""}</div>` : ""}`;
+}
+
+function familyBreakdownRows(result, row) {
+  let extra = "";
+  if (result.heal) {
+    extra += row("Heal range (normal)", "", range([result.heal.normal_min, result.heal.normal_max])) +
+      row("Heal range (critical)", "", range([result.heal.crit_min, result.heal.crit_max]));
+  }
+  if (result.drain) {
+    extra += row("Drain heal return", `${Math.round((result.drain.heal_fraction || 0) * 100)}%`, int(result.drain.expected_heal || 0));
+  }
+  if (result.overTime && Array.isArray(result.overTime.ticks)) {
+    for (const tick of result.overTime.ticks) {
+      const lbl = tick.initial ? "Initial hit" : `Round ${tick.round} tick`;
+      extra += row(escapeHTML(lbl), tick.critical_chance ? `${probabilityText(tick.critical_chance)} crit` : "&mdash;", range([tick.normal_min, tick.normal_max]));
+    }
+  }
+  if (result.multiHit && Array.isArray(result.multiHit.hits)) {
+    for (const h of result.multiHit.hits) {
+      extra += row(`Sub-hit ${h.index + 1} (${escapeHTML(h.school || "")})`, "", range([h.normal_min, h.normal_max]));
+    }
+  }
+  return extra;
 }
 
 function ledger(result) {
@@ -299,6 +322,7 @@ function ledger(result) {
     }).join("") +
     row("Normal hit", "", range(result.normal), "total") +
     row("If critical", mult(result.criticalMultiplier), range(result.critical)) +
+    familyBreakdownRows(result, row) +
     branchDetails(result);
 }
 

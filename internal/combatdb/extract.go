@@ -147,6 +147,7 @@ func normalizeSpell(e gamedata.Entry, root *gamedata.BindObject) *Spell {
 	pm := root.PropertyMap()
 	class, _ := objectClassName(root)
 	sp := &Spell{
+		TemplateID:             uintProp(pm, "m_templateID"),
 		Name:                   strProp(pm, "m_name"),
 		DisplayKey:             strProp(pm, "m_displayName"),
 		DescriptionKey:         strProp(pm, "m_description"),

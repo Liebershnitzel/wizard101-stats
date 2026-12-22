@@ -325,16 +325,13 @@ func TestMapForecastInputDirectHybridDrainPerPipAndNonDamage(t *testing.T) {
 	}
 
 	hybrid := MapForecastInput(byID("Fire Elf"))
-	if !hybrid.Supported || hybrid.Spell.Min != 100 || hybrid.Spell.Max != 100 {
-		t.Fatalf("hybrid direct portion %#v supported=%v", hybrid.Spell, hybrid.Supported)
-	}
-	if !strings.Contains(strings.Join(hybrid.Notes, " "), "over-time component excluded") {
-		t.Fatalf("hybrid must loudly note the excluded DOT: %v", hybrid.Notes)
+	if !hybrid.Supported || hybrid.Type != InputOverTime || hybrid.Spell.OverTime == nil || !hybrid.Spell.OverTime.HasInitial || hybrid.Spell.OverTime.InitialMin != 100 || hybrid.Spell.OverTime.TotalMin != 210 {
+		t.Fatalf("hybrid over-time mapping unexpected: %#v", hybrid)
 	}
 
 	drain := MapForecastInput(byID("Vampire"))
-	if drain.Supported || drain.Type != InputDrain {
-		t.Fatalf("drain supported=%v type=%s", drain.Supported, drain.Type)
+	if !drain.Supported || drain.Type != InputDrain || drain.Spell.Drain == nil {
+		t.Fatalf("drain supported=%v type=%s drain=%+v", drain.Supported, drain.Type, drain.Spell.Drain)
 	}
 	if drain.Spell.Min != 335 {
 		t.Fatalf("drain reference damage missing: %#v", drain.Spell)
@@ -349,10 +346,15 @@ func TestMapForecastInputDirectHybridDrainPerPipAndNonDamage(t *testing.T) {
 			t.Fatalf("%s fabricated exact damage %#v", id, mapped.Spell)
 		}
 	}
+	// With cast-time pips supplied, Tempest maps cleanly to SpellPerPip.
+	tempestCast := MapPerPipInput(byID("Tempest"), 2)
+	if !tempestCast.Supported || tempestCast.Spell.PerPip == nil || tempestCast.Spell.PerPip.PipsSpent != 2 {
+		t.Fatalf("tempest per-pip with pips failed: %#v", tempestCast)
+	}
 
 	dot := MapForecastInput(byID("Locust Swarm"))
-	if dot.Supported || dot.Type != InputOverTime {
-		t.Fatalf("pure DOT supported=%v type=%s", dot.Supported, dot.Type)
+	if !dot.Supported || dot.Type != InputOverTime || dot.Spell.OverTime == nil || dot.Spell.OverTime.TotalMin != 205 || dot.Spell.OverTime.NumRounds != 3 {
+		t.Fatalf("pure DOT mapping unexpected: %#v", dot)
 	}
 
 	charm := MapForecastInput(byID("Fireblade"))
@@ -372,6 +374,52 @@ func TestMapForecastInputDirectHybridDrainPerPipAndNonDamage(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(complexMapped.Notes, " "), "combatdb:") {
 		t.Fatalf("database notes must propagate: %v", complexMapped.Notes)
+	}
+}
+
+func TestTemplateIDCreatureEnchantHealAndMultiHit(t *testing.T) {
+	raw := fixtureDB()
+	raw.Spells = append(raw.Spells,
+		&combatdb.Spell{
+			ID: "Satyr", TemplateID: 12345, Name: "Satyr", School: "Life", TypeName: "Heal", Accuracy: 100,
+			Effects: []*combatdb.Effect{{Type: "kHeal", Param: 860}},
+		},
+		&combatdb.Spell{
+			ID: "Epic", TemplateID: 77777, Name: "Epic", School: "Sun", TypeName: "Enchantment",
+			Effects: []*combatdb.Effect{{Type: "kModifyCardDamage", Param: 300}},
+		},
+		&combatdb.Spell{
+			ID: "Hydra", TemplateID: 55555, Name: "Hydra", School: "Balance", TypeName: "Damage", Accuracy: 85,
+			Damage: &combatdb.DamageSummary{
+				Direct: &combatdb.DamageEstimate{Min: 570, Max: 570, School: "mixed", Target: "kEnemySingle", Confidence: "medium", Method: "fixed_multi_component_sum"},
+				Components: []combatdb.DamageComponent{
+					{Amount: 190, EffectType: "kDamage", School: "Fire", Target: "kEnemySingle"},
+					{Amount: 190, EffectType: "kDamage", School: "Ice", Target: "kEnemySingle"},
+					{Amount: 190, EffectType: "kDamage", School: "Storm", Target: "kEnemySingle"},
+				},
+			},
+		},
+	)
+	raw.Creatures = append(raw.Creatures, &combatdb.Creature{
+		ID: "mob:Nightshade", TemplateID: 99001, Name: "Lord Nightshade", PrimarySchool: "Death",
+	})
+	db := New(raw)
+	if got := db.SpellByTemplateID(12345); got == nil || got.Name != "Satyr" {
+		t.Fatalf("SpellByTemplateID failed: %#v", got)
+	}
+	if cr := db.CreatureByTemplateID(99001); cr == nil || cr.Name != "Lord Nightshade" {
+		t.Fatalf("CreatureByTemplateID failed: %#v", cr)
+	}
+	if bonus, ok := EnchantFlatDamage(db.SpellByTemplateID(77777)); !ok || bonus != 300 {
+		t.Fatalf("EnchantFlatDamage = %v %v, want 300 true", bonus, ok)
+	}
+	heal := MapForecastInput(db.SpellByTemplateID(12345))
+	if !heal.Supported || heal.Type != InputHealing || heal.Spell.Healing == nil || heal.Spell.Healing.Min != 860 {
+		t.Fatalf("heal mapping unexpected: %#v", heal)
+	}
+	multi := MapForecastInput(db.SpellByTemplateID(55555))
+	if !multi.Supported || multi.Type != InputMultiHit || multi.Spell.MultiHit == nil || len(multi.Spell.MultiHit.Hits) != 3 {
+		t.Fatalf("multi-hit mapping unexpected: %#v", multi)
 	}
 }
 

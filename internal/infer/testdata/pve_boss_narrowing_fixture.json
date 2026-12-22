@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "name": "pve boss multi-hit resist narrowing",
+  "description": "Synthetic regression fixture verified against combat.ForecastDirect: three hits against a PvE boss with true 35% Fire resist (normal hits, 0 flat resist, 0 block).",
+  "observations": [
+    {
+      "id": "boss-narrow-1",
+      "encounter_id": "pve-boss-narrow",
+      "round": 1,
+      "sequence": 1,
+      "state": {
+        "spell": {
+          "template_id": 910001,
+          "name": "Fixture Ember",
+          "school": "Fire",
+          "min": 100,
+          "max": 100,
+          "accuracy": 100
+        },
+        "caster": {
+          "participant_id": "wizard-1",
+          "level": 100,
+          "damage": 0,
+          "pierce": 0
+        },
+        "target": {
+          "participant_id": "boss-narrow",
+          "level": 100
+        }
+      },
+      "hidden": ["resist"],
+      "outcome": {
+        "hit": true,
+        "damage": 65,
+        "critical": false
+      }
+    },
+    {
+      "id": "boss-narrow-2",
+      "encounter_id": "pve-boss-narrow",
+      "round": 2,
+      "sequence": 2,
+      "state": {
+        "spell": {
+          "template_id": 910002,
+          "name": "Fixture Blaze",
+          "school": "Fire",
+          "min": 200,
+          "max": 200,
+          "accuracy": 100
+        },
+        "caster": {
+          "participant_id": "wizard-1",
+          "level": 100,
+          "damage": 50,
+          "pierce": 0
+        },
+        "target": {
+          "participant_id": "boss-narrow",
+          "level": 100
+        }
+      },
+      "hidden": ["resist"],
+      "outcome": {
+        "hit": true,
+        "damage": 195,
+        "critical": false
+      }
+    },
+    {
+      "id": "boss-narrow-3",
+      "encounter_id": "pve-boss-narrow",
+      "round": 3,
+      "sequence": 3,
+      "state": {
+        "spell": {
+          "template_id": 910003,
+          "name": "Fixture Lance",
+          "school": "Fire",
+          "min": 300,
+          "max": 300,
+          "accuracy": 100
+        },
+        "caster": {
+          "participant_id": "wizard-1",
+          "level": 100,
+          "damage": 0,
+          "pierce": 10
+        },
+        "target": {
+          "participant_id": "boss-narrow",
+          "level": 100
+        }
+      },
+      "hidden": ["resist"],
+      "outcome": {
+        "hit": true,
+        "damage": 225,
+        "critical": false
+      }
+    }
+  ]
+}
