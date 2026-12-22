@@ -1,0 +1,6711 @@
+{
+ "MSG_ACCEPTQUEST": [
+  45372144,
+  47438600
+ ],
+ "MSG_ACCEPTQUESTBOGUS": [
+  45372056,
+  45372240
+ ],
+ "MSG_ACCESSPASSBUYREQUEST": [
+  45091320,
+  45628528
+ ],
+ "MSG_ACCESSPASSDECLINED": [
+  46853152
+ ],
+ "MSG_ACCESSPASSINFOREQUEST": [
+  48754184
+ ],
+ "MSG_ACTORDIALOG": [
+  47348248
+ ],
+ "MSG_ADCLICKTHROUGH": [
+  45191824
+ ],
+ "MSG_ADDCROWNSREWARDSEVENT": [
+  44816024,
+  44816080,
+  44816528
+ ],
+ "MSG_ADDFISHTOAQUARIUM": [
+  45082864
+ ],
+ "MSG_ADDITEMREQUEST": [
+  47383144
+ ],
+ "MSG_ADDQUESTFINDER": [
+  46841928,
+  46846328
+ ],
+ "MSG_ADDSPELLFUSIONTODECK": [
+  45353264
+ ],
+ "MSG_ADDSPELLTODECK": [
+  45353232,
+  46146048,
+  46828496
+ ],
+ "MSG_ADDTOTREASURECARDPOSTER": [
+  46487496,
+  46487600,
+  46487704
+ ],
+ "MSG_ADDTREASURESPELLTODECK": [
+  45353184,
+  46828528
+ ],
+ "MSG_ADD_MESSAGE": [
+  47203064
+ ],
+ "MSG_ADD_PROCESS": [
+  47203112,
+  47203216
+ ],
+ "MSG_ADVANCESEASONPASS": [
+  44771648,
+  44801536
+ ],
+ "MSG_ADVENTUREPARTSETPURPOSE": [
+  46778752
+ ],
+ "MSG_ADVENTUREPARTYADDTOKIOSK": [
+  46778856,
+  46778936,
+  46781512
+ ],
+ "MSG_ADVENTUREPARTYASKTOJOIN": [
+  46741464,
+  46742640,
+  46742720
+ ],
+ "MSG_AISMessage": [
+  47299504,
+  47299536
+ ],
+ "MSG_ATHANORARRIVAL": [
+  45106952
+ ],
+ "MSG_ATTACH": [
+  47330240,
+  47330728
+ ],
+ "MSG_ATTACH_PROCESS": [
+  47203008
+ ],
+ "MSG_AUCTIONHOUSECONTENTS": [
+  47348432
+ ],
+ "MSG_AUCTIONHOUSEREQUEST": [
+  45108096,
+  45108264,
+  45110240,
+  45111112,
+  45111384,
+  45111584,
+  45111896,
+  45112328,
+  45113096,
+  45113560,
+  45113888,
+  45114232,
+  45114352,
+  45116584,
+  45117480,
+  45119992,
+  45120072,
+  45127176,
+  45145408,
+  45145592,
+  45145752,
+  45145880
+ ],
+ "MSG_AUCTIONREQUESTBANK": [
+  45111872
+ ],
+ "MSG_AccessPassBuyConfirm": [
+  48737576,
+  48737624
+ ],
+ "MSG_AccessPassDeclined": [
+  46894048,
+  46894096
+ ],
+ "MSG_AccessPassOffer": [
+  48737496,
+  48737544
+ ],
+ "MSG_AccessPassPurchase": [
+  46039264,
+  46039312
+ ],
+ "MSG_AccessPassRejected": [
+  48737392,
+  48737456
+ ],
+ "MSG_ActorDialog": [
+  48734528,
+  48734568
+ ],
+ "MSG_AddCSRRequestFishList": [
+  44949224,
+  44949272
+ ],
+ "MSG_AddEffect": [
+  47288728,
+  47288928,
+  47300176,
+  47300208
+ ],
+ "MSG_AddGuildInventoryItem": [
+  46759672,
+  46759720
+ ],
+ "MSG_AddInstanceFish": [
+  45046312,
+  45046352
+ ],
+ "MSG_AddObject": [
+  47297368,
+  47297400
+ ],
+ "MSG_AddParticle": [
+  47300904,
+  47300936
+ ],
+ "MSG_AddPlayerToBasicChatChannel": [
+  47361784,
+  47361840
+ ],
+ "MSG_AddQuestFinder": [
+  46893888,
+  46893936
+ ],
+ "MSG_AddRequestAllFish": [
+  45039736,
+  45039848
+ ],
+ "MSG_AddRequestFishHistory": [
+  45039872,
+  45040000
+ ],
+ "MSG_AddSpellToBook": [
+  48729240,
+  48729280
+ ],
+ "MSG_AddSpellToDeck": [
+  48729176,
+  48729216
+ ],
+ "MSG_AddTreasureSpellToBook": [
+  48729624,
+  48729672
+ ],
+ "MSG_AddTreasureSpellToDeck": [
+  48726120,
+  48726176,
+  48729544,
+  48729592
+ ],
+ "MSG_AddZoneTimer": [
+  47300600,
+  47300632
+ ],
+ "MSG_AddZoneToken": [
+  47412192,
+  47412312
+ ],
+ "MSG_AdvPvPEloData": [
+  44530336,
+  44530456,
+  44530480,
+  44530520
+ ],
+ "MSG_AdvPvPLeaderboardData": [
+  46622464,
+  46622512
+ ],
+ "MSG_AdvPvPLeaderboardDataRequest": [
+  44535600,
+  44535720,
+  46624544
+ ],
+ "MSG_AdvanceSeasonPass": [
+  48741368,
+  48741416
+ ],
+ "MSG_AdventurePartyAskAddToKiosk": [
+  46759208,
+  46759264
+ ],
+ "MSG_AdventurePartyAskToJoin": [
+  46741872,
+  46741920
+ ],
+ "MSG_AdventurePartyMessage": [
+  46758688,
+  46758736
+ ],
+ "MSG_Aggro": [
+  48737328,
+  48737368
+ ],
+ "MSG_AlchemyStation": [
+  48735048,
+  48735088
+ ],
+ "MSG_AllowLeavePvP": [
+  48599720,
+  48599760
+ ],
+ "MSG_ArenaError": [
+  46892552,
+  46892592
+ ],
+ "MSG_AtEssenceLimit": [
+  46760840,
+  46760888
+ ],
+ "MSG_AthanorArrival": [
+  48741600,
+  48741640
+ ],
+ "MSG_AttachFailed": [
+  47289504,
+  47289696,
+  47297200,
+  47297232
+ ],
+ "MSG_AuctionHouseCSRMessage": [
+  46899272,
+  46899328
+ ],
+ "MSG_AuctionHouseContents": [
+  48733976,
+  48734024
+ ],
+ "MSG_AuctionHouseMoreAcknowledgement": [
+  48734200,
+  48734264
+ ],
+ "MSG_AuctionHouseUpdate": [
+  48734128,
+  48734176
+ ],
+ "MSG_AuctionRequestBank": [
+  45121800,
+  45121848
+ ],
+ "MSG_AuctionResponse": [
+  48734056,
+  48734104
+ ],
+ "MSG_AuditAtticResults": [
+  46325016,
+  46325064
+ ],
+ "MSG_BANKCOUNT": [
+  45644120
+ ],
+ "MSG_BANKDELETE": [
+  44891016,
+  45159192,
+  46231240
+ ],
+ "MSG_BATTLECARDBUY": [
+  45169352
+ ],
+ "MSG_BATTLECARDSHOPLIST": [
+  47348304
+ ],
+ "MSG_BATTLECARDTRASH": [
+  45169984
+ ],
+ "MSG_BATTLEGROUNDPOLYMORPHIMPROVEREQ": [
+  45793576
+ ],
+ "MSG_BATTLEGROUNDQUEUEGROUP": [
+  44545424
+ ],
+ "MSG_BATTLEGROUNDQUEUEPLAYER": [
+  44545320
+ ],
+ "MSG_BATTLEGROUNDQUEUEUPDATE": [
+  44787008,
+  44787168
+ ],
+ "MSG_BEGINFISHINGCAST": [
+  45063272
+ ],
+ "MSG_BESTFRIEND": [
+  47359672
+ ],
+ "MSG_BGISPOLYMORPHUNLOCKEDREQUEST": [
+  44546976
+ ],
+ "MSG_BGIsPolymorphUnlockedResponse": [
+  44546136,
+  44546200
+ ],
+ "MSG_BGOpenPolymorphSelect": [
+  44553928,
+  44553984
+ ],
+ "MSG_BGPOIUpdate": [
+  44555536,
+  44555592,
+  44556280
+ ],
+ "MSG_BGPlayerStatsUpdate": [
+  44555448,
+  44555512,
+  44556008
+ ],
+ "MSG_BGPlayerSync": [
+  44809384
+ ],
+ "MSG_BGPlayerSyncStatus": [
+  44959624,
+  44959672
+ ],
+ "MSG_BGQueueStatus": [
+  48741240,
+  48741280
+ ],
+ "MSG_BGResetStats": [
+  44555368,
+  44555424
+ ],
+ "MSG_BGSELECTPOLYMORPHDONE": [
+  44547512
+ ],
+ "MSG_BGSELECTPOLYMORPHREQUEST": [
+  44546904
+ ],
+ "MSG_BGSelectPolymorphResponse": [
+  44546240,
+  44546296
+ ],
+ "MSG_BGSigilProxyEvent": [
+  44811280,
+  44811456,
+  44811504,
+  44811576,
+  44811784,
+  44811840,
+  44812048,
+  44812240,
+  44812312,
+  44812480
+ ],
+ "MSG_BLACKBALL": [
+  45208576,
+  45208736,
+  46765344
+ ],
+ "MSG_BLOCKPETSPAWN": [
+  44572352,
+  45047576,
+  45522496,
+  46794680
+ ],
+ "MSG_BUDDYREQUESTACCEPT": [
+  47358512
+ ],
+ "MSG_BUDDYREQUESTADD": [
+  46750240,
+  47358408
+ ],
+ "MSG_BUDDYREQUESTDENY": [
+  47354048,
+  47358552
+ ],
+ "MSG_BUDDYREQUESTDROP": [
+  47358448
+ ],
+ "MSG_BUDDYREQUESTLIST": [
+  47358488
+ ],
+ "MSG_BUDDYSTATS": [
+  45209080,
+  45405008,
+  48645952
+ ],
+ "MSG_BUGREPORT": [
+  45193976,
+  45469224
+ ],
+ "MSG_BUYSEASONPASS": [
+  44780896,
+  44801464,
+  44803712
+ ],
+ "MSG_BadgeSegment": [
+  47300376,
+  47300408
+ ],
+ "MSG_Badges": [
+  47300280,
+  47300304
+ ],
+ "MSG_BanResponse": [
+  47301256
+ ],
+ "MSG_Ban_Rsp": [
+  47301288
+ ],
+ "MSG_BankCount": [
+  45639856,
+  45639888
+ ],
+ "MSG_BankDeleteConfirm": [
+  48730744,
+  48730792
+ ],
+ "MSG_BankToBankConfirm": [
+  48730672,
+  48730720
+ ],
+ "MSG_BankToInvConfirm": [
+  48730528,
+  48730576
+ ],
+ "MSG_BasicChatChannelErrorMessage": [
+  47362064,
+  47362120
+ ],
+ "MSG_BasicChatChannelUpdateCooldown": [
+  47362160,
+  47362216
+ ],
+ "MSG_BattleBookAdd": [
+  44806888,
+  44806912
+ ],
+ "MSG_BattleBookClear": [
+  44807240,
+  44807264,
+  44807544
+ ],
+ "MSG_BattleBookRating": [
+  44807416,
+  44807440,
+  44807648,
+  44807824
+ ],
+ "MSG_BattleBookRemove": [
+  44807064,
+  44807088
+ ],
+ "MSG_BattleCardBuyConfirm": [
+  48730392,
+  48730440
+ ],
+ "MSG_BattleCardShopList": [
+  48730216,
+  48730264
+ ],
+ "MSG_BattlegroundEnd": [
+  44553768,
+  44553816
+ ],
+ "MSG_BattlegroundPolymorphImproveResp": [
+  45793352,
+  45793416,
+  45797368,
+  45797432
+ ],
+ "MSG_BattlegroundPolymorphImprovement": [
+  48730288,
+  48730352
+ ],
+ "MSG_BattlegroundQueueGroupJoined": [
+  48740976,
+  48741032
+ ],
+ "MSG_BattlegroundQueueGroupStatus": [
+  48740880,
+  48740936
+ ],
+ "MSG_BattlegroundQueueStats": [
+  48741160,
+  48741208
+ ],
+ "MSG_BattlegroundQueueUpdate": [
+  48741072,
+  48741128
+ ],
+ "MSG_BattlegroundShowCompass": [
+  44553840,
+  44553896
+ ],
+ "MSG_BattlegroundTimeAdjust": [
+  44554016,
+  44554072
+ ],
+ "MSG_BattlegroundUpdatePoints": [
+  44553680,
+  44553736
+ ],
+ "MSG_BeneficialLuckUpdate": [
+  44576424,
+  44576472
+ ],
+ "MSG_BracketReport": [
+  46893784,
+  46893856,
+  46901232,
+  46901416
+ ],
+ "MSG_BuddyDrop": [
+  47361064,
+  47361096
+ ],
+ "MSG_BuddyEntry": [
+  47356136,
+  47356352,
+  47356568,
+  47356912,
+  47357016,
+  47357200,
+  47357304,
+  47357480,
+  47357520,
+  47357592,
+  47357744,
+  47361176,
+  47361216
+ ],
+ "MSG_BuddyListComplete": [
+  47361232,
+  47361272
+ ],
+ "MSG_BuddyRequestAccept": [
+  47354472,
+  47360928,
+  47360976
+ ],
+ "MSG_BuddyRequestAdd": [
+  47353880,
+  47360864,
+  47360904
+ ],
+ "MSG_BuddyRequestDeny": [
+  47361000,
+  47361040
+ ],
+ "MSG_BuddyRequestError": [
+  47360800,
+  47360840,
+  47361568
+ ],
+ "MSG_BuddyStats": [
+  48735864,
+  48735904
+ ],
+ "MSG_BuddyStatusUpdate": [
+  47355696,
+  47355896,
+  47361112,
+  47361152
+ ],
+ "MSG_BugSubmitResponse": [
+  47300840,
+  47300880
+ ],
+ "MSG_BuyEnergyConfirm": [
+  48733464,
+  48733512
+ ],
+ "MSG_BuyIslandSpaceConfirm": [
+  48733536,
+  48733584
+ ],
+ "MSG_BuyPetElixirConfirm": [
+  48733904,
+  48733952
+ ],
+ "MSG_BuySeasonPass": [
+  48741304,
+  48741344
+ ],
+ "MSG_CANACQUIREGROUPELIXIR": [
+  44917392
+ ],
+ "MSG_CANACQUIREWORLDELIXIR": [
+  45636976
+ ],
+ "MSG_CANCELINVISIBLITY": [
+  44589432
+ ],
+ "MSG_CANSEETIEREDSPELLGROUPS": [
+  46064528,
+  46796672,
+  48724160
+ ],
+ "MSG_CANTRIPENDLOOP": [
+  44585760
+ ],
+ "MSG_CANTRIPHOTCOLD": [
+  44591928
+ ],
+ "MSG_CANTRIPSSPELLCAST": [
+  44583912
+ ],
+ "MSG_CASTLEGAMESREQUESTGAMEDATA": [
+  46250672,
+  46250736
+ ],
+ "MSG_CASTLEMAGICCHANGEACTION": [
+  46255416,
+  46255488,
+  46255576
+ ],
+ "MSG_CASTLEMAGICCLEAR": [
+  46263192
+ ],
+ "MSG_CASTLEMAGICCURRENTSTATE": [
+  46266120
+ ],
+ "MSG_CASTLEMAGICORB": [
+  46266944,
+  46267176
+ ],
+ "MSG_CASTLEMAGICREQUESTALLOWMOUNTS": [
+  46263032,
+  46263136
+ ],
+ "MSG_CASTLEMAGICREQUESTALLOWPVP": [
+  46262952
+ ],
+ "MSG_CASTLEMAGICREQUESTPLAYERTELEPORT": [
+  46252360,
+  46252456,
+  46264344
+ ],
+ "MSG_CASTLEMAGICREQUESTPVPSTATE": [
+  46262984
+ ],
+ "MSG_CASTLEMAGICREQUESTRANDOM": [
+  46263328
+ ],
+ "MSG_CASTLEMAGICREQUESTUSE": [
+  46257224
+ ],
+ "MSG_CASTLEMAGICTUTORIAL": [
+  46271752,
+  46274496
+ ],
+ "MSG_CASTLEMAGICUPDATESTATE": [
+  46257088
+ ],
+ "MSG_CASTLETOURSADD": [
+  46287744
+ ],
+ "MSG_CASTLETOURSADDFAVORITE": [
+  45445008
+ ],
+ "MSG_CASTLETOURSPREADD": [
+  46287208
+ ],
+ "MSG_CASTLETOURSREMOVE": [
+  46287344
+ ],
+ "MSG_CASTLETOURSREMOVEFAVORITE": [
+  46290408
+ ],
+ "MSG_CASTLETOURSREQUESTLEADERBOARD": [
+  46289152
+ ],
+ "MSG_CASTLETOURSREQUESTMYCASTLEDATA": [
+  46290816
+ ],
+ "MSG_CASTLETOURSREQUESTMYCASTLES": [
+  46286904
+ ],
+ "MSG_CASTLETOURSREQUESTNEXTLEADERBOARD": [
+  46335928
+ ],
+ "MSG_CASTLETOURSSENDRATING": [
+  46288440
+ ],
+ "MSG_CASTLETOURSTELEPORTPLAYER": [
+  46332344,
+  46332440
+ ],
+ "MSG_CASTLETOURSVISITCASTLE": [
+  46287880,
+  46288008,
+  46336048
+ ],
+ "MSG_CASTRITUAL": [
+  44569968
+ ],
+ "MSG_CATCHFISH": [
+  45064976
+ ],
+ "MSG_CHANGEBREADCRUMBREQUEST": [
+  46237024,
+  46237128,
+  46237312,
+  46237416,
+  46238352,
+  46238472,
+  46318368
+ ],
+ "MSG_CHANGECHARACTERNAME": [
+  47323152
+ ],
+ "MSG_CHANGEGROUPLEADER": [
+  46710240
+ ],
+ "MSG_CHANGEPARTYNAME": [
+  46748656,
+  46778408
+ ],
+ "MSG_CHANGEPARTYOWNER": [
+  46710328,
+  46769240
+ ],
+ "MSG_CHANGERESPONSEPARTYMESSAGE": [
+  46777720,
+  46777864
+ ],
+ "MSG_CHECKCSR": [
+  47428048
+ ],
+ "MSG_CHECKPARTYNAME": [
+  46784856
+ ],
+ "MSG_CHECKSUBSCRIPTION": [
+  45191904,
+  45550440,
+  45646792,
+  46813896,
+  46852816
+ ],
+ "MSG_CHECK_MAIL": [
+  47284056,
+  47284296
+ ],
+ "MSG_CHOOSEFOCUS": [
+  45945936
+ ],
+ "MSG_CLAIMPERIODICOFFERS": [
+  45651256
+ ],
+ "MSG_CLASSPROJECTCLAIMREWARD": [
+  44791240,
+  44802208
+ ],
+ "MSG_CLASSPROJECTREQUESTLEADERBOARD": [
+  44783352,
+  44791304
+ ],
+ "MSG_CLASSPROJECTREQUESTTELEPORT": [
+  44543928,
+  44791504,
+  44791800,
+  44926960
+ ],
+ "MSG_CLASSPROJECTUSECROWNS": [
+  44778816,
+  45599720
+ ],
+ "MSG_CLASSPROJECTUSETOKEN": [
+  44778760
+ ],
+ "MSG_CLIENTMOVE": [
+  47292232
+ ],
+ "MSG_CLIENTMOVESTATE": [
+  47370544,
+  47370760
+ ],
+ "MSG_CLIENTREQUESTTEAMHELPWORLDINFO": [
+  46047400,
+  46048816,
+  46049128
+ ],
+ "MSG_CLIENTZONED": [
+  46845720
+ ],
+ "MSG_CLIENT_DISCONNECT": [
+  47282544,
+  47306648,
+  47425704
+ ],
+ "MSG_CLIENT_ERROR": [
+  46846376,
+  47422216
+ ],
+ "MSG_CLIENT_PROCESS_TERMINATED": [
+  47422416
+ ],
+ "MSG_COMBATAFK": [
+  46139728
+ ],
+ "MSG_COMBATCHEAT": [
+  48741968
+ ],
+ "MSG_COMBATDRAW": [
+  45278080
+ ],
+ "MSG_COMBATMOVE": [
+  45275640,
+  45278528,
+  45279680,
+  46139800
+ ],
+ "MSG_COMBATVICTORY": [
+  46843512,
+  48717936
+ ],
+ "MSG_COMBINEINVENTORYITEMS": [
+  47383080
+ ],
+ "MSG_COMMAND": [
+  44933320,
+  44933608,
+  44955184,
+  44955280,
+  44961408,
+  44973344,
+  44980064,
+  44980080,
+  44984424,
+  45006336,
+  45010016,
+  45014832,
+  45280032,
+  45280128,
+  46853456,
+  47427248,
+  47427320,
+  47427392,
+  48678344,
+  48679272,
+  48679880,
+  48718008,
+  48742016,
+  48769544,
+  48770000,
+  48772320
+ ],
+ "MSG_COMPLETEDIALOG": [
+  45371792,
+  45372328,
+  46132896
+ ],
+ "MSG_COMPLETEGOAL": [
+  47317304
+ ],
+ "MSG_COMPLETEPERSONA": [
+  45371984,
+  47438656
+ ],
+ "MSG_COMPLETEQUEST": [
+  47317088
+ ],
+ "MSG_CONNECTIONSTATS": [
+  47283912
+ ],
+ "MSG_CORE_EMOTE": [
+  47721336
+ ],
+ "MSG_CORE_PIIRADIALMENUEMOTE": [
+  47721456
+ ],
+ "MSG_CREATECHARACTER": [
+  46146976,
+  47322448,
+  48716888
+ ],
+ "MSG_CREATEGUILDREQUEST": [
+  46713176,
+  46748968,
+  46754144,
+  46754232,
+  46754352,
+  46754416
+ ],
+ "MSG_CREATENEWEQUIPMENTSET": [
+  45389400
+ ],
+ "MSG_CREATETESTISLAND": [
+  48781536
+ ],
+ "MSG_CROWNBALANCE": [
+  44906360,
+  45201616,
+  45224296,
+  45494184,
+  45502152,
+  45511072,
+  45634280,
+  45644072,
+  46062736,
+  46064504,
+  46139496,
+  46161792,
+  46434000,
+  46813920
+ ],
+ "MSG_CROWNSERVICESOPEN": [
+  47348408
+ ],
+ "MSG_CSRADDFISH": [
+  44949864
+ ],
+ "MSG_CSRBankItems": [
+  48678792,
+  48678832,
+  48680408,
+  48680448,
+  48681048,
+  48681088
+ ],
+ "MSG_CSRBankItemsDone": [
+  48678856,
+  48678904,
+  48680472,
+  48680520,
+  48681112,
+  48681160,
+  48772888,
+  48773048,
+  48775096
+ ],
+ "MSG_CSRCrownBalance": [
+  45010840,
+  45010880
+ ],
+ "MSG_CSRDeleteGift": [
+  44951448,
+  44951496,
+  44952240,
+  44952312,
+  45010904,
+  45010944
+ ],
+ "MSG_CSREditCharacter": [
+  47301008,
+  47301048
+ ],
+ "MSG_CSREditCharacterFailed": [
+  47301072,
+  47301112
+ ],
+ "MSG_CSRFinishedHouse": [
+  48679104,
+  48680744,
+  48681360
+ ],
+ "MSG_CSRFinshedHouse": [
+  48679056,
+  48680696,
+  48681312
+ ],
+ "MSG_CSRLoyaltyPageData": [
+  48679128,
+  48679176,
+  48680768,
+  48680816,
+  48681384,
+  48681432
+ ],
+ "MSG_CSRMailData": [
+  44951584,
+  44951616,
+  48678648,
+  48678928,
+  48678968,
+  48680568,
+  48680608,
+  48681184,
+  48681224
+ ],
+ "MSG_CSRREQUESTFISHLIST": [
+  44949352
+ ],
+ "MSG_CSRREQUESTGLOBALREGISTRY": [
+  44955304,
+  44986600
+ ],
+ "MSG_CSRREQUESTRENAMEINFO": [
+  45009600
+ ],
+ "MSG_CSRReceiveGifts": [
+  44951520,
+  44951560,
+  48678984,
+  48679032,
+  48679544,
+  48679616,
+  48679904,
+  48680088,
+  48680624,
+  48680672,
+  48681240,
+  48681288
+ ],
+ "MSG_CSRRequestBlobs": [
+  44957504,
+  44958088,
+  44958128
+ ],
+ "MSG_CSRRequestGlobalRegistry": [
+  46895928,
+  46896000
+ ],
+ "MSG_CSRRequestRenameInfo": [
+  45010968,
+  45011016
+ ],
+ "MSG_CSRSearchList": [
+  47301144,
+  47301176,
+  48736400,
+  48736440
+ ],
+ "MSG_CSRShowCommandScheduler": [
+  47301888,
+  47301928
+ ],
+ "MSG_CSRTRASHFISH": [
+  44949704
+ ],
+ "MSG_CSRViewAccount": [
+  47301832,
+  47301864
+ ],
+ "MSG_CSR_REQUEST_BLOBS": [
+  44958272
+ ],
+ "MSG_CUSTOMDICT": [
+  47025160
+ ],
+ "MSG_CUSTOMRECORD": [
+  47025136
+ ],
+ "MSG_CanAcquireGroupElixir": [
+  45640248,
+  45640296
+ ],
+ "MSG_CanAcquireWorldElixir": [
+  45640328,
+  45640376
+ ],
+ "MSG_CanSeeTieredSpellGroups": [
+  46795816,
+  46795872,
+  46796104,
+  46796160
+ ],
+ "MSG_CanceledPartyMessage": [
+  46758928,
+  46758976
+ ],
+ "MSG_CantripAffectedPlayer": [
+  44576504,
+  44576552
+ ],
+ "MSG_CantripEndLoop": [
+  44576584,
+  44576624
+ ],
+ "MSG_CantripHotCold": [
+  44576936,
+  44576976
+ ],
+ "MSG_CantripLevelUp": [
+  44576136,
+  44576176
+ ],
+ "MSG_CantripNoAggro": [
+  44576808,
+  44576848
+ ],
+ "MSG_CantripTutorialEffect": [
+  44576728,
+  44576776
+ ],
+ "MSG_CantripsResponse": [
+  44575912,
+  44575952
+ ],
+ "MSG_CantripsResponseError": [
+  44576200,
+  44576248
+ ],
+ "MSG_CantripsSigilSpell": [
+  44576280,
+  44576320
+ ],
+ "MSG_CastEffect": [
+  44575976,
+  44576008
+ ],
+ "MSG_CastRitual": [
+  44576024,
+  44576056
+ ],
+ "MSG_CastleGamesRequest": [
+  46249104,
+  46249168
+ ],
+ "MSG_CastleGamesRequestGameData": [
+  46249520,
+  46249576
+ ],
+ "MSG_CastleGamesTeleportRejected": [
+  46324704,
+  46324760
+ ],
+ "MSG_CastleMagicCantrip": [
+  46253536,
+  46253648
+ ],
+ "MSG_CastleMagicClear": [
+  46267360,
+  46267408
+ ],
+ "MSG_CastleMagicCurrentState": [
+  46267280,
+  46267328
+ ],
+ "MSG_CastleMagicRequestAllowPVP": [
+  46267672,
+  46267728
+ ],
+ "MSG_CastleMagicRequestRandom": [
+  46267584,
+  46267640
+ ],
+ "MSG_CastleMagicTutorial": [
+  46325664,
+  46325712
+ ],
+ "MSG_CastleMagicUpdateState": [
+  46253216,
+  46253480
+ ],
+ "MSG_CastleToursAddFavorite": [
+  46325960,
+  46326016
+ ],
+ "MSG_CastleToursAddResult": [
+  46285160,
+  46285208
+ ],
+ "MSG_CastleToursCSRResults": [
+  46324440,
+  46324488
+ ],
+ "MSG_CastleToursEnableRatingDisplay": [
+  46324144,
+  46324208
+ ],
+ "MSG_CastleToursGotoFriend": [
+  46325880,
+  46325928
+ ],
+ "MSG_CastleToursHallOfFame": [
+  46326384,
+  46326432
+ ],
+ "MSG_CastleToursHallOfFameRatings": [
+  46326464,
+  46326520
+ ],
+ "MSG_CastleToursHallOfFameResponse": [
+  46326288,
+  46326344
+ ],
+ "MSG_CastleToursLeaderboardResponse": [
+  46324336,
+  46324400
+ ],
+ "MSG_CastleToursPlayerBanned": [
+  46285632,
+  46285704
+ ],
+ "MSG_CastleToursPostRateHouse": [
+  46326048,
+  46326104
+ ],
+ "MSG_CastleToursPreAdd": [
+  46285328,
+  46285376
+ ],
+ "MSG_CastleToursRatingDisplay": [
+  46324248,
+  46324304
+ ],
+ "MSG_CastleToursRemoveResult": [
+  46285240,
+  46285296
+ ],
+ "MSG_CastleToursRequest": [
+  46285424,
+  46285536
+ ],
+ "MSG_CastleToursRequestLeaderboard": [
+  46900240,
+  46900304
+ ],
+ "MSG_CastleToursRequestMyCastleData": [
+  46290704,
+  46290776
+ ],
+ "MSG_CastleToursRequestMyCastles": [
+  46286808,
+  46286872
+ ],
+ "MSG_CastleToursTeleportPlayer": [
+  46324056,
+  46324112
+ ],
+ "MSG_CastleToursTeleportRejected": [
+  46324520,
+  46324576
+ ],
+ "MSG_CastleToursVisitCastle": [
+  46325336,
+  46325392
+ ],
+ "MSG_CastleToursVisitIgnored": [
+  46325088,
+  46325144
+ ],
+ "MSG_CatchOfTheDayOpen": [
+  48738856,
+  48738904
+ ],
+ "MSG_CatchSuccess": [
+  45046440,
+  45046480,
+  45048920
+ ],
+ "MSG_ChangeGroupLeader": [
+  46759072,
+  46759120
+ ],
+ "MSG_ChangeZoneAdjectives": [
+  46900408,
+  46900456
+ ],
+ "MSG_ChannelChat": [
+  47298192,
+  47298224
+ ],
+ "MSG_ChannelSubscription": [
+  47298840,
+  47298880
+ ],
+ "MSG_CharacterCreateResponse": [
+  46867152,
+  47296632,
+  47322712
+ ],
+ "MSG_CharacterDeleteResponse": [
+  47296704,
+  47323304
+ ],
+ "MSG_CharacterInfo": [
+  47296456,
+  47296488,
+  47320888
+ ],
+ "MSG_CharacterList": [
+  47296576,
+  47296608,
+  47321320
+ ],
+ "MSG_CharacterSelected": [
+  47296824,
+  47296864,
+  47324232,
+  47324296,
+  47324640,
+  47324840
+ ],
+ "MSG_ChatDiagnostics": [
+  47301200,
+  47301232,
+  47329912
+ ],
+ "MSG_ChatError": [
+  47361608
+ ],
+ "MSG_CheckPartyName": [
+  46761208,
+  46761256
+ ],
+ "MSG_CheckSubscription": [
+  46894520,
+  46894568,
+  47303112,
+  47303152
+ ],
+ "MSG_CheerCostMapUpdate": [
+  46585544,
+  46585592
+ ],
+ "MSG_ClaimPeriodicOffers": [
+  44905840
+ ],
+ "MSG_ClassProjectRequestLeaderboard": [
+  48740784,
+  48740840
+ ],
+ "MSG_ClassProjectStartTime": [
+  46897632,
+  46897728
+ ],
+ "MSG_ClassProjectsCSRResults": [
+  48740696,
+  48740752
+ ],
+ "MSG_ClearAllCraftingSlots": [
+  48671888,
+  48671960
+ ],
+ "MSG_ClearAllInteractions": [
+  46897048,
+  46897096
+ ],
+ "MSG_ClearEquippedDeck": [
+  48735720,
+  48735768
+ ],
+ "MSG_ClearResumeInstance": [
+  46894280,
+  46894352
+ ],
+ "MSG_ClientNotifyText": [
+  47299440,
+  47299480
+ ],
+ "MSG_ClientTutorialEvent": [
+  47300776,
+  47300816
+ ],
+ "MSG_Client_Disconnect": [
+  47299896,
+  47299936
+ ],
+ "MSG_CombatAFK": [
+  48596600,
+  48596632,
+  48599936,
+  48599976
+ ],
+ "MSG_CombatActions": [
+  48598696,
+  48598736,
+  48602536,
+  48602568,
+  48602712,
+  48602840,
+  48602880,
+  48603032,
+  48603120,
+  48603192,
+  48603344,
+  48603512
+ ],
+ "MSG_CombatAdd": [
+  48599008,
+  48599048,
+  48605496,
+  48605528,
+  48605672,
+  48605912,
+  48606184,
+  48606224,
+  48606408,
+  48606504,
+  48606552,
+  48606680,
+  48606744
+ ],
+ "MSG_CombatFlee": [
+  48599264,
+  48599304,
+  48607720,
+  48607896
+ ],
+ "MSG_CombatHand": [
+  48598640,
+  48598680,
+  48602208,
+  48602328
+ ],
+ "MSG_CombatHealth": [
+  48598816,
+  48598856,
+  48604368,
+  48604488,
+  48604608,
+  48604776
+ ],
+ "MSG_CombatLoaded": [
+  48599464,
+  48599504,
+  48603560,
+  48603688,
+  48603840,
+  48604008
+ ],
+ "MSG_CombatMatchResult": [
+  48596144,
+  48596360,
+  48599784,
+  48599832
+ ],
+ "MSG_CombatMoveSelection": [
+  48598936,
+  48598984,
+  48605152,
+  48605288
+ ],
+ "MSG_CombatPaused": [
+  48599528,
+  48599568
+ ],
+ "MSG_CombatPhase": [
+  48598584,
+  48598624,
+  48601256,
+  48601304,
+  48601448,
+  48601480,
+  48601608,
+  48601752
+ ],
+ "MSG_CombatPhaseForSpectators": [
+  46021280,
+  46021328,
+  48596184,
+  48596216,
+  48599856,
+  48599904
+ ],
+ "MSG_CombatPips": [
+  48598760,
+  48598800,
+  48604136,
+  48604168
+ ],
+ "MSG_CombatRemove": [
+  48599064,
+  48599104,
+  48606896,
+  48607016
+ ],
+ "MSG_CombatRevealHanging": [
+  48599192,
+  48599240,
+  48607152,
+  48607320,
+  48607368,
+  48607496,
+  48607648,
+  48607832,
+  48607936,
+  48608104
+ ],
+ "MSG_CombatStats": [
+  48598880,
+  48598920,
+  48604896,
+  48605016
+ ],
+ "MSG_CombatUpFirst": [
+  48599128,
+  48599168,
+  48601904,
+  48602024
+ ],
+ "MSG_CommH9": [
+  21656662
+ ],
+ "MSG_Command": [
+  47021736,
+  47302744,
+  47302768
+ ],
+ "MSG_CommandResult": [
+  46854608,
+  46854792,
+  46854864,
+  46855048,
+  46893712,
+  46893760,
+  47296168,
+  47296200
+ ],
+ "MSG_CompanionEffects": [
+  47303048,
+  47303088
+ ],
+ "MSG_CompleteGoal": [
+  47306560
+ ],
+ "MSG_CompleteInstance2": [
+  46894376,
+  46894424
+ ],
+ "MSG_CompleteQuest": [
+  47306408
+ ],
+ "MSG_ControlMusic": [
+  46892744,
+  46892784
+ ],
+ "MSG_ControlVisibility": [
+  44576872,
+  44576912
+ ],
+ "MSG_CraftingSlotAdd": [
+  48670560,
+  48670704,
+  48673280,
+  48673480
+ ],
+ "MSG_CraftingSlotCount": [
+  48671648,
+  48671792
+ ],
+ "MSG_CraftingSlotRemove": [
+  48670736,
+  48670880
+ ],
+ "MSG_CreateChannelResponse": [
+  47298560,
+  47298600
+ ],
+ "MSG_CreateCharacterResponse": [
+  47296672
+ ],
+ "MSG_CreateGuildRequest": [
+  46759296,
+  46759344
+ ],
+ "MSG_CreateSetFailed": [
+  45387832,
+  45387880
+ ],
+ "MSG_CrownBalance": [
+  45201512,
+  45201560,
+  45223528,
+  45223568,
+  45345840,
+  45345880,
+  45493840,
+  45493880,
+  45502256,
+  45502304,
+  45511968,
+  45512008,
+  45517496,
+  45517536,
+  45530392,
+  45530432,
+  45616472,
+  45616512,
+  45626984,
+  45627016,
+  45634592,
+  45634624,
+  45639744,
+  45639776,
+  46017952,
+  46017992,
+  46062240,
+  46062280,
+  46079680,
+  46079712,
+  46093752,
+  46093792,
+  46203616,
+  46203656,
+  46434368,
+  46434416,
+  46562632,
+  46562672,
+  46682288,
+  46682328
+ ],
+ "MSG_CrownServicesOpen": [
+  48733064,
+  48733112
+ ],
+ "MSG_CrownShopEvent": [
+  44919144,
+  44926920,
+  44927008,
+  44927056,
+  44927112,
+  44927160,
+  44927192,
+  45642608
+ ],
+ "MSG_CrownShopLogging": [
+  46856232,
+  46897128,
+  46897176
+ ],
+ "MSG_CrownShopOffer": [
+  48738208,
+  48738248
+ ],
+ "MSG_CrownsBuyConfirm": [
+  48733136,
+  48733184
+ ],
+ "MSG_CrownsRewardsTierReached": [
+  47302584,
+  47302632
+ ],
+ "MSG_CustomDict": [
+  47296008,
+  47296040,
+  49296416,
+  49296440
+ ],
+ "MSG_CustomRecord": [
+  47296056,
+  47296088,
+  49296456,
+  49296488
+ ],
+ "MSG_DAILYQUESTEXPLORE": [
+  45019144
+ ],
+ "MSG_DEBUGQUESTDATA": [
+  47832056
+ ],
+ "MSG_DECLINEQUEST": [
+  45371544
+ ],
+ "MSG_DECORATORBUDDYREQUEST": [
+  46339680,
+  46354008,
+  46355192,
+  46355248
+ ],
+ "MSG_DELETECHARACTER": [
+  47323192
+ ],
+ "MSG_DELETEEQUIPMENTSET": [
+  45389512
+ ],
+ "MSG_DELETEEQUIPPEDHOUSINGITEM": [
+  46356336
+ ],
+ "MSG_DELETEFISH": [
+  45039448
+ ],
+ "MSG_DELETEFROMATTIC": [
+  46298704
+ ],
+ "MSG_DELETEMUSICLOOP": [
+  46426272
+ ],
+ "MSG_DELETE_GIFT": [
+  45247440
+ ],
+ "MSG_DELIVERYINVOICEREQUESTBANK": [
+  45647256
+ ],
+ "MSG_DELIVERYINVOICETRANSFEROBJECTSFROMSTORAGETOBANK": [
+  44895352
+ ],
+ "MSG_DETACH_PROCESS": [
+  47203032
+ ],
+ "MSG_DILEVELUPELIXIRTELEPORT": [
+  44890520
+ ],
+ "MSG_DISMISS_SUMMON": [
+  45264312
+ ],
+ "MSG_DISetCheckSubscriptionPurchase": [
+  45640152,
+  45640208
+ ],
+ "MSG_DISetLevelUpElixirTeleport": [
+  45640072,
+  45640120
+ ],
+ "MSG_DONATEPET": [
+  45758368
+ ],
+ "MSG_DONESHOPPING": [
+  45117024,
+  45144448,
+  45154856,
+  45169328,
+  45301376,
+  45303832,
+  45376864,
+  45391040,
+  45526288,
+  45531096,
+  45654232,
+  45662048,
+  45694136,
+  45716032,
+  45730832,
+  45796088,
+  45805632,
+  46001224,
+  46017904,
+  46102712,
+  46152656,
+  46152912,
+  46153096,
+  46158720,
+  46159680,
+  46160096,
+  46560896,
+  46680408,
+  46845680,
+  46858152,
+  47348584
+ ],
+ "MSG_DYEREQUEST": [
+  45376904
+ ],
+ "MSG_DYESHOPOPEN": [
+  47348344
+ ],
+ "MSG_DailyPvPCompleted": [
+  48739280,
+  48739328
+ ],
+ "MSG_DailyPvPOpen": [
+  48739352,
+  48739392
+ ],
+ "MSG_DailyQuestCSRData": [
+  45018816,
+  45018864
+ ],
+ "MSG_DailyQuestCompleted": [
+  48739208,
+  48739256
+ ],
+ "MSG_DailyQuestEffect": [
+  45018888,
+  45018936
+ ],
+ "MSG_DailyQuestExplore": [
+  45018744,
+  45018792
+ ],
+ "MSG_DailyQuestOpen": [
+  48739112,
+  48739168
+ ],
+ "MSG_DailyQuestUpdate": [
+  45018960,
+  45019008,
+  45019840
+ ],
+ "MSG_DebugQuestData": [
+  46897784,
+  46897832
+ ],
+ "MSG_DecoratorBuddyRequest": [
+  46326208,
+  46326256
+ ],
+ "MSG_DeleteCharacterResponse": [
+  47296744
+ ],
+ "MSG_DeleteEquipmentSet": [
+  48635920,
+  48636088
+ ],
+ "MSG_DeleteGift": [
+  47302368,
+  47302400
+ ],
+ "MSG_DeleteObject": [
+  47292256,
+  47292344,
+  47297416,
+  47297448
+ ],
+ "MSG_DeleteSetsWithItem": [
+  48636112,
+  48636280
+ ],
+ "MSG_DeliveryInvoiceRequestBank": [
+  44893280,
+  44893344,
+  45639992,
+  45640040
+ ],
+ "MSG_DerbyEffectApply": [
+  46585216,
+  46585264,
+  46586960,
+  46587112
+ ],
+ "MSG_DerbyEffectRemove": [
+  46585288,
+  46585336
+ ],
+ "MSG_DerbyLocation": [
+  46585424,
+  46585464,
+  46587944,
+  46587984,
+  46588216,
+  46588264,
+  46588424,
+  46588568
+ ],
+ "MSG_DerbyPetEnergyInfo": [
+  45683184,
+  45683224
+ ],
+ "MSG_DerbyStatMod": [
+  46585360,
+  46585400
+ ],
+ "MSG_DerbySync": [
+  46585488,
+  46585528
+ ],
+ "MSG_DirectedChat": [
+  47298136,
+  47298168
+ ],
+ "MSG_DirectedChatByNameResponse": [
+  47298240,
+  47298288
+ ],
+ "MSG_DirectedChatFail": [
+  48731336,
+  48731384
+ ],
+ "MSG_DirectedQuickChat": [
+  47298000,
+  47298040
+ ],
+ "MSG_DirectedQuickChatExt": [
+  47298064,
+  47298104
+ ],
+ "MSG_Disconnect_Afk": [
+  47299552,
+  47299584,
+  47316160,
+  47316232
+ ],
+ "MSG_Disconnect_Login_Afk": [
+  47299608,
+  47299648,
+  47315936,
+  47316104
+ ],
+ "MSG_DismissTutorialTip": [
+  48737808,
+  48737856
+ ],
+ "MSG_DisplayCatchFish": [
+  45046184,
+  45046224
+ ],
+ "MSG_DisplayCaughtFish": [
+  45046248,
+  45046288
+ ],
+ "MSG_DisplayCollectedEssences": [
+  44824728,
+  44824784
+ ],
+ "MSG_DisplayEquipmentSlowDown": [
+  46899552,
+  46899648
+ ],
+ "MSG_DisplayHelpGUI": [
+  48741440,
+  48741480
+ ],
+ "MSG_DisplayMessage": [
+  47297776,
+  47297808
+ ],
+ "MSG_DisplayPetOnlyMessage": [
+  46896640,
+  46896704
+ ],
+ "MSG_DisplayZoneCounters": [
+  46899200,
+  46899248
+ ],
+ "MSG_DisposableDungeonNoOwner": [
+  46325424,
+  46325480
+ ],
+ "MSG_DownloadBrowser": [
+  47291288,
+  47291872,
+  47302152,
+  47302184
+ ],
+ "MSG_DownloadPackage": [
+  47290504,
+  47290632,
+  47290704,
+  47290776,
+  47290904,
+  47290960,
+  47302024,
+  47302056
+ ],
+ "MSG_DownloadPackageElement": [
+  47290664,
+  47291160,
+  47291344,
+  47291552,
+  47302080,
+  47302120
+ ],
+ "MSG_Duel": [
+  48768048
+ ],
+ "MSG_DuelSimResult": [
+  48595112,
+  48595144,
+  48595784,
+  48599592,
+  48599632
+ ],
+ "MSG_DyeConfirm": [
+  48731064,
+  48731104
+ ],
+ "MSG_DyeShopOpen": [
+  48731008,
+  48731048
+ ],
+ "MSG_DynaModBehavior_UpdateMods": [
+  47416720,
+  47416824,
+  47416920,
+  47417112
+ ],
+ "MSG_DynaModDump": [
+  47302536,
+  47302568
+ ],
+ "MSG_EMPTYGUILDTRASH": [
+  46702056
+ ],
+ "MSG_EMPTYLOTCHECK": [
+  46017488
+ ],
+ "MSG_ENDFISHINGCAST": [
+  45064712
+ ],
+ "MSG_ENDORSEMENTREQUEST": [
+  46685856
+ ],
+ "MSG_ENERGYBUYREQUEST": [
+  45091504
+ ],
+ "MSG_ENERGYSHOPOPEN": [
+  44584800,
+  45072456,
+  45231128,
+  45730928,
+  46374576
+ ],
+ "MSG_ENTERTOURNAMENTFISH": [
+  45052792
+ ],
+ "MSG_EQUIPHOUSEMUSIC": [
+  46357616
+ ],
+ "MSG_EQUIPITEM": [
+  47365272,
+  47365336
+ ],
+ "MSG_EQUIPJEWELREQUEST": [
+  45513736
+ ],
+ "MSG_EQUIPMANNEQUINITEM": [
+  46356864,
+  46357096
+ ],
+ "MSG_EQUIPRECIPE": [
+  45309368
+ ],
+ "MSG_EQUIPSET": [
+  46856576
+ ],
+ "MSG_EXITCONFIRMTELEPORT": [
+  46846240
+ ],
+ "MSG_EXPANDPVPSEARCH": [
+  48634288
+ ],
+ "MSG_ElixirStateChange": [
+  48735520,
+  48735568
+ ],
+ "MSG_EmptyLotCheck": [
+  46017864,
+  46017928
+ ],
+ "MSG_EncounterDialog": [
+  48727184,
+  48727384,
+  48734584,
+  48734632
+ ],
+ "MSG_EndDuel": [
+  48598536,
+  48598568,
+  48600680,
+  48600936
+ ],
+ "MSG_EndFishingCast": [
+  45045928,
+  45045968
+ ],
+ "MSG_EndorseInfo": [
+  46761656,
+  46761696
+ ],
+ "MSG_EndorsementAck": [
+  46761496,
+  46761544
+ ],
+ "MSG_EndorsementRequest": [
+  46761424,
+  46761472
+ ],
+ "MSG_EnergyShopOpen": [
+  48732728,
+  48732768
+ ],
+ "MSG_EnterBeneficialObject": [
+  44576344,
+  44576392
+ ],
+ "MSG_EnterMinigame": [
+  46892408,
+  46892456
+ ],
+ "MSG_EnterState": [
+  47300080,
+  47300112
+ ],
+ "MSG_EnterTournamentFishResult": [
+  45046568,
+  45046616
+ ],
+ "MSG_EnvironmentalDamage": [
+  46898536,
+  46898584
+ ],
+ "MSG_EquipItem": [
+  47299168,
+  47299200
+ ],
+ "MSG_EquipJewelToItem": [
+  48637464,
+  48637488,
+  48638640,
+  48638712,
+  48642392,
+  48642416,
+  48643232,
+  48643304
+ ],
+ "MSG_EquipNewJewelToItem": [
+  48637328,
+  48637440,
+  48642256,
+  48642368
+ ],
+ "MSG_EquipRecipe": [
+  48671992,
+  48672120
+ ],
+ "MSG_EquipSet": [
+  48636304,
+  48636448,
+  48637904,
+  48638096
+ ],
+ "MSG_EquipmentBehavior_EquipItem": [
+  47364096,
+  47364264
+ ],
+ "MSG_EquipmentBehavior_PublicEquipItem": [
+  47364512,
+  47364688
+ ],
+ "MSG_EquipmentBehavior_PublicUnequipItem": [
+  47364752,
+  47364912
+ ],
+ "MSG_EquipmentBehavior_UnequipItem": [
+  47364320,
+  47364472
+ ],
+ "MSG_EquipmentSetCreated": [
+  48635728,
+  48635896
+ ],
+ "MSG_ExitBeneficialObject": [
+  44576648,
+  44576696
+ ],
+ "MSG_ExitConfirmTeleport": [
+  46892880,
+  46892928
+ ],
+ "MSG_FEEDINVENTORYITEM": [
+  45475648
+ ],
+ "MSG_FISHESCAPED": [
+  45043560
+ ],
+ "MSG_FISHINGSPELLCAST": [
+  45047408
+ ],
+ "MSG_FISHTOURNAMENTLEADERBOARDREQUEST": [
+  45029968
+ ],
+ "MSG_FORCE_DISCONNECT": [
+  48630472
+ ],
+ "MSG_FULFILLPROMOCODE": [
+  45819304
+ ],
+ "MSG_FULLDYEREQUEST": [
+  45376960
+ ],
+ "MSG_FadeControl": [
+  46899496,
+  46899536
+ ],
+ "MSG_FishTournamentLeaderBoardOpen": [
+  48739000,
+  48739056
+ ],
+ "MSG_FishTournamentLeaderBoardRequest": [
+  45029760,
+  45029832
+ ],
+ "MSG_FishTournamentOpen": [
+  48738928,
+  48738976
+ ],
+ "MSG_FishingCSRResults": [
+  46324864,
+  46324912
+ ],
+ "MSG_FishingLevelUp": [
+  45046504,
+  45046544
+ ],
+ "MSG_FishingSpellCast": [
+  45046056,
+  45046096
+ ],
+ "MSG_ForceDisconnect": [
+  48630432
+ ],
+ "MSG_Force_Disconnect": [
+  47299960,
+  47300000
+ ],
+ "MSG_FulfillPromoCode": [
+  45819280
+ ],
+ "MSG_GARDENINGCASTSPELL": [
+  46309448
+ ],
+ "MSG_GARDENINGCOMMAND": [
+  46308744
+ ],
+ "MSG_GARDENINGHARVESTPLANT": [
+  46378136
+ ],
+ "MSG_GARDENINGHARVESTPLANTSECONDSPRING": [
+  46335768
+ ],
+ "MSG_GETITEMINFO": [
+  45494208
+ ],
+ "MSG_GETLADDER": [
+  45203520,
+  45232376,
+  45232480,
+  45232656,
+  46845752,
+  48632928
+ ],
+ "MSG_GETNEXTWORLD": [
+  45644176
+ ],
+ "MSG_GETSUBSCRIBERONLYITEMS": [
+  46846016
+ ],
+ "MSG_GETTIMEDACCESSPASSES": [
+  45091872,
+  45091904,
+  45451344
+ ],
+ "MSG_GOHOME": [
+  44550528,
+  44550544,
+  45442352,
+  45442368,
+  45560200,
+  45560216,
+  45628312,
+  46673224,
+  46751280,
+  46842080,
+  48781032,
+  48781048
+ ],
+ "MSG_GOTODORM": [
+  45442528,
+  45442544,
+  45560408,
+  45560424,
+  48780808,
+  48780824
+ ],
+ "MSG_GOTOFRIENDLYPLAYER": [
+  45445208,
+  46687744,
+  46747608,
+  46748144,
+  46786152
+ ],
+ "MSG_GOTOPLAYER": [
+  45208416,
+  45409024,
+  45594600,
+  46152688,
+  46786240
+ ],
+ "MSG_GRANTGUILDBADGE": [
+  46694096
+ ],
+ "MSG_GUILDITEMCONTROL": [
+  46701752
+ ],
+ "MSG_GUILDOPENHOUSE": [
+  46706928,
+  46769480,
+  46769592,
+  46769648,
+  46769816
+ ],
+ "MSG_GUILDUNLOCKREQUEST": [
+  46792920
+ ],
+ "MSG_GUILDVISITORREQUEST": [
+  46756024,
+  46756064
+ ],
+ "MSG_GainPetXP": [
+  46896936,
+  46896976
+ ],
+ "MSG_GardenLevelUp": [
+  48728736,
+  48728776
+ ],
+ "MSG_GardeningCSRResults": [
+  46325512,
+  46325560
+ ],
+ "MSG_GardeningCastSpell": [
+  46323568,
+  46323616
+ ],
+ "MSG_GardeningCommandResponse": [
+  46323720,
+  46323776
+ ],
+ "MSG_GardeningHarvestPlantSecondSpring": [
+  46325176,
+  46325240
+ ],
+ "MSG_GardeningSpellFizzle": [
+  46323640,
+  46323688
+ ],
+ "MSG_GetNextWorld": [
+  45640408,
+  45640440
+ ],
+ "MSG_GiftRedeemed": [
+  44905912,
+  47302312,
+  47302344
+ ],
+ "MSG_GoHomeConfirm": [
+  46846536,
+  46893024,
+  46893104
+ ],
+ "MSG_GoalComplete": [
+  47306528
+ ],
+ "MSG_GotoDormConfirm": [
+  46846416,
+  46892952,
+  46893000
+ ],
+ "MSG_GotoPlayerConfirm": [
+  46846936,
+  46893216,
+  46893264
+ ],
+ "MSG_GotoPlayerResponse": [
+  47361296,
+  47361344
+ ],
+ "MSG_GrantGuildBadge": [
+  46761352,
+  46761400
+ ],
+ "MSG_GroupQuestCredit": [
+  46897856,
+  46897904
+ ],
+ "MSG_GuildInfo": [
+  46760000,
+  46760040
+ ],
+ "MSG_GuildItemControl": [
+  46760056,
+  46760104
+ ],
+ "MSG_GuildMembership": [
+  46760128,
+  46760176
+ ],
+ "MSG_GuildMessage": [
+  46760992,
+  46761032
+ ],
+ "MSG_GuildOpenHouse": [
+  46761712,
+  46761760
+ ],
+ "MSG_GuildOpenHouseEnds": [
+  46761856,
+  46761904
+ ],
+ "MSG_GuildUnlockRequest": [
+  46789744,
+  46789816
+ ],
+ "MSG_GuildVisitorRequest": [
+  46761784,
+  46761832
+ ],
+ "MSG_HATCHEGGNOW": [
+  45476256
+ ],
+ "MSG_HATCHMAKINGSREQUESTPREMIUMPETEXEMPTIONS": [
+  46189168
+ ],
+ "MSG_HOLIDAYDATA": [
+  46896120,
+  46896304
+ ],
+ "MSG_HOUSINGGAMEREQUESTPOWERUPLOCATIONS": [
+  46390464
+ ],
+ "MSG_HOUSINGGAMESTATUSUPDATE": [
+  46442696,
+  46443704
+ ],
+ "MSG_HOUSINGGAMEUSEPOWERUP": [
+  46390320
+ ],
+ "MSG_HOUSINGOBJECTPROXIMITY": [
+  46400904,
+  46400960
+ ],
+ "MSG_HarassmentReport": [
+  47301720,
+  47301760
+ ],
+ "MSG_HatchMakingUpdateHatchDayPet": [
+  46186824,
+  46186896
+ ],
+ "MSG_HatchMakingUpdateHatchDayPet2": [
+  46203696,
+  46203752
+ ],
+ "MSG_HatchmakingCSRResults": [
+  46203528,
+  46203576
+ ],
+ "MSG_HatchmakingMessage": [
+  46203352,
+  46203400
+ ],
+ "MSG_HatchmakingRequestPremiumPetExemptions": [
+  46188912,
+  46188976
+ ],
+ "MSG_HatchmakingSearchResults": [
+  46204024
+ ],
+ "MSG_HatchmakingStatus": [
+  46203008,
+  46203064
+ ],
+ "MSG_HatchmakingUseTome": [
+  46203792,
+  46203840
+ ],
+ "MSG_HideGUI": [
+  48738328,
+  48738368
+ ],
+ "MSG_HideHousingObject": [
+  46323096,
+  46323144
+ ],
+ "MSG_HostTourneyConfirm": [
+  45869008,
+  45869064
+ ],
+ "MSG_HousingGameRequestPoweruplocations": [
+  46391272,
+  46391336
+ ],
+ "MSG_HousingObjectNoPickup": [
+  46324936,
+  46324984
+ ],
+ "MSG_HousingZonePlayer": [
+  46267432,
+  46267480
+ ],
+ "MSG_HousingZonePlayerList": [
+  46267504,
+  46267552
+ ],
+ "MSG_IGNOREADD": [
+  47359416
+ ],
+ "MSG_IGNOREDROP": [
+  47359496
+ ],
+ "MSG_INPERSONHATCHINGCHECK": [
+  46194248,
+  46194312,
+  46194384,
+  46194488,
+  46197440
+ ],
+ "MSG_INTERACTAVAILABLEQUEST": [
+  46879320,
+  47164016
+ ],
+ "MSG_INTERACTCOMPLETEGOAL": [
+  47163960
+ ],
+ "MSG_INTERACTION": [
+  47382968
+ ],
+ "MSG_INTERACTNPC": [
+  44828848,
+  45371880,
+  47119424,
+  47346984
+ ],
+ "MSG_INTERACTOPTION": [
+  47119512
+ ],
+ "MSG_INTERACTUNDERWAYQUEST": [
+  47163904
+ ],
+ "MSG_INVENTORYBEHAVIOR_ADDITEM": [
+  47381792,
+  47381896,
+  47382424,
+  47382480
+ ],
+ "MSG_INVENTORYBEHAVIOR_REMOVEITEM": [
+  47381952,
+  47382112
+ ],
+ "MSG_INVENTORYBEHAVIOR_TRADEITEM": [
+  47382208,
+  47382328
+ ],
+ "MSG_INVITEALLTOBASICCHATCHANNEL": [
+  45408904,
+  45594480
+ ],
+ "MSG_INVITEFRIEND": [
+  45487672,
+  46769144
+ ],
+ "MSG_INVITETOBASICCHATCHANNEL": [
+  45209944,
+  46142728
+ ],
+ "MSG_ISLANDSPACEBUYREQUEST": [
+  45091584
+ ],
+ "MSG_ITEMLOCK": [
+  45974560
+ ],
+ "MSG_IgnoreList": [
+  47361512,
+  47361552
+ ],
+ "MSG_InPersonHatchingCheck": [
+  46204056,
+  46204104
+ ],
+ "MSG_Infraction": [
+  47435152,
+  47435256
+ ],
+ "MSG_InteractableLockedMessage": [
+  46899376,
+  46899448
+ ],
+ "MSG_InteractiveMusicError": [
+  46323976,
+  46324024
+ ],
+ "MSG_InteractiveMusicInUse": [
+  46430728,
+  46430784
+ ],
+ "MSG_InteractiveMusicInUse2": [
+  46430816,
+  46430872
+ ],
+ "MSG_InvToBankConfirm": [
+  48730600,
+  48730648
+ ],
+ "MSG_InviteResponse": [
+  47302480,
+  47302512
+ ],
+ "MSG_InviteToBasicChatChannel": [
+  47361704,
+  47361752
+ ],
+ "MSG_IslandSpaceShopOpen": [
+  48732792,
+  48732840
+ ],
+ "MSG_ItemAcquisition": [
+  44888120,
+  44888176
+ ],
+ "MSG_ItemDrop": [
+  48734416,
+  48734456
+ ],
+ "MSG_ItemFinderHouseComplete": [
+  46501544,
+  46501592
+ ],
+ "MSG_ItemFinderRequestBank": [
+  46501384,
+  46501432
+ ],
+ "MSG_ItemFinderRequestHouse": [
+  46501464,
+  46501512
+ ],
+ "MSG_ItemIdentifierInfo": [
+  45493904,
+  45493952
+ ],
+ "MSG_ItemOverflowToBank": [
+  48730936,
+  48730984
+ ],
+ "MSG_JEWELSOCKETUNLOCKCOST": [
+  46846136
+ ],
+ "MSG_JUMP": [
+  47294392,
+  47294648,
+  47721744,
+  47721784
+ ],
+ "MSG_JUMPH": [
+  24571083,
+  27428966
+ ],
+ "MSG_JewelSocketLockUpdate": [
+  48637120,
+  48637240,
+  48642048,
+  48642168
+ ],
+ "MSG_JewelSocketUnlockCost": [
+  48720024,
+  48720096,
+  48733824,
+  48733872
+ ],
+ "MSG_JoinBasicChatChannel": [
+  47361624,
+  47361672
+ ],
+ "MSG_JoinChannelResponse": [
+  47298632,
+  47298672
+ ],
+ "MSG_KHANDANCESTATUS": [
+  45520576,
+  45520600,
+  45520768
+ ],
+ "MSG_KILL_CLIENT_PROCESS": [
+  47422616,
+  47422664
+ ],
+ "MSG_KhanDanceStatus": [
+  48739504,
+  48739552
+ ],
+ "MSG_LADDER": [
+  44967984,
+  45201496,
+  45223624,
+  48629992,
+  49335824
+ ],
+ "MSG_LATEST_FILE_LIST_V2": [
+  49300968,
+  49301248,
+  49301440,
+  49306040,
+  49306072
+ ],
+ "MSG_LAVALOCKSTATUS": [
+  46148096
+ ],
+ "MSG_LEADERBOARDFRIENDREQUEST": [
+  45848680
+ ],
+ "MSG_LEADERBOARDREQUEST": [
+  45848616,
+  46157768
+ ],
+ "MSG_LEASH": [
+  48650000
+ ],
+ "MSG_LEAVESIGILTIMERWAITING": [
+  46852688
+ ],
+ "MSG_LEMURIASTATUS": [
+  46148584
+ ],
+ "MSG_LOCKLEVEL": [
+  45220272,
+  45220360
+ ],
+ "MSG_LOGCLASSICMODE": [
+  46857104
+ ],
+ "MSG_LOGCLIENTRESOLUTION": [
+  46846048
+ ],
+ "MSG_LOGCROWNSHOPOFFER": [
+  45371496,
+  45371736,
+  48710048
+ ],
+ "MSG_LOGCSBATTLEREADYITEM": [
+  45654320
+ ],
+ "MSG_LOGINLOGCHARACTERCREATION": [
+  45316624
+ ],
+ "MSG_LOGIN_NOT_AFK": [
+  45316392,
+  46176848
+ ],
+ "MSG_LOGOFFER": [
+  46850904
+ ],
+ "MSG_LOGPATCHCLIENTPATCHTIME": [
+  46846264
+ ],
+ "MSG_LOGVIDEOCAPABILITIES": [
+  46869056
+ ],
+ "MSG_LOYALTYCLAIMLOYALTYTOKENS": [
+  45992624
+ ],
+ "MSG_LOYALTYPROGRAMFORDAILYSPIRAL": [
+  45644136,
+  48717344
+ ],
+ "MSG_LOYALTYSTORELISTREQUEST": [
+  48676776
+ ],
+ "MSG_LOYALTYSTORE_PURCHASE_LOCK_REQUEST": [
+  45993272,
+  45993328
+ ],
+ "MSG_LOYALTYSTORE_PURCHASE_REQUEST": [
+  45993808,
+  45993888
+ ],
+ "MSG_Ladder": [
+  44967960,
+  45201456,
+  45203840,
+  45220544,
+  45223592,
+  48629960,
+  48631112,
+  48631160
+ ],
+ "MSG_LatestFileListV2": [
+  49296512,
+  49296544,
+  49301216,
+  49301288,
+  49301600,
+  49301856,
+  49301984,
+  49302096,
+  49302304
+ ],
+ "MSG_LavaLockStatus": [
+  48739648,
+  48739688
+ ],
+ "MSG_LeaderboardResponse": [
+  48630072,
+  48630120
+ ],
+ "MSG_Leash": [
+  48650216,
+  48650328
+ ],
+ "MSG_LeashOffset": [
+  48650072,
+  48650200
+ ],
+ "MSG_LeaveAdventureParty": [
+  46758856,
+  46758904
+ ],
+ "MSG_LeaveChannelResponse": [
+  47298696,
+  47298736
+ ],
+ "MSG_LeaveMinigame": [
+  46892480,
+  46892528
+ ],
+ "MSG_LeaveServiceRange": [
+  47299000,
+  47299040
+ ],
+ "MSG_LeaveState": [
+  47300128,
+  47300160
+ ],
+ "MSG_LemuriaStatus": [
+  48739736,
+  48739776
+ ],
+ "MSG_LentPet": [
+  45699840,
+  45699872
+ ],
+ "MSG_LevelUp": [
+  48728480,
+  48728520
+ ],
+ "MSG_LockLevel": [
+  46897928,
+  46898088
+ ],
+ "MSG_LoginComplete": [
+  47281768,
+  47281936,
+  47282120,
+  47282280,
+  47282512,
+  47282840,
+  47282920,
+  47283264,
+  47283608,
+  47283792,
+  47283864,
+  47284024,
+  47284072,
+  47284096,
+  47284264,
+  47284336,
+  47284736,
+  47284888,
+  47284920,
+  47285096,
+  47285144,
+  47285208,
+  47285408,
+  47285592,
+  47285880,
+  47296888,
+  47296920
+ ],
+ "MSG_Loot": [
+  48734304,
+  48734336
+ ],
+ "MSG_LoyaltyClaimLoyaltyTokensConfirm": [
+  45995248,
+  45995312
+ ],
+ "MSG_LoyaltyProgramForDailySpiral": [
+  45639904,
+  45639952,
+  48731936,
+  48731992
+ ],
+ "MSG_LoyaltyStorePurchaseLockResponse": [
+  48732104,
+  48732168
+ ],
+ "MSG_MAGICMIRRORREQUESTCHANGE": [
+  45541096
+ ],
+ "MSG_MAPREQUIREMENTS": [
+  45553264
+ ],
+ "MSG_MARK_LOCATION": [
+  45371016,
+  45442800
+ ],
+ "MSG_MB_MOVE": [
+  47260000,
+  47896688
+ ],
+ "MSG_MB_MOVESTATE": [
+  47897168
+ ],
+ "MSG_MB_MOVE_T": [
+  47896672
+ ],
+ "MSG_MB_Move": [
+  47897392,
+  47897504
+ ],
+ "MSG_MB_MoveState": [
+  47897656,
+  47897776
+ ],
+ "MSG_MB_Teleport": [
+  47897520,
+  47897640,
+  47897832
+ ],
+ "MSG_MESSAGE_PROCESS": [
+  47422688,
+  47422736,
+  47423432
+ ],
+ "MSG_MINIGAMEKIOSK": [
+  47348360
+ ],
+ "MSG_MINIGAMESELECT": [
+  45526248
+ ],
+ "MSG_MINIGAMESTATUS": [
+  46148400
+ ],
+ "MSG_MINIMAP_DATA": [
+  45573768
+ ],
+ "MSG_MISSFISH": [
+  45063552
+ ],
+ "MSG_MONSTERMAGICADDMONSTER": [
+  46454784
+ ],
+ "MSG_MONSTERMAGICERASEMONSTER": [
+  46454904
+ ],
+ "MSG_MONSTERMAGICREQUESTCREATE": [
+  45584008
+ ],
+ "MSG_MOVEBANKTOBANK": [
+  44890656,
+  45159048
+ ],
+ "MSG_MOVEBANKTOINV": [
+  45158504
+ ],
+ "MSG_MOVEEQUIPMENTSET": [
+  45389848,
+  45389904
+ ],
+ "MSG_MOVEFROMATTIC": [
+  46298744
+ ],
+ "MSG_MOVEGEARFROMGEARVAULT": [
+  46382576
+ ],
+ "MSG_MOVEGEARTOGEARVAULT": [
+  46382304,
+  46382528
+ ],
+ "MSG_MOVEINVTOBANK": [
+  44890568,
+  45158920,
+  45158976
+ ],
+ "MSG_MOVEJEWELFROMJEWELVAULT": [
+  46436864
+ ],
+ "MSG_MOVEJEWELTOJEWELVAULT": [
+  46436792
+ ],
+ "MSG_MOVESEEDFROMGARDENINGSHED": [
+  46369632
+ ],
+ "MSG_MOVESEEDTOGARDENINGSHED": [
+  46369560
+ ],
+ "MSG_MOVETCFROMTCVAULT": [
+  46488936
+ ],
+ "MSG_MOVETCTOTCVAULT": [
+  46489024
+ ],
+ "MSG_MOVETOATTIC": [
+  46298672
+ ],
+ "MSG_MagicMirrorChangePlayer": [
+  46896032,
+  46896088
+ ],
+ "MSG_MagicMirrorShopOpen": [
+  48731408,
+  48731456
+ ],
+ "MSG_MailData": [
+  47302864,
+  47302896
+ ],
+ "MSG_MapRequirements": [
+  45559520,
+  45559560
+ ],
+ "MSG_MarkLocationResponse": [
+  46892608,
+  46892656
+ ],
+ "MSG_MatchMakerUpdate": [
+  48630008,
+  48630048,
+  48631192,
+  48631344,
+  48631552,
+  48631728,
+  48631800,
+  48631840,
+  48632120,
+  48632160,
+  48632408,
+  48632448,
+  48632536,
+  48632600
+ ],
+ "MSG_MatchResult": [
+  48629904,
+  48629944
+ ],
+ "MSG_MatchUpdate": [
+  48633056,
+  48633248
+ ],
+ "MSG_MinigameKiosk": [
+  48735112,
+  48735152
+ ],
+ "MSG_MinigameRewards": [
+  48735176,
+  48735224,
+  48736064,
+  48736296
+ ],
+ "MSG_MinigameStatus": [
+  48739800,
+  48739840
+ ],
+ "MSG_MinigameTimerEnd": [
+  48735320,
+  48735368
+ ],
+ "MSG_MinigameTimerStart": [
+  48735248,
+  48735296
+ ],
+ "MSG_ModifyZoneToken": [
+  47412512,
+  47412656
+ ],
+ "MSG_MonsterMagicLevelUp": [
+  48739416,
+  48739480
+ ],
+ "MSG_MonsterMagicRequestCreate": [
+  44824240,
+  44824344
+ ],
+ "MSG_MonsterMagicUseTome": [
+  44824656,
+  44824704
+ ],
+ "MSG_MonthlyGauntletCreditsClaimed": [
+  45598256
+ ],
+ "MSG_MountTailorOpen": [
+  48732992,
+  48733040
+ ],
+ "MSG_MoveCorrection": [
+  47297720,
+  47297752
+ ],
+ "MSG_MoveGuildMuseumDoor": [
+  46690744,
+  46690784
+ ],
+ "MSG_MoveState": [
+  47297616,
+  47297648
+ ],
+ "MSG_Mute": [
+  47301632,
+  47301656
+ ],
+ "MSG_MuteResponse": [
+  47301304
+ ],
+ "MSG_Mute_Rsp": [
+  47301336
+ ],
+ "MSG_NEXT_VERSION": [
+  49305784,
+  49306000
+ ],
+ "MSG_NOT_AFK": [
+  45110184,
+  45191496,
+  45194032,
+  45541952,
+  45568976,
+  45570232,
+  46054624,
+  46176872,
+  46425824,
+  46500144,
+  46813880,
+  46852472,
+  47823312
+ ],
+ "MSG_NPCInfo": [
+  47298904,
+  47298928
+ ],
+ "MSG_NPCSpeech": [
+  47299392,
+  47299424,
+  47314728
+ ],
+ "MSG_NewMail": [
+  47302824,
+  47302848
+ ],
+ "MSG_NewObject": [
+  47290008,
+  47290216,
+  47290288,
+  47290456,
+  47297320,
+  47297352
+ ],
+ "MSG_NewSysStats": [
+  48736344,
+  48736384
+ ],
+ "MSG_NewTickCnt": [
+  48736128,
+  48736280
+ ],
+ "MSG_NewTitle": [
+  48734472,
+  48734512
+ ],
+ "MSG_NewTourneyRewards": [
+  47302984,
+  47303024
+ ],
+ "MSG_NextVersion": [
+  49296568,
+  49296600,
+  49299696,
+  49299824,
+  49299856,
+  49299968,
+  49300008,
+  49300144,
+  49300384,
+  49300496,
+  49300640,
+  49300784,
+  49300896,
+  49301104
+ ],
+ "MSG_NoFishSpace": [
+  46325824,
+  46325864
+ ],
+ "MSG_NotMuted": [
+  47301784,
+  47301816
+ ],
+ "MSG_NotifyChannelInstance": [
+  47298768,
+  47298808
+ ],
+ "MSG_NotifyGift": [
+  47302208,
+  47302240
+ ],
+ "MSG_NotifyItemForSetBonus": [
+  47299216,
+  47299256
+ ],
+ "MSG_NotifySchoolFocus": [
+  48734712,
+  48734760
+ ],
+ "MSG_OPENBANK": [
+  47348328
+ ],
+ "MSG_ObjectInfoQuery": [
+  47299680,
+  47299712
+ ],
+ "MSG_OpenBank": [
+  48730472,
+  48730512
+ ],
+ "MSG_OpenCantripWindow": [
+  46899072,
+  46899152
+ ],
+ "MSG_OpenClassProjectPortal": [
+  48740616,
+  48740664
+ ],
+ "MSG_OpenItemFinder": [
+  46498944,
+  46499072
+ ],
+ "MSG_PAID_LOOT_ROLL_RESPONSE": [
+  48718440
+ ],
+ "MSG_PARTYLEAVE": [
+  48776248
+ ],
+ "MSG_PARTYREQUESTACCEPT": [
+  48776184
+ ],
+ "MSG_PARTYREQUESTDECLINE": [
+  48776216
+ ],
+ "MSG_PARTYREQUESTINVITE": [
+  46713528,
+  48621544,
+  48776080
+ ],
+ "MSG_PARTYREQUESTMEMBERZONES": [
+  45003504
+ ],
+ "MSG_PATCHBEFORETELEPORT": [
+  46893832,
+  46894648
+ ],
+ "MSG_PATCHINGBLOCKED": [
+  47308312
+ ],
+ "MSG_PCSListResponse": [
+  48731608,
+  48731656
+ ],
+ "MSG_PCSPriceLockResponse": [
+  48731680,
+  48731728
+ ],
+ "MSG_PCSPurchaseResponse": [
+  48731760,
+  48731808
+ ],
+ "MSG_PCSSegDataResponse": [
+  48731536,
+  48731584
+ ],
+ "MSG_PCSUpdateUserWishlist": [
+  44886544,
+  44886648
+ ],
+ "MSG_PCS_LIST_REQUEST": [
+  48677024
+ ],
+ "MSG_PCS_PATCH": [
+  48676968,
+  48731480,
+  48731520
+ ],
+ "MSG_PCS_PRICE_LOCK_REQUEST": [
+  48677072
+ ],
+ "MSG_PCS_PURCHASE_REQUEST": [
+  48677128
+ ],
+ "MSG_PCS_SEGDATA_REQUEST": [
+  48677000
+ ],
+ "MSG_PCS_UPDATEUSERWISHLIST": [
+  45654256
+ ],
+ "MSG_PERIODICSUBSCRIPTIONS": [
+  44906464,
+  46856408
+ ],
+ "MSG_PETDERBYCHEER": [
+  45678832
+ ],
+ "MSG_PETDERBYJUMPDUCK": [
+  46587528
+ ],
+ "MSG_PETDERBYSLOW": [
+  45678888
+ ],
+ "MSG_PETDERBYSWITCHLANE": [
+  46587488
+ ],
+ "MSG_PETDERBYUSETALENT": [
+  45684496
+ ],
+ "MSG_PETELIXIRBUYREQUEST": [
+  45091544
+ ],
+ "MSG_PETELIXIROPEN": [
+  46192248
+ ],
+ "MSG_PETFEEDHAPPINESS": [
+  45659192,
+  45659296
+ ],
+ "MSG_PETGAMEDANCE": [
+  45676680
+ ],
+ "MSG_PETGAMEDATA": [
+  44835016,
+  44835072,
+  45662344,
+  45664256,
+  45665344,
+  45665520,
+  45665552,
+  45668192,
+  45668312,
+  45702016,
+  45702216,
+  45702288,
+  45702360,
+  45702720,
+  45702928,
+  45707904,
+  45711680,
+  45711736,
+  45712064,
+  45720440,
+  45720536,
+  45721160,
+  45721800
+ ],
+ "MSG_PETGAMEENDING": [
+  45662024,
+  45684424,
+  45702552
+ ],
+ "MSG_PETGAMEJOIN": [
+  45730856,
+  46852760
+ ],
+ "MSG_PETGAMEJUMP": [
+  45687976,
+  45687992
+ ],
+ "MSG_PETGAMEKIOSK": [
+  47348464
+ ],
+ "MSG_PETGAMEREADY": [
+  48756768
+ ],
+ "MSG_PETGAMESKIP": [
+  45731328
+ ],
+ "MSG_PETGAMESKIPFEED": [
+  45664216
+ ],
+ "MSG_PETHATCHCREATE": [
+  45951488
+ ],
+ "MSG_PETHATCHJOINSTATUS": [
+  45459784,
+  45951776
+ ],
+ "MSG_PETHATCHREADYSTATUS": [
+  45951720
+ ],
+ "MSG_PETRENAMEREQUEST": [
+  45377048
+ ],
+ "MSG_PETSNACKREMOVEREQUEST": [
+  44890880,
+  45750792,
+  48719672
+ ],
+ "MSG_PETTOMESCANATTIC": [
+  46298800
+ ],
+ "MSG_PETWILLCAST": [
+  45279120
+ ],
+ "MSG_PHOTOTAKEN": [
+  45968208
+ ],
+ "MSG_PHYSICS_FORCE": [
+  47899736
+ ],
+ "MSG_PHYSICS_FORCE_AT_POS": [
+  47900448
+ ],
+ "MSG_PHYSICS_GRAB": [
+  47901624
+ ],
+ "MSG_PHYSICS_RELEASE": [
+  47901752
+ ],
+ "MSG_PHYSICS_STATE": [
+  47902256
+ ],
+ "MSG_PHYSICS_TORQUE": [
+  47901232
+ ],
+ "MSG_PICKUPALL": [
+  46316616
+ ],
+ "MSG_PICKUPHOUSINGTEXTURE": [
+  46230000,
+  46232552,
+  46421712,
+  46473344,
+  46473488
+ ],
+ "MSG_PICKUPOBJECT": [
+  46316792,
+  46701704,
+  46702104,
+  48781464
+ ],
+ "MSG_PIIRadialMenuPlayEmote": [
+  47303232,
+  47303272
+ ],
+ "MSG_PIIUPDATEEMOTESRADIALMENU": [
+  45784440
+ ],
+ "MSG_PIIUpdateEmotesRadialMenu": [
+  46898952,
+  46899008
+ ],
+ "MSG_PIXIEPOSTMESSAGE": [
+  46726864
+ ],
+ "MSG_PLACEHOUSINGFISH": [
+  46338440
+ ],
+ "MSG_PLACEHOUSINGOBJECT": [
+  46338360,
+  48781352
+ ],
+ "MSG_PLATFORMSYNCPURCHASES": [
+  47335976
+ ],
+ "MSG_PLAYERARRIVED": [
+  46503520,
+  46504160
+ ],
+ "MSG_PLAYERWIZBANG": [
+  45644576,
+  46160752,
+  46160816,
+  46161072,
+  46161168
+ ],
+ "MSG_PLAYINTERACTIVEMUSIC": [
+  46425312
+ ],
+ "MSG_PLAYINTERACTIVEMUSIC2": [
+  46425360
+ ],
+ "MSG_PLAYINTERACTIVEMUSICLOOP": [
+  46429208,
+  46429336
+ ],
+ "MSG_PLAYINTERACTIVEMUSICLOOPING": [
+  46425408
+ ],
+ "MSG_PLAYINTERACTIVEMUSICLOOPING2": [
+  46425488
+ ],
+ "MSG_PLAYTRAINSOUND": [
+  45959560
+ ],
+ "MSG_POSTPARTYMESSAGE": [
+  46776944
+ ],
+ "MSG_POSTZONEEVENTFROMCLIENT": [
+  44747176
+ ],
+ "MSG_POTIONBUYREQUEST": [
+  45805664
+ ],
+ "MSG_POTIONSHOPOPEN": [
+  47348384
+ ],
+ "MSG_PREVIEW_ISLAND": [
+  45650128,
+  46001816,
+  46014776
+ ],
+ "MSG_PROCESS_STATE": [
+  47202984
+ ],
+ "MSG_PROCESS_STATUS": [
+  47203160
+ ],
+ "MSG_PROMOTEPROVISIONALPLAYER": [
+  46710352
+ ],
+ "MSG_PVP5THAGECANJOINMATCH": [
+  45888240
+ ],
+ "MSG_PVP5THAGEOPENPVPWINDOW": [
+  46624384,
+  46624464
+ ],
+ "MSG_PVP5thAgeCanJoinMatchResponse": [
+  45888096,
+  45888144
+ ],
+ "MSG_PVP5thAgeKioskRequest": [
+  46622384,
+  46622432
+ ],
+ "MSG_PVPCONFIRM": [
+  48634000
+ ],
+ "MSG_PVPDisabled": [
+  46622544,
+  46622584
+ ],
+ "MSG_PVPINTENT": [
+  45091384,
+  45091672,
+  45835920,
+  45837144,
+  45840832,
+  45840920,
+  45866416,
+  45866496,
+  46151688,
+  46151712,
+  48628688,
+  48633520,
+  48633584,
+  48633664,
+  48633688,
+  48633752,
+  48633864,
+  48633952
+ ],
+ "MSG_PVPUPDATEREQUEST": [
+  48628984
+ ],
+ "MSG_PaidLootCrownsBalance": [
+  48732352,
+  48732400
+ ],
+ "MSG_PaidLootRollError": [
+  48732432,
+  48732480
+ ],
+ "MSG_PaidLootRollPrompt": [
+  48732208,
+  48732256
+ ],
+ "MSG_PaidLootRollResult": [
+  48732280,
+  48732328
+ ],
+ "MSG_PartyDisband": [
+  48611224,
+  48611248
+ ],
+ "MSG_PartyJoinFailed": [
+  48611448,
+  48611480
+ ],
+ "MSG_PartyJoinNotification": [
+  48611504,
+  48611544
+ ],
+ "MSG_PartyLeaveNotification": [
+  48611616,
+  48611656
+ ],
+ "MSG_PartyLevelUpUpdate": [
+  48611688,
+  48611720
+ ],
+ "MSG_PartyMultiPlayerMountEquipUpdate": [
+  48611744,
+  48611792
+ ],
+ "MSG_PartyMultiPlayerMountJoinUpdate": [
+  48611832,
+  48611880
+ ],
+ "MSG_PartyRequestJoin": [
+  48611392,
+  48611424
+ ],
+ "MSG_PartyRequestResponse": [
+  48611272,
+  48611304,
+  48612120
+ ],
+ "MSG_PartyRequestTimeout": [
+  48611336,
+  48611368
+ ],
+ "MSG_PartySubmitMemberZones": [
+  46893624,
+  46893680
+ ],
+ "MSG_PartyUpdate": [
+  48611576,
+  48611600
+ ],
+ "MSG_PatchAddAttic": [
+  46299872,
+  46299912
+ ],
+ "MSG_PatchAddHousingObject": [
+  48758352,
+  48758408
+ ],
+ "MSG_PatchAquarium": [
+  46300560,
+  46300600
+ ],
+ "MSG_PatchBeforeTeleport": [
+  46897272,
+  46897376
+ ],
+ "MSG_PatchCastleMagic": [
+  46300872,
+  46300912
+ ],
+ "MSG_PatchDeleteAttic": [
+  46299936,
+  46299976
+ ],
+ "MSG_PatchDeleteHousingObject": [
+  48758440,
+  48758496
+ ],
+ "MSG_PatchEquipHousingObject": [
+  46300000,
+  46300048
+ ],
+ "MSG_PatchExtendedTile": [
+  46301248,
+  46301296
+ ],
+ "MSG_PatchGardening": [
+  46300080,
+  46300120
+ ],
+ "MSG_PatchHouse": [
+  46325280,
+  46325320
+ ],
+ "MSG_PatchHousingBreadCrumb": [
+  46300712,
+  46300760
+ ],
+ "MSG_PatchHousingGardeningShed": [
+  46300624,
+  46300680
+ ],
+ "MSG_PatchHousingGearVault": [
+  46300792,
+  46300840
+ ],
+ "MSG_PatchHousingJewelVault": [
+  46301008,
+  46301056
+ ],
+ "MSG_PatchHousingMusicObject": [
+  46300336,
+  46300384
+ ],
+ "MSG_PatchHousingSignObject": [
+  46300256,
+  46300304
+ ],
+ "MSG_PatchHousingTeleporterObject": [
+  46300144,
+  46300200
+ ],
+ "MSG_PatchHousingTrain": [
+  46301320,
+  46301368
+ ],
+ "MSG_PatchMonsterArena": [
+  46300936,
+  46300984
+ ],
+ "MSG_PatchMusicLoop": [
+  46300496,
+  46300536
+ ],
+ "MSG_PatchRemoveTextureRemap": [
+  46299792,
+  46299840
+ ],
+ "MSG_PatchTextureRemap": [
+  46299720,
+  46299768
+ ],
+ "MSG_PatchTintHousingObject": [
+  46300416,
+  46300464
+ ],
+ "MSG_PatchTreasureCardPoster": [
+  46301088,
+  46301136
+ ],
+ "MSG_PatchTreasureCardVault": [
+  46301168,
+  46301216
+ ],
+ "MSG_PatchUpdateHousingObject": [
+  48758528,
+  48758584
+ ],
+ "MSG_PeriodicSubscriptions": [
+  44905760
+ ],
+ "MSG_PersonaComplete": [
+  47299112,
+  47299144
+ ],
+ "MSG_PetDerbyBuff": [
+  46586360,
+  46586400
+ ],
+ "MSG_PetDerbyCheer": [
+  46585952,
+  46585992,
+  46594088
+ ],
+ "MSG_PetDerbyJumpDuck": [
+  46586144,
+  46586192
+ ],
+ "MSG_PetDerbyLap": [
+  46585680,
+  46585720
+ ],
+ "MSG_PetDerbyModifyStat": [
+  46586424,
+  46586472
+ ],
+ "MSG_PetDerbyMorale": [
+  46586080,
+  46586120
+ ],
+ "MSG_PetDerbyPhotoFinish": [
+  46586288,
+  46586336,
+  46594504
+ ],
+ "MSG_PetDerbyPlayerLeft": [
+  46586496,
+  46586544
+ ],
+ "MSG_PetDerbySlow": [
+  46586016,
+  46586056,
+  46594184
+ ],
+ "MSG_PetDerbySpeed": [
+  46585888,
+  46585928
+ ],
+ "MSG_PetDerbyStart": [
+  46585616,
+  46585656
+ ],
+ "MSG_PetDerbySwitchLane": [
+  46585816,
+  46585864,
+  46593464
+ ],
+ "MSG_PetDerbySwitchLaneFail": [
+  46585736,
+  46585784,
+  46592392
+ ],
+ "MSG_PetDerbyUseTalent": [
+  46586216,
+  46586264
+ ],
+ "MSG_PetEggMorphed": [
+  45699720,
+  45699752,
+  46196192,
+  46196240
+ ],
+ "MSG_PetElixirOpen": [
+  48732864,
+  48732904
+ ],
+ "MSG_PetEnergyMax": [
+  48728600,
+  48728640
+ ],
+ "MSG_PetEnergyTick": [
+  48624000,
+  48624120
+ ],
+ "MSG_PetFeedHappiness": [
+  46896736,
+  46896784
+ ],
+ "MSG_PetGameDance": [
+  45675800,
+  45675832
+ ],
+ "MSG_PetGameData": [
+  48756360,
+  48756400
+ ],
+ "MSG_PetGameDerbyResults": [
+  46583160,
+  46583432,
+  46583552,
+  46583704,
+  46583776,
+  46583832,
+  46583976,
+  46584040,
+  46585144,
+  46585192
+ ],
+ "MSG_PetGameDropBonus": [
+  45689704,
+  45689744
+ ],
+ "MSG_PetGameDropObject": [
+  45689768,
+  45689808
+ ],
+ "MSG_PetGameEnd": [
+  45699560,
+  45699592,
+  48756304,
+  48756344
+ ],
+ "MSG_PetGameEnding": [
+  48756416,
+  48756464
+ ],
+ "MSG_PetGameInit": [
+  48756168,
+  48756208
+ ],
+ "MSG_PetGameKiosk": [
+  48735392,
+  48735432
+ ],
+ "MSG_PetGameMaze": [
+  45694992,
+  45695024
+ ],
+ "MSG_PetGameSkip": [
+  46896552,
+  46896608
+ ],
+ "MSG_PetGameSnackFeedFailed": [
+  45661504,
+  45661544
+ ],
+ "MSG_PetGameSnackFeedSuccess": [
+  45661424,
+  45661472
+ ],
+ "MSG_PetGameStart": [
+  48756224,
+  48756280
+ ],
+ "MSG_PetHatchJoinRequest": [
+  48736976
+ ],
+ "MSG_PetHatchJoinStatus": [
+  48737048,
+  48737112
+ ],
+ "MSG_PetHatchReadyStatus": [
+  48737136,
+  48737200
+ ],
+ "MSG_PetHatchRequest": [
+  48737024
+ ],
+ "MSG_PetHatchResult": [
+  48737240,
+  48737296
+ ],
+ "MSG_PetHatched": [
+  48625376,
+  48625504
+ ],
+ "MSG_PetLevelUp": [
+  45661376,
+  45661408,
+  46896992,
+  46897032,
+  48625064,
+  48625192,
+  48701000,
+  48701128
+ ],
+ "MSG_PetMorphCanAfford": [
+  45699776,
+  45699816
+ ],
+ "MSG_PetMorphReady": [
+  45699656,
+  45699688
+ ],
+ "MSG_PetMorphSet": [
+  45699608,
+  45699640
+ ],
+ "MSG_PetMorphingSlot": [
+  48623808,
+  48623952
+ ],
+ "MSG_PetPowerWorldFailure": [
+  46898112,
+  46898160
+ ],
+ "MSG_PetRenameConfirm": [
+  48731120,
+  48731168
+ ],
+ "MSG_PetSnackAdd": [
+  48754624,
+  48754752,
+  48755152,
+  48755224
+ ],
+ "MSG_PetSnackRemove": [
+  48754768,
+  48754928
+ ],
+ "MSG_PetSnackUpdate": [
+  48754976,
+  48755096,
+  48755544,
+  48755688
+ ],
+ "MSG_PetTeleport": [
+  46896808,
+  46896848
+ ],
+ "MSG_PetTomePetAdded": [
+  46190352,
+  46190464
+ ],
+ "MSG_PetUpdateBehavior": [
+  48625232,
+  48625352,
+  48625688
+ ],
+ "MSG_PhotomancyUseTome": [
+  46896328,
+  46896376
+ ],
+ "MSG_PhysicsForce": [
+  47902784,
+  47902912,
+  47903736,
+  47903896
+ ],
+ "MSG_PhysicsGrab": [
+  47903088,
+  47903216,
+  47904440,
+  47904704
+ ],
+ "MSG_PhysicsRelease": [
+  47903232,
+  47903368,
+  47904896,
+  47905040
+ ],
+ "MSG_PhysicsState": [
+  47902632,
+  47902760,
+  47903416,
+  47903576
+ ],
+ "MSG_PhysicsTorque": [
+  47902936,
+  47903064,
+  47904176,
+  47904320
+ ],
+ "MSG_PickUpAll": [
+  46323296,
+  46323336
+ ],
+ "MSG_PixiePostMail": [
+  46760600,
+  46760640
+ ],
+ "MSG_PlatformSyncPurchasesErr": [
+  47302664,
+  47302712
+ ],
+ "MSG_PlayCinematic": [
+  47299288,
+  47299320
+ ],
+ "MSG_PlayGraphic": [
+  46898392,
+  46898432
+ ],
+ "MSG_PlayInteractiveMusic": [
+  46430056,
+  46430232
+ ],
+ "MSG_PlayInteractiveMusic2": [
+  46430264,
+  46430320
+ ],
+ "MSG_PlayInteractiveMusicLoop": [
+  46430352,
+  46430408
+ ],
+ "MSG_PlayInteractiveMusicLooping": [
+  46430528,
+  46430592
+ ],
+ "MSG_PlayInteractiveMusicLooping2": [
+  46430624,
+  46430688
+ ],
+ "MSG_PlayMusic": [
+  46892688,
+  46892728
+ ],
+ "MSG_PlayPixiePostAnimation": [
+  46760752,
+  46760808
+ ],
+ "MSG_PlaySound": [
+  47299344,
+  47299376
+ ],
+ "MSG_PlayTrainSound": [
+  46323496,
+  46323544
+ ],
+ "MSG_PlayerBlackballedAlert": [
+  48738536,
+  48738584,
+  48750088,
+  48750440,
+  48750552
+ ],
+ "MSG_PlayerHostableTourneyList": [
+  45868912,
+  45868976
+ ],
+ "MSG_PlayerInGuildCooldown": [
+  46760272,
+  46760320
+ ],
+ "MSG_PlayerStatueData": [
+  44839688,
+  44839712
+ ],
+ "MSG_PlayerStatueGroup": [
+  44840352,
+  46653928,
+  46653976
+ ],
+ "MSG_PlayerStatueInspect": [
+  44839824,
+  44839992
+ ],
+ "MSG_PlayerTeleportingToFriend": [
+  47361368,
+  47361416
+ ],
+ "MSG_PotionBuyConfirm": [
+  48732656,
+  48732704
+ ],
+ "MSG_PotionShopOpen": [
+  48732592,
+  48732632
+ ],
+ "MSG_PreLeaderboard": [
+  48630144,
+  48630184
+ ],
+ "MSG_PrePvPKiosk": [
+  48629600,
+  48629640
+ ],
+ "MSG_PremiumContent": [
+  48737656,
+  48737720
+ ],
+ "MSG_PreventPlayAsPet": [
+  46899720,
+  46899808
+ ],
+ "MSG_PublicJewelSocketUpdate": [
+  48636656,
+  48636832
+ ],
+ "MSG_PvPBlock": [
+  47301672,
+  47301704
+ ],
+ "MSG_PvPBlockResponse": [
+  47301352
+ ],
+ "MSG_PvPBlock_Rsp": [
+  47301392
+ ],
+ "MSG_PvPBlocked": [
+  48629544,
+  48629584
+ ],
+ "MSG_PvPConfirm": [
+  48629720,
+  48629760
+ ],
+ "MSG_PvPConfirmHostTourney": [
+  48630352,
+  48630400
+ ],
+ "MSG_PvPConfirmTourney": [
+  48629776,
+  48629816
+ ],
+ "MSG_PvPStatueData": [
+  44845408,
+  44845552
+ ],
+ "MSG_PvPStatueInspect": [
+  44845648,
+  44845720
+ ],
+ "MSG_PvPTourneyHostingCredit": [
+  48630496,
+  48630544
+ ],
+ "MSG_PvPUpdateInfo": [
+  48630208,
+  48630248
+ ],
+ "MSG_PvpMatchRequest": [
+  48629656,
+  48629696
+ ],
+ "MSG_QUERY_LOGOUT": [
+  45982928
+ ],
+ "MSG_QUESTFINDEROPTION": [
+  45974608
+ ],
+ "MSG_QUICKSELLREQUEST": [
+  44890800,
+  45108064,
+  45108232,
+  45110208,
+  45145376,
+  45922568
+ ],
+ "MSG_QUICKSELLREQUESTBANK": [
+  45919832
+ ],
+ "MSG_Query_Logout": [
+  47299840,
+  47299872
+ ],
+ "MSG_QuestComplete": [
+  47306376
+ ],
+ "MSG_QuestDialog": [
+  48734856,
+  48734896
+ ],
+ "MSG_QuestOffer": [
+  47299064,
+  47299096
+ ],
+ "MSG_QuestRewards": [
+  48734352,
+  48734392
+ ],
+ "MSG_QuickSellRequest": [
+  45138544,
+  45138592,
+  45923776,
+  45923816
+ ],
+ "MSG_QuickSellRequestBank": [
+  45923696,
+  45923744
+ ],
+ "MSG_RAIDGATEUNLOCKREQUEST": [
+  46733040
+ ],
+ "MSG_RAIDVISITORREQUEST": [
+  46735456,
+  46769872
+ ],
+ "MSG_RATEMYSTITCHADD": [
+  46660072
+ ],
+ "MSG_RATEMYSTITCHCLAIMJUDGESCHOICE": [
+  46660656
+ ],
+ "MSG_RATEMYSTITCHEREQUESTREMOVE": [
+  46660928
+ ],
+ "MSG_RATEMYSTITCHHELP": [
+  46658848
+ ],
+ "MSG_RATEMYSTITCHRATE": [
+  46651816,
+  46657864,
+  46658576,
+  46662920
+ ],
+ "MSG_RATEMYSTITCHREQUESTLEADERBOARD": [
+  46654840,
+  46655400,
+  46657920,
+  46658016,
+  46658656,
+  46658752,
+  46658888
+ ],
+ "MSG_RATEMYSTITCHREQUESTOUTFITS": [
+  46658496
+ ],
+ "MSG_RAWRECORD": [
+  47025120
+ ],
+ "MSG_RAW_TEXT": [
+  47315256
+ ],
+ "MSG_READTUTORIALTIP": [
+  48647752
+ ],
+ "MSG_REAGENTREMOVEREQUEST": [
+  44890832,
+  45298472,
+  48719624
+ ],
+ "MSG_REALM_INFO_QUERY": [
+  45927616,
+  45927664
+ ],
+ "MSG_RECALL_LOCATION": [
+  45442880
+ ],
+ "MSG_RECLAIMPARTYNAME": [
+  46737216
+ ],
+ "MSG_REDEEM_GIFT": [
+  45247176,
+  45247528
+ ],
+ "MSG_REDEEM_MAIL_GIFT": [
+  45551128,
+  45551160
+ ],
+ "MSG_REMOVECROWNSREWARDSEVENT": [
+  44816112,
+  44816176
+ ],
+ "MSG_REMOVEFISHFROMAQUARIUM": [
+  45082984
+ ],
+ "MSG_REMOVEGOAL": [
+  47317280
+ ],
+ "MSG_REMOVEHOUSEMUSIC": [
+  46357792
+ ],
+ "MSG_REMOVEITEMREQUEST": [
+  47383216
+ ],
+ "MSG_REMOVEPARTYMEMBER": [
+  46710304
+ ],
+ "MSG_REMOVEPARTYMESSAGE": [
+  46777504,
+  46777592
+ ],
+ "MSG_REMOVEPLAYERFROMBASICCHATCHANNEL": [
+  45210152,
+  45408624,
+  45594200
+ ],
+ "MSG_REMOVEQUEST": [
+  47317024
+ ],
+ "MSG_REMOVESPELLFROMDECK": [
+  45353672,
+  45359040
+ ],
+ "MSG_REMOVETREASURESPELLFROMDECK": [
+  45353624
+ ],
+ "MSG_REMOVETREASURESPELLFROMVAULT": [
+  44891112,
+  45166472,
+  45351416,
+  45352472,
+  48719168
+ ],
+ "MSG_REMOVE_PROCESS": [
+  47203128
+ ],
+ "MSG_REPORTADTAKEOVER": [
+  45192088
+ ],
+ "MSG_REPORTHOUSE": [
+  46465752
+ ],
+ "MSG_REQASKSERVER": [
+  48655816
+ ],
+ "MSG_REQUESTACTIVEMAPQUESTS": [
+  45559584
+ ],
+ "MSG_REQUESTADVENTUREPARTY": [
+  46741232,
+  46772008,
+  46772088,
+  46772152,
+  46773592
+ ],
+ "MSG_REQUESTALLFISH": [
+  45040032
+ ],
+ "MSG_REQUESTARTIFACTLOCATION": [
+  46718760
+ ],
+ "MSG_REQUESTATTIC": [
+  46298160
+ ],
+ "MSG_REQUESTBADGELEADERBOARDPAGE": [
+  44539344,
+  44539416,
+  44539520,
+  44539624,
+  44539696
+ ],
+ "MSG_REQUESTBADGELOOT": [
+  45231040,
+  45466312
+ ],
+ "MSG_REQUESTBADGEREWARD": [
+  45148440
+ ],
+ "MSG_REQUESTBATTLEGROUNDSLOOT": [
+  44557176,
+  45178712
+ ],
+ "MSG_REQUESTCATCHSUCCESS": [
+  45047256
+ ],
+ "MSG_REQUESTCHARACTERLIST": [
+  46867312,
+  46867480,
+  47318568,
+  47322896,
+  47323040,
+  47323512
+ ],
+ "MSG_REQUESTCHATCODE": [
+  45402464
+ ],
+ "MSG_REQUESTCLASSPROJECTINFO": [
+  44786368,
+  44796864,
+  44919080
+ ],
+ "MSG_REQUESTCLASSPROJECTMONTHLYGAUNTLETINFO": [
+  45598432,
+  46048752
+ ],
+ "MSG_REQUESTCOMBATSIGILS": [
+  46849368
+ ],
+ "MSG_REQUESTCREATEADVENTUREPARTY": [
+  46748048,
+  46748344,
+  46748408,
+  46752032,
+  46772472
+ ],
+ "MSG_REQUESTCREATECHANNEL": [
+  47428968
+ ],
+ "MSG_REQUESTCROWNSREWARDSEVENTS": [
+  44816272
+ ],
+ "MSG_REQUESTDEEDZONE": [
+  48697720,
+  48697792
+ ],
+ "MSG_REQUESTDELETEMESSAGE": [
+  46764304
+ ],
+ "MSG_REQUESTDIRECTEDCHAT": [
+  47306672,
+  47307656,
+  48717464
+ ],
+ "MSG_REQUESTDIRECTEDCHATBYNAME": [
+  47306936,
+  47306984
+ ],
+ "MSG_REQUESTDIRECTEDQUICKCHAT": [
+  47292840,
+  47307104,
+  47307312
+ ],
+ "MSG_REQUESTDIRECTEDQUICKCHATEXT": [
+  47293392,
+  47307376,
+  47307464
+ ],
+ "MSG_REQUESTDONATEDPETLIST": [
+  46207864
+ ],
+ "MSG_REQUESTENDORSEMENTSCORE": [
+  46751888
+ ],
+ "MSG_REQUESTEXPLICITLOYALTYSTOREUPDATE": [
+  48676736
+ ],
+ "MSG_REQUESTFALLBACK": [
+  46317168
+ ],
+ "MSG_REQUESTFISHHISTORY": [
+  45040104
+ ],
+ "MSG_REQUESTFRIENDFINDERCODE": [
+  45209456
+ ],
+ "MSG_REQUESTFRIENDLYPLAYERQUEST": [
+  46768408,
+  46786752
+ ],
+ "MSG_REQUESTFRIENDLYPLAYERS": [
+  46783720
+ ],
+ "MSG_REQUESTGROUPFOLLOW": [
+  46747792,
+  46747880
+ ],
+ "MSG_REQUESTGROUPTELEPORT": [
+  45445296
+ ],
+ "MSG_REQUESTGUILDACHIEVEMENTS": [
+  46697576
+ ],
+ "MSG_REQUESTGUILDINVENTORY": [
+  46756160
+ ],
+ "MSG_REQUESTGUILDMUSEUMDOOR": [
+  46722544
+ ],
+ "MSG_REQUESTHATCHMAKINGADDPET": [
+  46217576
+ ],
+ "MSG_REQUESTHATCHMAKINGFRIENDPETS": [
+  46195720
+ ],
+ "MSG_REQUESTHATCHMAKINGHATCH": [
+  46197664
+ ],
+ "MSG_REQUESTHATCHMAKINGHATCH2": [
+  46192664
+ ],
+ "MSG_REQUESTHATCHMAKINGHATCHEDPET": [
+  46192408,
+  46212144
+ ],
+ "MSG_REQUESTHATCHMAKINGPETDATA": [
+  46195880,
+  46205208,
+  46215032,
+  46216904
+ ],
+ "MSG_REQUESTHATCHMAKINGPETS": [
+  46195664,
+  46195776,
+  46196848,
+  46216848
+ ],
+ "MSG_REQUESTHATCHMAKINGPETTYPES": [
+  46194944
+ ],
+ "MSG_REQUESTHATCHMAKINGREMOVEPET": [
+  46212016,
+  46212104
+ ],
+ "MSG_REQUESTHATCHMAKINGSEARCHPETS": [
+  46214856
+ ],
+ "MSG_REQUESTHOUSEOWNERCHARACTERID": [
+  45404072
+ ],
+ "MSG_REQUESTHOUSETELEPORT": [
+  46331800
+ ],
+ "MSG_REQUESTHOUSETRANSFERLIST": [
+  45160088
+ ],
+ "MSG_REQUESTHOUSINGZONE": [
+  48779576,
+  48779616
+ ],
+ "MSG_REQUESTHOUSINGZONETELEPORT": [
+  46315936,
+  46332504
+ ],
+ "MSG_REQUESTINPERSONHATCHINGCHANGE": [
+  46204872,
+  46217008
+ ],
+ "MSG_REQUESTINTERACTIVEMUSIC": [
+  46424944
+ ],
+ "MSG_REQUESTJOINADVENTUREPARTY": [
+  46157368,
+  46713312,
+  46749720,
+  46750144,
+  46750296
+ ],
+ "MSG_REQUESTJOINCHANNEL": [
+  47429136
+ ],
+ "MSG_REQUESTJOINCHANNELBYNAME": [
+  47429216
+ ],
+ "MSG_REQUESTJOINEVENTTEAM": [
+  44791752
+ ],
+ "MSG_REQUESTLEAVEADVENTUREPARTY": [
+  46773744,
+  46784368,
+  46784480
+ ],
+ "MSG_REQUESTLEAVECHANNEL": [
+  47429352
+ ],
+ "MSG_REQUESTLEAVECHANNELBYNAME": [
+  47429416
+ ],
+ "MSG_REQUESTMAINLINEAUDIT": [
+  46893072
+ ],
+ "MSG_REQUESTMAXFRIENDS": [
+  45408136,
+  47446952
+ ],
+ "MSG_REQUESTMINIGAME": [
+  46858176
+ ],
+ "MSG_REQUESTMONSTERTOME": [
+  44824376
+ ],
+ "MSG_REQUESTNAMELOCALE": [
+  45338832
+ ],
+ "MSG_REQUESTNAMELOCALELOGIN": [
+  45338856
+ ],
+ "MSG_REQUESTNEWBADGE": [
+  46891736,
+  46891920
+ ],
+ "MSG_REQUESTNEXTCLOSESTQUEST": [
+  45901640,
+  45901848
+ ],
+ "MSG_REQUESTONDEMANDCONVERTEMOTESTOPIISYSTEM": [
+  45787648
+ ],
+ "MSG_REQUESTPACKODDS": [
+  45184128,
+  45393304
+ ],
+ "MSG_REQUESTPERMISSIONCHANGE": [
+  46713232
+ ],
+ "MSG_REQUESTPETTOME": [
+  46190488
+ ],
+ "MSG_REQUESTPIIRADIALMENUPLAYEMOTE": [
+  47320960
+ ],
+ "MSG_REQUESTPIXIEPOSTMESSAGE": [
+  46764432
+ ],
+ "MSG_REQUESTPLAYERBADGE": [
+  45210280,
+  45210336
+ ],
+ "MSG_REQUESTPLAYERHOSTABNLETOURNEYLIST": [
+  45869088
+ ],
+ "MSG_REQUESTPRIVACYOPTIONS": [
+  45978120
+ ],
+ "MSG_REQUESTPVPKIOSK": [
+  45091792,
+  45628960
+ ],
+ "MSG_REQUESTQUESTDIALOG": [
+  45905840
+ ],
+ "MSG_REQUESTQUESTFRIENDFINDER": [
+  46729568,
+  46729640,
+  46729736,
+  46729952,
+  46765736,
+  46765792,
+  46765928
+ ],
+ "MSG_REQUESTQUICKSELL": [
+  45151448,
+  45348344,
+  45350832,
+  45465136,
+  45478952
+ ],
+ "MSG_REQUESTRADIALADVENTURECHAT": [
+  46858040
+ ],
+ "MSG_REQUESTRADIALADVENTUREQUICKCHAT": [
+  46900624,
+  47293208
+ ],
+ "MSG_REQUESTRADIALADVENTUREQUICKCHATEXT": [
+  46900744,
+  47293648
+ ],
+ "MSG_REQUESTRADIALCHAT": [
+  47292088
+ ],
+ "MSG_REQUESTRADIALFRIENDCHAT": [
+  46857928
+ ],
+ "MSG_REQUESTRADIALFRIENDQUICKCHAT": [
+  47292872
+ ],
+ "MSG_REQUESTRADIALFRIENDQUICKCHATEXT": [
+  47293504
+ ],
+ "MSG_REQUESTRADIALOWNERCHAT": [
+  46857880
+ ],
+ "MSG_REQUESTRADIALQUICKCHAT": [
+  47293280
+ ],
+ "MSG_REQUESTRADIALQUICKCHATEXT": [
+  47293712
+ ],
+ "MSG_REQUESTRADIALTEAMUPCHAT": [
+  46857984
+ ],
+ "MSG_REQUESTRADIALTEAMUPQUICKCHAT": [
+  47293016
+ ],
+ "MSG_REQUESTRADIALTEAMUPQUICKCHATEXT": [
+  47293600
+ ],
+ "MSG_REQUESTRECENTWIZARDS": [
+  46766424
+ ],
+ "MSG_REQUESTRECYCLINGBIN": [
+  45476280,
+  45944192
+ ],
+ "MSG_REQUESTRENAMECHARACTER": [
+  45543184,
+  45947960
+ ],
+ "MSG_REQUESTRESTORESTATE": [
+  46263368
+ ],
+ "MSG_REQUESTSENDAWAY": [
+  45208992,
+  45418968
+ ],
+ "MSG_REQUESTSERVERLIST": [
+  47313704,
+  47321872
+ ],
+ "MSG_REQUESTSESSION": [
+  47460392
+ ],
+ "MSG_REQUESTSHOWPVPOPTION": [
+  45978208
+ ],
+ "MSG_REQUESTSIGILSLOT": [
+  46710536
+ ],
+ "MSG_REQUESTTEAMHELPINFO": [
+  46039944,
+  46043928
+ ],
+ "MSG_REQUESTTEAMHELPJOIN": [
+  46038744
+ ],
+ "MSG_REQUESTTEAMUP": [
+  46051632
+ ],
+ "MSG_REQUESTTEAMUPINFO": [
+  46054712
+ ],
+ "MSG_REQUESTTELEPORTERHOUSINGCONFIRM": [
+  46417424
+ ],
+ "MSG_REQUESTTELEPORTERHOUSINGZONE": [
+  46415976,
+  46416184
+ ],
+ "MSG_REQUESTTOGGLELOCKITEM": [
+  45151504,
+  45479040
+ ],
+ "MSG_REQUESTTSDONEPREPFORMP": [
+  46856464
+ ],
+ "MSG_REQUESTTSMARKEDASUNTRAINED": [
+  46856496
+ ],
+ "MSG_REQUESTTUTORIALTIPLOG": [
+  48708880
+ ],
+ "MSG_REQUESTVOLUNTEERINFO": [
+  46038968,
+  46040184,
+  46778008
+ ],
+ "MSG_REQUESTZONECLUSTERQUICKCHAT": [
+  47292728
+ ],
+ "MSG_REQUESTZONECLUSTERQUICKCHATEXT": [
+  47293448
+ ],
+ "MSG_REQUEST_BLOBS": [
+  48758968,
+  48761912
+ ],
+ "MSG_REQUEST_GIFTS": [
+  44907144,
+  45349512,
+  45463928,
+  45651280
+ ],
+ "MSG_REQUEST_PROMOTIONS": [
+  45487440,
+  46768656
+ ],
+ "MSG_RESPEC": [
+  45091472
+ ],
+ "MSG_RESTOREORIGINALCASTLE": [
+  46247680
+ ],
+ "MSG_RESUMEINSTANCETELEPORTPLAYER": [
+  45457160
+ ],
+ "MSG_RETRIEVE_MAIL": [
+  47313576
+ ],
+ "MSG_RETRYTELEPORT": [
+  47313600
+ ],
+ "MSG_RIDABLEUPDATE": [
+  46669968
+ ],
+ "MSG_RIDEMOUNT": [
+  48617976
+ ],
+ "MSG_RIDEOBJECT": [
+  45958424
+ ],
+ "MSG_RIDERSLIST": [
+  46670032
+ ],
+ "MSG_RadialChat": [
+  47297832,
+  47297864
+ ],
+ "MSG_RadialQuickChat": [
+  47297880,
+  47297912
+ ],
+ "MSG_RadialQuickChatExt": [
+  47297936,
+  47297976
+ ],
+ "MSG_RadialZoneClusterQuickChat": [
+  47298392,
+  47298440
+ ],
+ "MSG_RadialZoneClusterQuickChatExt": [
+  47298472,
+  47298520
+ ],
+ "MSG_RaidGateUnlockRequest": [
+  46731384,
+  46731520
+ ],
+ "MSG_RaidVisitorRequest": [
+  46761928,
+  46761976
+ ],
+ "MSG_RateMySitchPostRate": [
+  46653784,
+  46653832
+ ],
+ "MSG_RateMySitchRateFail": [
+  46653856,
+  46653904
+ ],
+ "MSG_RateMyStitchAdd": [
+  46653376,
+  46653424
+ ],
+ "MSG_RateMyStitchCSRResults": [
+  46653704,
+  46653752
+ ],
+ "MSG_RateMyStitchRate": [
+  46653536,
+  46653584
+ ],
+ "MSG_RateMyStitchRequest": [
+  46657280,
+  46657400
+ ],
+ "MSG_RateMyStitchRequestLeaderboard": [
+  46653608,
+  46653664
+ ],
+ "MSG_RateMyStitchRequestOutfits": [
+  46653448,
+  46653504
+ ],
+ "MSG_RawRecord": [
+  47295960,
+  49296376,
+  49296400
+ ],
+ "MSG_RawText": [
+  46869488,
+  46869520,
+  47295920,
+  47295944,
+  47313848,
+  49296336,
+  49296360
+ ],
+ "MSG_Rawrecord": [
+  47295992
+ ],
+ "MSG_ReagentAdd": [
+  48671200,
+  48671328,
+  48672680,
+  48672720
+ ],
+ "MSG_ReagentRemove": [
+  48671344,
+  48671472
+ ],
+ "MSG_ReagentUpdate": [
+  48671496,
+  48671624,
+  48673016,
+  48673160
+ ],
+ "MSG_RealmInfoQuery": [
+  45927168,
+  47301968,
+  47302000
+ ],
+ "MSG_RecallLocationConfirm": [
+  46846592,
+  46893128,
+  46893184
+ ],
+ "MSG_ReceiveGifts": [
+  47302256,
+  47302288
+ ],
+ "MSG_ReceivePromotions": [
+  47302416,
+  47302456
+ ],
+ "MSG_RecipeAdd": [
+  48670904,
+  48671032,
+  48672176,
+  48672248
+ ],
+ "MSG_RecipeRemove": [
+  48671048,
+  48671176,
+  48672504
+ ],
+ "MSG_ReclaimPartyName": [
+  46761280,
+  46761328
+ ],
+ "MSG_RedeemMailGiftResponse": [
+  47302912,
+  47302952
+ ],
+ "MSG_Registrar": [
+  48734656,
+  48734696
+ ],
+ "MSG_Reinteract": [
+  46896440,
+  46896480
+ ],
+ "MSG_ReleaseDelay": [
+  47303176,
+  47303208
+ ],
+ "MSG_ReloadTemplateDir": [
+  47297256,
+  47297296
+ ],
+ "MSG_RemoveEffect": [
+  47300224,
+  47300256
+ ],
+ "MSG_RemoveGoal": [
+  47306480,
+  47306512
+ ],
+ "MSG_RemoveGuildInventoryItem": [
+  46759752,
+  46759808
+ ],
+ "MSG_RemoveItemLocks": [
+  48636464,
+  48636624,
+  48640312,
+  48640336,
+  48641600,
+  48641760
+ ],
+ "MSG_RemoveObject": [
+  47297472,
+  47297504
+ ],
+ "MSG_RemoveParticle": [
+  47300952
+ ],
+ "MSG_RemovePlayerFromBasicChatChannelUpdate": [
+  47361872,
+  47361936
+ ],
+ "MSG_RemoveQuest": [
+  47306328,
+  47306360
+ ],
+ "MSG_RemoveRecipe": [
+  48672432
+ ],
+ "MSG_RemoveSpellFromBook": [
+  48729376,
+  48729424
+ ],
+ "MSG_RemoveSpellFromDeck": [
+  48729304,
+  48729352
+ ],
+ "MSG_RemoveTreasureSpellFromBook": [
+  48726816,
+  48726920,
+  48729792,
+  48729848
+ ],
+ "MSG_RemoveTreasureSpellFromDeck": [
+  48726424,
+  48726480,
+  48729704,
+  48729760
+ ],
+ "MSG_RemoveZoneTimer": [
+  47300544,
+  47300576
+ ],
+ "MSG_RemoveZoneToken": [
+  47412336,
+  47412480
+ ],
+ "MSG_RemovedParticle": [
+  47300984
+ ],
+ "MSG_RentalUpdate": [
+  48738040,
+  48738080
+ ],
+ "MSG_ReqAskServer": [
+  48655544,
+  48655704
+ ],
+ "MSG_RequestActiveMapQuests": [
+  45559440,
+  45559488
+ ],
+ "MSG_RequestAdventureParty": [
+  46758520,
+  46758568
+ ],
+ "MSG_RequestArtifactLocation": [
+  46691232,
+  46691352
+ ],
+ "MSG_RequestAttic": [
+  46298336,
+  46298464
+ ],
+ "MSG_RequestBadgeLeaderboardPage": [
+  46898864,
+  46898920
+ ],
+ "MSG_RequestBadgeLoot": [
+  46898776,
+  46898824
+ ],
+ "MSG_RequestBadgeReward": [
+  46898632,
+  46898680
+ ],
+ "MSG_RequestBlobs": [
+  48759976,
+  48760016,
+  48760352,
+  48760392,
+  48760568,
+  48761080,
+  48761552,
+  48761592,
+  48761728,
+  48761872
+ ],
+ "MSG_RequestChatStats": [
+  47362256,
+  47362296
+ ],
+ "MSG_RequestClassProjectInfo": [
+  48740096,
+  48740152
+ ],
+ "MSG_RequestClassProjectMonthlyGauntletInfo": [
+  45598152,
+  46039544,
+  46039608,
+  46041264,
+  46041416
+ ],
+ "MSG_RequestCreateAdventureParty": [
+  46758432,
+  46758488
+ ],
+ "MSG_RequestDeedZone": [
+  48697456,
+  48697568
+ ],
+ "MSG_RequestDonatedPetList": [
+  46204136,
+  46204184
+ ],
+ "MSG_RequestEndorsementScore": [
+  46761568,
+  46761624
+ ],
+ "MSG_RequestExplicitLoyaltyStoreUpdate": [
+  48731832,
+  48731896
+ ],
+ "MSG_RequestFriendlyPlayerQuest": [
+  46758272,
+  46758328
+ ],
+ "MSG_RequestFriendlyPlayers": [
+  46758184,
+  46758240
+ ],
+ "MSG_RequestGroupFollow": [
+  46761136,
+  46761184
+ ],
+ "MSG_RequestGroupTeleport": [
+  46761056,
+  46761104
+ ],
+ "MSG_RequestGuildAchievements": [
+  46696432,
+  46696488
+ ],
+ "MSG_RequestGuildInventory": [
+  46759592,
+  46759640
+ ],
+ "MSG_RequestGuildMuseumDoor": [
+  46760424,
+  46760480
+ ],
+ "MSG_RequestHatchmaking": [
+  46202936,
+  46202984
+ ],
+ "MSG_RequestHatchmakingFriendPets": [
+  46203864,
+  46203920,
+  46203968
+ ],
+ "MSG_RequestHatchmakingHatchedPet": [
+  46203424,
+  46203480
+ ],
+ "MSG_RequestHatchmakingPetData": [
+  46203256,
+  46203320
+ ],
+ "MSG_RequestHatchmakingPetTypes": [
+  46203088,
+  46203144
+ ],
+ "MSG_RequestHatchmakingPets": [
+  46203176,
+  46203224
+ ],
+ "MSG_RequestHouseOwnerCharacterID": [
+  46324608,
+  46324664
+ ],
+ "MSG_RequestHouseTeleport": [
+  46323896,
+  46323944
+ ],
+ "MSG_RequestHouseTransferList": [
+  45157320,
+  45157384
+ ],
+ "MSG_RequestHousingZone": [
+  48778592,
+  48778760,
+  48779024,
+  48779216,
+  48779280,
+  48779504
+ ],
+ "MSG_RequestHousingZoneTeleport": [
+  46325736,
+  46325792
+ ],
+ "MSG_RequestInteractiveMusic": [
+  46429864,
+  46430200
+ ],
+ "MSG_RequestJoinAdventureParty": [
+  46758600,
+  46758656
+ ],
+ "MSG_RequestJoinEventTeam": [
+  48740184,
+  48740232
+ ],
+ "MSG_RequestLeaveAdventureParty": [
+  46758768,
+  46758824
+ ],
+ "MSG_RequestMagicWeavingTome": [
+  45546480,
+  45546592
+ ],
+ "MSG_RequestMaxFriends": [
+  46894864,
+  46894912
+ ],
+ "MSG_RequestMiniGame": [
+  46894720,
+  46894768
+ ],
+ "MSG_RequestMonsterTome": [
+  44824016,
+  44824160
+ ],
+ "MSG_RequestMuseumCurator": [
+  46690976,
+  46691144
+ ],
+ "MSG_RequestNameLocale": [
+  45338680,
+  45338728,
+  45338752
+ ],
+ "MSG_RequestNameLocaleLogin": [
+  45338800
+ ],
+ "MSG_RequestNextClosestQuest": [
+  46893960,
+  46894016
+ ],
+ "MSG_RequestPackOdds": [
+  45184168,
+  45184208,
+  45393232,
+  45393280
+ ],
+ "MSG_RequestPermissionChange": [
+  46759368,
+  46759424
+ ],
+ "MSG_RequestPetTome": [
+  46190216,
+  46190328
+ ],
+ "MSG_RequestPixiePostMessage": [
+  46760512,
+  46760568
+ ],
+ "MSG_RequestPlayerBadge": [
+  46898704,
+  46898752
+ ],
+ "MSG_RequestQuestFriendFinder": [
+  46760664,
+  46760720
+ ],
+ "MSG_RequestQuickSell": [
+  48733688,
+  48733736
+ ],
+ "MSG_RequestRadialAdventureChat": [
+  46895312,
+  46895368
+ ],
+ "MSG_RequestRadialAdventureQuickChat": [
+  46895400,
+  46895464
+ ],
+ "MSG_RequestRadialAdventureQuickChatExt": [
+  46895504,
+  46895568
+ ],
+ "MSG_RequestRadialFriendChat": [
+  46895024,
+  46895080
+ ],
+ "MSG_RequestRadialFriendQuickChat": [
+  46895112,
+  46895168
+ ],
+ "MSG_RequestRadialFriendQuickChatExt": [
+  46895208,
+  46895272
+ ],
+ "MSG_RequestRadialOwnerChat": [
+  47298320,
+  47298360
+ ],
+ "MSG_RequestRadialTeamUpChat": [
+  46895608,
+  46895664
+ ],
+ "MSG_RequestRadialTeamUpQuickChat": [
+  46895696,
+  46895752
+ ],
+ "MSG_RequestRadialTeamUpQuickChatExt": [
+  46895792,
+  46895872
+ ],
+ "MSG_RequestRecentWizards": [
+  46760912,
+  46760960
+ ],
+ "MSG_RequestRecyclingBin": [
+  45945072,
+  45945120
+ ],
+ "MSG_RequestRenameCharacter": [
+  46898448,
+  46898504
+ ],
+ "MSG_RequestRestoreState": [
+  46267760,
+  46267808
+ ],
+ "MSG_RequestSendAway": [
+  46892808,
+  46892856
+ ],
+ "MSG_RequestSession": [
+  46894448,
+  46894496
+ ],
+ "MSG_RequestTeamHelpFail": [
+  46039192,
+  46039240
+ ],
+ "MSG_RequestTeamHelpInfo": [
+  46039040,
+  46039088
+ ],
+ "MSG_RequestTeamHelpJoinFail": [
+  46039112,
+  46039160
+ ],
+ "MSG_RequestTeamUpInfo": [
+  46055248,
+  46055288
+ ],
+ "MSG_RequestTeleporterHousingConfirm": [
+  46415752,
+  46415792
+ ],
+ "MSG_RequestTeleporterHousingZone": [
+  46415456,
+  46415640,
+  46416024,
+  46416096,
+  46416232,
+  46416448,
+  46416712,
+  46416784,
+  46416888,
+  46417104
+ ],
+ "MSG_RequestToggleLockItem": [
+  48635520,
+  48635696,
+  48640064,
+  48640232,
+  48641392,
+  48641568
+ ],
+ "MSG_RequestTransition": [
+  48778784,
+  48778944
+ ],
+ "MSG_RequestTutorialTipLog": [
+  46816672,
+  46816816
+ ],
+ "MSG_RequestVolunteerInfo": [
+  46039336,
+  46039384
+ ],
+ "MSG_ResetZoneToken": [
+  47412688,
+  47412832
+ ],
+ "MSG_Respec": [
+  48733352,
+  48733384
+ ],
+ "MSG_RespecConfirm": [
+  48733400,
+  48733440
+ ],
+ "MSG_ResponsePrivacyOptions": [
+  48737880,
+  48737928
+ ],
+ "MSG_ResponseShowPVPOption": [
+  48737960,
+  48738008
+ ],
+ "MSG_RestoreCharResponse": [
+  47301480
+ ],
+ "MSG_RestoreChar_Rsp": [
+  47301520
+ ],
+ "MSG_RestoreOriginalCastle": [
+  46325584,
+  46325632
+ ],
+ "MSG_RidableUpdate": [
+  46668976,
+  46669088
+ ],
+ "MSG_RideMount": [
+  48618096,
+  48618240
+ ],
+ "MSG_RideObject": [
+  46668616,
+  46668712
+ ],
+ "MSG_RideObjectFull": [
+  46668840,
+  46668952
+ ],
+ "MSG_RideStarting": [
+  46900344,
+  46900384
+ ],
+ "MSG_RidersList": [
+  46668728,
+  46668824
+ ],
+ "MSG_RollCamera": [
+  46898248,
+  46898288
+ ],
+ "MSG_SANDBOXMESSAGE": [
+  46670896,
+  46670952,
+  46671008
+ ],
+ "MSG_SCRIPT": [
+  47427952
+ ],
+ "MSG_SELECTCHARACTER": [
+  47323104
+ ],
+ "MSG_SELECTHOUSEMUSIC": [
+  46357672
+ ],
+ "MSG_SELECTMUSICSTYLE": [
+  46357864
+ ],
+ "MSG_SELECT_BADGE": [
+  45148400,
+  45983680,
+  47389176,
+  48621152
+ ],
+ "MSG_SELLFISHREQUEST": [
+  45076744
+ ],
+ "MSG_SELLMODIFIER": [
+  45644096
+ ],
+ "MSG_SENDGOAL": [
+  47317192
+ ],
+ "MSG_SENDHOUSINGTEXTUREINFO": [
+  46421640,
+  46473152
+ ],
+ "MSG_SENDQUEST": [
+  47316888
+ ],
+ "MSG_SENDYESNOREPLY": [
+  45370904,
+  45370952
+ ],
+ "MSG_SEPIDIOUSARRIVAL": [
+  45972712
+ ],
+ "MSG_SERVERTUTORIALCOMMAND": [
+  47409792,
+  47409856,
+  47409904,
+  47409952
+ ],
+ "MSG_SERVER_PROCESS_RUNNING": [
+  47422448,
+  47422504
+ ],
+ "MSG_SETBASICCHATCHANNELPUBLIC": [
+  45974856
+ ],
+ "MSG_SETDECKNAME": [
+  48685576
+ ],
+ "MSG_SETDONTALLOWFRIENDFINDERCODES": [
+  45974728
+ ],
+ "MSG_SETFRIENDLYPLAYER": [
+  46765864,
+  46785128
+ ],
+ "MSG_SETGROUPQUEST": [
+  45891120
+ ],
+ "MSG_SETHOUSESIGN": [
+  46412920
+ ],
+ "MSG_SETHOUSETELEPORTER": [
+  46420624
+ ],
+ "MSG_SETHOUSINGPALETTE": [
+  46402576,
+  46446552
+ ],
+ "MSG_SETINVISIBLETOFRIENDS": [
+  45452568,
+  45974136
+ ],
+ "MSG_SETMUSICLOOP": [
+  46426056
+ ],
+ "MSG_SETNEXTTRAIN": [
+  46318120,
+  46483336
+ ],
+ "MSG_SETSKINTONEMESSAGE": [
+  45236824
+ ],
+ "MSG_SETSTOREDMOUNT": [
+  44572296,
+  44572376,
+  45047600,
+  45047720,
+  45522520,
+  45522592,
+  45781704,
+  45781792,
+  46263088,
+  46377800,
+  46377840,
+  46794704,
+  46794792
+ ],
+ "MSG_SETTILEWALLPAPER": [
+  46317960,
+  46318040,
+  46473416,
+  46473624,
+  46473696
+ ],
+ "MSG_SHAREDBANKDELETEREAGENTORPETSNACK": [
+  44890928
+ ],
+ "MSG_SHOPBUYREQUEST": [
+  46004376,
+  46007632
+ ],
+ "MSG_SHOPLIST": [
+  47348264
+ ],
+ "MSG_SHOPSELLREQUEST": [
+  45997144,
+  45999472,
+  46007872
+ ],
+ "MSG_SHOWCASEDSTOREITEMINFO": [
+  45875648
+ ],
+ "MSG_SIGILSPELL": [
+  48600272,
+  48600312
+ ],
+ "MSG_SOCIALKIOSKREQUEST": [
+  46740552,
+  46741672
+ ],
+ "MSG_SPLITQUANTITY": [
+  47391144
+ ],
+ "MSG_STARTHOUSINGGAME": [
+  46391904,
+  46397496
+ ],
+ "MSG_STARTRIDE": [
+  46503432
+ ],
+ "MSG_STARTTRAIN": [
+  46480488
+ ],
+ "MSG_START_CLIENT_PROCESS": [
+  47422536,
+  47422584,
+  47423968,
+  47424056
+ ],
+ "MSG_START_SERVER_PROCESS": [
+  47422296
+ ],
+ "MSG_STITCHITEMS": [
+  46680240
+ ],
+ "MSG_STITCHMOUNTS": [
+  46560832
+ ],
+ "MSG_STOPINTERACTIVEMUSICLOOP": [
+  46424896,
+  46426104
+ ],
+ "MSG_SUBOPTIMAL_BRACKET_RESPONSE": [
+  45826920,
+  45826960
+ ],
+ "MSG_SWITCHACTIVEQUEST": [
+  46646144
+ ],
+ "MSG_SWITCHTOPET": [
+  45443744,
+  45444024,
+  45444048,
+  45444864
+ ],
+ "MSG_SandboxMessage": [
+  46676928,
+  46676976
+ ],
+ "MSG_Script": [
+  47302784,
+  47302808
+ ],
+ "MSG_SeamstressOpen": [
+  48732928,
+  48732968
+ ],
+ "MSG_Select_Badge": [
+  47300320,
+  47300352,
+  47336408,
+  47336632,
+  47336808
+ ],
+ "MSG_SellFishOpen": [
+  48738792,
+  48738832
+ ],
+ "MSG_SellModifier": [
+  45639800,
+  45639832
+ ],
+ "MSG_SendBlob": [
+  48760040,
+  48760072,
+  48761968,
+  48762008
+ ],
+ "MSG_SendChatCode": [
+  47361448,
+  47361488
+ ],
+ "MSG_SendFriendFinderCode": [
+  46893288,
+  46893336
+ ],
+ "MSG_SendGUIMessage": [
+  48738384,
+  48738448
+ ],
+ "MSG_SendGoal": [
+  47306432,
+  47306464,
+  47306584
+ ],
+ "MSG_SendHousingObjectStates": [
+  48760088,
+  48760136
+ ],
+ "MSG_SendInteractOptions": [
+  48734784,
+  48734832
+ ],
+ "MSG_SendNPCOptions": [
+  47298944,
+  47298976
+ ],
+ "MSG_SendQuest": [
+  47306280,
+  47306312
+ ],
+ "MSG_SendTalentDataCSR": [
+  45005456,
+  45005496
+ ],
+ "MSG_SendTrivia": [
+  46104768,
+  46104800
+ ],
+ "MSG_SepidiousArrival": [
+  48739576,
+  48739624
+ ],
+ "MSG_ServerError": [
+  47299736,
+  47299768
+ ],
+ "MSG_ServerInfo": [
+  46899968,
+  46900008
+ ],
+ "MSG_ServerInfo2": [
+  46900072,
+  46900224
+ ],
+ "MSG_ServerList": [
+  47296776,
+  47296808,
+  47323848,
+  47323952,
+  47324088
+ ],
+ "MSG_ServerMessage": [
+  47296112,
+  47296144,
+  47314024
+ ],
+ "MSG_ServerMove": [
+  47297568,
+  47297600
+ ],
+ "MSG_ServerShutdown": [
+  47299784,
+  47299816
+ ],
+ "MSG_ServerTeleport": [
+  47291688,
+  47292376,
+  47292696,
+  47292768,
+  47297664,
+  47297696
+ ],
+ "MSG_ServerTransfer": [
+  47287664,
+  47287912,
+  47296944,
+  47296976
+ ],
+ "MSG_SetAtticID": [
+  46298200,
+  46298320
+ ],
+ "MSG_SetBGPolymorphLevel": [
+  48740544,
+  48740592
+ ],
+ "MSG_SetBasicChatChannelPublic": [
+  47361984,
+  47362032
+ ],
+ "MSG_SetDeckArchmastery": [
+  45259104,
+  48685712
+ ],
+ "MSG_SetDuelTimer": [
+  48598224,
+  48598296,
+  48600424,
+  48600464
+ ],
+ "MSG_SetElixirTimer": [
+  48700128,
+  48700256
+ ],
+ "MSG_SetFishingPlayers": [
+  45046120,
+  45046160
+ ],
+ "MSG_SetFriendlyPlayer": [
+  46758112,
+  46758160
+ ],
+ "MSG_SetGroupQuest": [
+  46759144,
+  46759184
+ ],
+ "MSG_SetHouseTeleporter": [
+  46326136,
+  46326184
+ ],
+ "MSG_SetHousingGameState": [
+  46391200,
+  46391248
+ ],
+ "MSG_SetInstanceFish": [
+  45045992,
+  45046032
+ ],
+ "MSG_SetPlanningPhaseTimer": [
+  48597200,
+  48597368,
+  48597440,
+  48597592,
+  48600056,
+  48600104
+ ],
+ "MSG_SetPlatformFriends": [
+  47352632
+ ],
+ "MSG_SetPlatformIgnore": [
+  47352656
+ ],
+ "MSG_SetRentalTimer": [
+  48694984,
+  48695112
+ ],
+ "MSG_SetResumeInstance": [
+  46894120,
+  46894168
+ ],
+ "MSG_SetST": [
+  48600328,
+  48600360
+ ],
+ "MSG_SetST2": [
+  48600376,
+  48600408
+ ],
+ "MSG_SetSigilSlot": [
+  46759008,
+  46759048
+ ],
+ "MSG_SetStatus": [
+  48600488,
+  48600528
+ ],
+ "MSG_SetTestRealmWatermark": [
+  46898304,
+  46898360
+ ],
+ "MSG_SetVolunteerFlag": [
+  46039480,
+  46039520,
+  46041024,
+  46041064
+ ],
+ "MSG_SharedBankDeleteReagentOrPetSnackConfirm": [
+  48730816,
+  48730888
+ ],
+ "MSG_ShopBuyConfirm": [
+  48729936,
+  48729976
+ ],
+ "MSG_ShopList": [
+  48729880,
+  48729920
+ ],
+ "MSG_ShopLoyaltyList": [
+  48732032,
+  48732080
+ ],
+ "MSG_ShopSellConfirm": [
+  48730000,
+  48730048
+ ],
+ "MSG_ShowClientGroupElixirPopup": [
+  48741880,
+  48741936
+ ],
+ "MSG_ShowClientMessageBox": [
+  48738104,
+  48738176
+ ],
+ "MSG_ShowCombatUI": [
+  48596800,
+  48596920,
+  48599992,
+  48600032
+ ],
+ "MSG_ShowFishingCast": [
+  45045864,
+  45045904
+ ],
+ "MSG_ShowGUI": [
+  48738272,
+  48738312
+ ],
+ "MSG_ShowPetCard": [
+  48600216,
+  48600256
+ ],
+ "MSG_ShowcasedStoreItemInfo": [
+  45876952,
+  48712032,
+  48738616,
+  48738664
+ ],
+ "MSG_SocialControl": [
+  46759456,
+  46759496
+ ],
+ "MSG_SocialKioskRequest": [
+  46741800,
+  46741848
+ ],
+ "MSG_SpellList": [
+  48727600,
+  48727640
+ ],
+ "MSG_SpellTrainComplete": [
+  45605112,
+  45605160
+ ],
+ "MSG_SplashEnabled": [
+  46856440,
+  46897200,
+  46897248
+ ],
+ "MSG_StartCharacterList": [
+  47296392,
+  47296432
+ ],
+ "MSG_StartHousingGame": [
+  46391120,
+  46391176
+ ],
+ "MSG_StartRide": [
+  46503664,
+  46503752
+ ],
+ "MSG_StartStagedCinematic": [
+  48734912,
+  48734960
+ ],
+ "MSG_StartTrain": [
+  46323440,
+  46323480
+ ],
+ "MSG_StitchItemsConfirm": [
+  48733208,
+  48733256
+ ],
+ "MSG_StitchMountsConfirm": [
+  48733280,
+  48733328
+ ],
+ "MSG_StopInteractiveMusicLoop": [
+  46430440,
+  46430496
+ ],
+ "MSG_StorageClientAdd": [
+  48639680,
+  48639840,
+  48731192,
+  48731240
+ ],
+ "MSG_StorageClientRemove": [
+  48639928,
+  48639952,
+  48731264,
+  48731312
+ ],
+ "MSG_SubmitCombatSigils": [
+  46893528,
+  46893592
+ ],
+ "MSG_SubscriberOnlyItems": [
+  48670200
+ ],
+ "MSG_SwitchGotoCommons": [
+  46324792,
+  46324840
+ ],
+ "MSG_SwitchToPet": [
+  46896496,
+  46896536
+ ],
+ "MSG_TEAMUPREMOVEPLAYER": [
+  46054136
+ ],
+ "MSG_TELEPORTTOSTART": [
+  45444104,
+  45444176,
+  45444904
+ ],
+ "MSG_TIEREDSPELLDOPREPFORMP": [
+  46080384
+ ],
+ "MSG_TIEREDSPELLREFUND": [
+  46083848
+ ],
+ "MSG_TIEREDSPELLREFUNDFORMP": [
+  46085680
+ ],
+ "MSG_TIEREDSPELLUPGRADE": [
+  46077808
+ ],
+ "MSG_TOURNAMENTLOOTROLLINFO": [
+  46846184
+ ],
+ "MSG_TOURNAMENTLOOTROLLRESPONSE": [
+  46094008
+ ],
+ "MSG_TRADE_CHANGE_ITEM": [
+  46096840,
+  46096920
+ ],
+ "MSG_TRADE_CREATE": [
+  46096416,
+  48720592
+ ],
+ "MSG_TRADE_ITEM": [
+  47383000,
+  47383048
+ ],
+ "MSG_TRADE_JOIN_STATUS": [
+  45459712,
+  45464376,
+  46096520,
+  48720736
+ ],
+ "MSG_TRADE_MONEY": [
+  47383032
+ ],
+ "MSG_TRADE_READY_STATUS": [
+  46096592,
+  46096648,
+  48720856
+ ],
+ "MSG_TRAIN": [
+  47980184
+ ],
+ "MSG_TRANSFER_INSTANCE": [
+  45927592
+ ],
+ "MSG_TRANSFER_REALMS": [
+  45927568,
+  47426240
+ ],
+ "MSG_TRASHINVENTORYITEM": [
+  45384768,
+  45475608,
+  45497128,
+  45758072,
+  47382912
+ ],
+ "MSG_TREASUREBUY": [
+  46102816
+ ],
+ "MSG_TREASURESHOPLIST": [
+  47348280
+ ],
+ "MSG_TeamUpAddPlayerToClient": [
+  46054992,
+  46055040
+ ],
+ "MSG_TeamUpFailed": [
+  48741664,
+  48741704
+ ],
+ "MSG_TeamUpRemovePlayerFromClient": [
+  46055072,
+  46055128
+ ],
+ "MSG_TeamUpTeleportPlayer": [
+  46055168,
+  46055216
+ ],
+ "MSG_TeleportedToDeletedLot": [
+  46323808,
+  46323864
+ ],
+ "MSG_TieredSpellDoPrepForMPResp": [
+  46062480,
+  46062536,
+  46079592
+ ],
+ "MSG_TieredSpellDoPrepForMPResponse": [
+  46079640
+ ],
+ "MSG_TieredSpellRefundForMPResp": [
+  46070592
+ ],
+ "MSG_TieredSpellRefundForMPResponse": [
+  46070640
+ ],
+ "MSG_TieredSpellRefundResponse": [
+  46062392,
+  46062448,
+  46079512,
+  46079560
+ ],
+ "MSG_TieredSpellUpgradeResp": [
+  46070512,
+  46079432
+ ],
+ "MSG_TieredSpellUpgradeResponse": [
+  46062304,
+  46062360,
+  46070560,
+  46079480
+ ],
+ "MSG_TimedAccessPasses": [
+  46893456,
+  46893504
+ ],
+ "MSG_TournamentLootRollInfo": [
+  48630272,
+  48630320
+ ],
+ "MSG_TournamentLootRollResult": [
+  48732504,
+  48732560
+ ],
+ "MSG_TournamentUpdate": [
+  48629840,
+  48629880
+ ],
+ "MSG_TradeChangeItem": [
+  48736624,
+  48736688
+ ],
+ "MSG_TradeChangeMoney": [
+  48736728,
+  48736808
+ ],
+ "MSG_TradeJoinRequest": [
+  48736464
+ ],
+ "MSG_TradeJoinStatus": [
+  48736536,
+  48736584
+ ],
+ "MSG_TradeReadyStatus": [
+  48736832,
+  48736880
+ ],
+ "MSG_TradeRequest": [
+  48736512
+ ],
+ "MSG_TradeResult": [
+  48736904,
+  48736960
+ ],
+ "MSG_TransferCharResponse": [
+  47301416
+ ],
+ "MSG_TransferChar_Rsp": [
+  47301456
+ ],
+ "MSG_Transfer_Instance": [
+  45927296
+ ],
+ "MSG_Transfer_Realms": [
+  45927232,
+  47300432,
+  47300464
+ ],
+ "MSG_TreasureBuyConfirm": [
+  48730144,
+  48730192
+ ],
+ "MSG_TreasureShopList": [
+  48730072,
+  48730120
+ ],
+ "MSG_TutorialEvent": [
+  48737744,
+  48737784
+ ],
+ "MSG_Tutorials": [
+  47300728,
+  47300760
+ ],
+ "MSG_UNLOCKPETTALENT": [
+  46108624
+ ],
+ "MSG_UNLOCKSOCKETS": [
+  45516704
+ ],
+ "MSG_UNLOCKTRIGGERDATA": [
+  46755984,
+  46757272
+ ],
+ "MSG_UNSOCKETJEWELREQUEST": [
+  45513952
+ ],
+ "MSG_UNSTITCHITEMS": [
+  46680328
+ ],
+ "MSG_UPDATEAFTERCOMBATDANCE": [
+  44597272
+ ],
+ "MSG_UPDATECLIENTPLATFORM": [
+  47432096
+ ],
+ "MSG_UPDATEDISABLECROSSPLAY": [
+  45975560,
+  45975624,
+  46849640,
+  46849712
+ ],
+ "MSG_UPDATEHOUSINGOBJECT": [
+  46316960
+ ],
+ "MSG_UPDATEHOUSINGPET": [
+  46407200
+ ],
+ "MSG_UPDATEITEMSPELLEXCLUSIONLIST": [
+  45353568
+ ],
+ "MSG_UPDATEPRIVACYOPTIONS": [
+  45973872
+ ],
+ "MSG_UPDATEREALLOWENDORSEMENT": [
+  45976752
+ ],
+ "MSG_UPDATEREMEMBERLASTREALM": [
+  45975032
+ ],
+ "MSG_UPDATESHOWPVPOPTION": [
+  45975736
+ ],
+ "MSG_UPDATETEAMUPREADY": [
+  46054808
+ ],
+ "MSG_UPDATETELEPORTEFFECT": [
+  46938784
+ ],
+ "MSG_UPDATETRAIN": [
+  46480736,
+  46481192,
+  46481496
+ ],
+ "MSG_UPDATETUTORIALTIPLOG": [
+  46817024,
+  46817104
+ ],
+ "MSG_UPDATEUSERHIDDENQUESTS": [
+  45905632
+ ],
+ "MSG_UPDATEVOLUNTEERINFO": [
+  46053168
+ ],
+ "MSG_USECHATCODE": [
+  45402504
+ ],
+ "MSG_USEFRIENDFINDERCODE": [
+  45403280
+ ],
+ "MSG_USEPETADVENTUREPOWER": [
+  45251344
+ ],
+ "MSG_USEPOTION": [
+  45443672
+ ],
+ "MSG_USERECIPE": [
+  45304272
+ ],
+ "MSG_USER_AUTHEN": [
+  47327928,
+  47329472
+ ],
+ "MSG_USER_AUTHEN_V3": [
+  47328704,
+  47330072
+ ],
+ "MSG_USER_VALIDATE": [
+  47328856,
+  47329328
+ ],
+ "MSG_UnequipSocketedJewel": [
+  48636864,
+  48637032,
+  48641792,
+  48641960
+ ],
+ "MSG_UnlockPetTalent": [
+  46896864,
+  46896912
+ ],
+ "MSG_UnlockSocketsConfirm": [
+  45517560,
+  45517608
+ ],
+ "MSG_UnlockTriggerData": [
+  46759840,
+  46759888
+ ],
+ "MSG_UnstitchOpen": [
+  48733760,
+  48733800
+ ],
+ "MSG_UpdateAdventurePowerCooldown": [
+  48741504,
+  48741560
+ ],
+ "MSG_UpdateAfterCombatDance": [
+  46894936,
+  46894992
+ ],
+ "MSG_UpdateArchmastery": [
+  48729104,
+  48729152
+ ],
+ "MSG_UpdateArenaPoints": [
+  48728408,
+  48728456
+ ],
+ "MSG_UpdateAtticCount": [
+  46298488,
+  46298624
+ ],
+ "MSG_UpdateBankLimit": [
+  48640512
+ ],
+ "MSG_UpdateCantripXP": [
+  48741808,
+  48741856
+ ],
+ "MSG_UpdateClassProjectButton": [
+  48740264,
+  48740320
+ ],
+ "MSG_UpdateClassProjectPlayerProgress": [
+  48740440,
+  48740504
+ ],
+ "MSG_UpdateClassProjectStatus": [
+  48740352,
+  48740408
+ ],
+ "MSG_UpdateCollectedEssences": [
+  48597656,
+  48597784,
+  48600136,
+  48600184
+ ],
+ "MSG_UpdateCombatParticipant": [
+  48599384,
+  48599432
+ ],
+ "MSG_UpdateCustomEmotes": [
+  48739944,
+  48739992
+ ],
+ "MSG_UpdateDuelTimer": [
+  48595928,
+  48595976,
+  48599656,
+  48599696
+ ],
+ "MSG_UpdateEquipmentSets": [
+  48637648,
+  48637816
+ ],
+ "MSG_UpdateEventCurrency1": [
+  48728088,
+  48728136
+ ],
+ "MSG_UpdateEventCurrency2": [
+  48728168,
+  48728216
+ ],
+ "MSG_UpdateExtraInventory": [
+  48739864,
+  48739912
+ ],
+ "MSG_UpdateFishingXP": [
+  45046376,
+  45046416,
+  48728800,
+  48728848
+ ],
+ "MSG_UpdateFriendlyWorld": [
+  46758360,
+  46758408
+ ],
+ "MSG_UpdateGardeningXP": [
+  48728664,
+  48728712
+ ],
+ "MSG_UpdateGender": [
+  48738472,
+  48738512
+ ],
+ "MSG_UpdateGoal": [
+  47306616
+ ],
+ "MSG_UpdateGold": [
+  48728032,
+  48728072
+ ],
+ "MSG_UpdateGuildName": [
+  46760200,
+  46760248
+ ],
+ "MSG_UpdateGuildUnlockTrigger": [
+  46759912,
+  46759968
+ ],
+ "MSG_UpdateHealth": [
+  48724280,
+  48724320,
+  48727776,
+  48727816
+ ],
+ "MSG_UpdateHousingPet": [
+  46323168,
+  46323216
+ ],
+ "MSG_UpdateIslandSpace": [
+  48733616,
+  48733664
+ ],
+ "MSG_UpdateItemSpellExclusionList": [
+  48729448,
+  48729504
+ ],
+ "MSG_UpdateLoyaltyPurchase": [
+  45992800,
+  45993008,
+  45995352,
+  45995408
+ ],
+ "MSG_UpdateMana": [
+  48727840,
+  48727880
+ ],
+ "MSG_UpdateMaximumHousingItems": [
+  46323352,
+  46323408
+ ],
+ "MSG_UpdateMonsterMagicXP": [
+  48728872,
+  48728920
+ ],
+ "MSG_UpdateMuseumExhibit": [
+  46760352,
+  46760400
+ ],
+ "MSG_UpdateOverflowXP": [
+  48729032,
+  48729080
+ ],
+ "MSG_UpdatePetBillboard": [
+  46894792,
+  46894840
+ ],
+ "MSG_UpdatePhotoFilters": [
+  46899872,
+  46899920
+ ],
+ "MSG_UpdatePipConversion": [
+  48727960,
+  48728008
+ ],
+ "MSG_UpdatePotions": [
+  48735456,
+  48735496
+ ],
+ "MSG_UpdatePowerPip": [
+  48727896,
+  48727936
+ ],
+ "MSG_UpdatePurchasedCharacterSlots": [
+  47301544,
+  47301592
+ ],
+ "MSG_UpdatePvPCurrency": [
+  48728248,
+  48728296
+ ],
+ "MSG_UpdatePvPTourneyCurrency": [
+  48728320,
+  48728376
+ ],
+ "MSG_UpdateQuantity": [
+  47390912,
+  47391056
+ ],
+ "MSG_UpdateResumeInstanceTime2": [
+  46894192,
+  46894248
+ ],
+ "MSG_UpdateRitualObject": [
+  44576072,
+  44576112
+ ],
+ "MSG_UpdateSchool": [
+  48727712,
+  48727752
+ ],
+ "MSG_UpdateShadowPipRating": [
+  48728952,
+  48729000
+ ],
+ "MSG_UpdateSubscriberBenefitFlags": [
+  46894592,
+  46894672
+ ],
+ "MSG_UpdateTSDonePrepForMP": [
+  46795960
+ ],
+ "MSG_UpdateTSDonePrepforMP": [
+  46795904
+ ],
+ "MSG_UpdateTSMarkedAsUntrained": [
+  46795992,
+  46796048
+ ],
+ "MSG_UpdateTeamUpReady": [
+  46055312,
+  46055352
+ ],
+ "MSG_UpdateTeleportEffect": [
+  48740016,
+  48740064
+ ],
+ "MSG_UpdateTrain": [
+  46323240,
+  46323280
+ ],
+ "MSG_UpdateTraining": [
+  48728536,
+  48728576
+ ],
+ "MSG_UpdateTutorialTipLog": [
+  46816848,
+  46816992
+ ],
+ "MSG_UpdateXP": [
+  48727656,
+  48727696
+ ],
+ "MSG_UpdateZoneCounter": [
+  47297136,
+  47297176
+ ],
+ "MSG_UpdateZoneTimer": [
+  47300488,
+  47300520
+ ],
+ "MSG_UseFriendFinderCodeResponse": [
+  46845400,
+  46893368,
+  46893424
+ ],
+ "MSG_UseRecipe": [
+  48734992,
+  48735032
+ ],
+ "MSG_UserAdmitInd": [
+  47296336,
+  47296368,
+  47319608,
+  47319832,
+  47319976,
+  47320104,
+  47320232,
+  47320296
+ ],
+ "MSG_UserAuthenRsp": [
+  47296224,
+  47296256
+ ],
+ "MSG_UserValidateRsp": [
+  47296280,
+  47296312,
+  47318184
+ ],
+ "MSG_VISITGUILDHOUSE": [
+  44550360,
+  46755248,
+  46755456,
+  46755632,
+  46757352,
+  46757416,
+  46785992
+ ],
+ "MSG_VOLUNTEERREQUEST": [
+  46040624,
+  46040920
+ ],
+ "MSG_Visibility": [
+  47420032,
+  47420176,
+  47420208,
+  47420352
+ ],
+ "MSG_VisitGuildHouse": [
+  46759520,
+  46759568
+ ],
+ "MSG_VolunteerRequest": [
+  46039416,
+  46039456
+ ],
+ "MSG_WHIRLYBURLYMESSAGE": [
+  46512240,
+  46520808,
+  46520880,
+  46522688,
+  46544848,
+  46545424,
+  46545480,
+  46545584,
+  46545952,
+  46547880,
+  46552720,
+  46553032,
+  46553208
+ ],
+ "MSG_WORLDTELEPORTREQUEST": [
+  46107432,
+  46107488
+ ],
+ "MSG_WebCharacterInfo": [
+  47296512,
+  47296552
+ ],
+ "MSG_WhirlyBurlyMessage": [
+  46515704,
+  46518848,
+  46519240,
+  46519576
+ ],
+ "MSG_WhirlyBurlyOpenKiosk": [
+  48741728,
+  48741776
+ ],
+ "MSG_WizBang": [
+  47297528,
+  47297552,
+  47403064,
+  47403096
+ ],
+ "MSG_WizGameStats": [
+  48599320,
+  48599360
+ ],
+ "MSG_WorldTeleportList": [
+  48735928,
+  48735976
+ ],
+ "MSG_ZONEEVENTTIMEREXPIRED": [
+  47300696
+ ],
+ "MSG_ZONEHOP": [
+  46857320
+ ],
+ "MSG_ZONETRANSFERACK": [
+  47287288,
+  47307816
+ ],
+ "MSG_ZONETRANSFERNACK": [
+  47287112
+ ],
+ "MSG_Zombie_Player": [
+  47300024,
+  47300056
+ ],
+ "MSG_ZoneClusterInfo": [
+  46897400,
+  46897528
+ ],
+ "MSG_ZoneEventTimerExpired": [
+  47300656
+ ],
+ "MSG_ZoneGateList": [
+  48736000,
+  48736040
+ ],
+ "MSG_ZoneTransfer": [
+  47286352,
+  47286504,
+  47286768,
+  47286816,
+  47286976,
+  47297000,
+  47297032
+ ],
+ "MSG_ZoneTransferRequest": [
+  47286632,
+  47287024,
+  47287328,
+  47287400,
+  47297056,
+  47297112
+ ]
+}
