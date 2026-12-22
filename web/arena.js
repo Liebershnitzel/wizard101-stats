@@ -21,9 +21,10 @@ const SCHOOL_IDS = {
   6: "Death", 7: "Balance", 8: "Star", 9: "Sun", 10: "Moon", 11: "Shadow",
 };
 const SCHOOL_ART = new Set(["fire", "ice", "storm", "life", "death"]);
+const SCHOOL_SVG = new Set(["myth", "balance", "shadow", "star", "sun", "moon"]);
 const SCHOOL_GLYPH = {
-  fire: "F", ice: "I", storm: "S", myth: "Y", life: "L", death: "D",
-  balance: "B", shadow: "◆", star: "★", sun: "☼", moon: "☾",
+  fire: "F", ice: "I", storm: "S", myth: "M", life: "L", death: "D",
+  balance: "B", shadow: "S", star: "★", sun: "☼", moon: "☾",
 };
 const CLASSIC_CARD_ART = new Set([
   "fire-cat", "storm-shark", "helephant", "blizzard", "sunbird", "banshee", "centaur", "phoenix",
@@ -54,6 +55,9 @@ const schoolBadge = school => {
   const s = schoolName(school);
   const key = s.toLowerCase();
   if (SCHOOL_ART.has(key)) return `<img src="art/${key}.webp" alt="${escapeHTML(s)}">`;
+  if (SCHOOL_SVG.has(key)) {
+    return `<span class="school-crest sc-${key}" aria-label="${escapeHTML(s)}">${icon(`sch-${key}`)}</span>`;
+  }
   const glyph = SCHOOL_GLYPH[key] || "?";
   return `<span class="school-crest sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}" aria-label="${escapeHTML(s)}">${glyph}</span>`;
 };
@@ -349,25 +353,28 @@ function activeCard() {
 
 function updateTopbar() {
   const titleEl = $("battle-title");
+  const statusEl = $("battle-status");
   const dotEl = $("status-dot");
   const txtEl = $("status-text");
-  const modeEl = $("mode-badge");
   if (isLiveMode()) {
-    const d = liveSnap.duel;
-    titleEl.textContent = "Overall Battle";
+    const { d, enemies } = liveContext();
+    const lead = enemies.find(e => e.is_boss) || enemies[0];
+    titleEl.textContent = lead?.name || "Active Duel";
+    const parts = [];
+    if (d.is_pvp) parts.push("PvP");
+    if (d.phase_name) parts.push(d.phase_name);
+    statusEl.hidden = false;
     dotEl.className = "status-dot live";
-    txtEl.textContent = d.phase_name ? `Live · ${d.phase_name}` : "Live · Auto-calculated";
-    modeEl.textContent = d.is_pvp ? "Live PvP" : "Live monitor";
+    txtEl.textContent = parts.length ? parts.join(" · ") : "Live duel";
   } else if (waitingMsg) {
-    titleEl.textContent = "Overall Battle";
+    titleEl.textContent = standaloneBattle.enemies[0]?.name || "Practice Duel";
+    const humanMsg = /^no data yet$/i.test(waitingMsg.trim()) ? "Waiting for live duel" : waitingMsg;
+    statusEl.hidden = false;
     dotEl.className = "status-dot waiting";
-    txtEl.textContent = waitingMsg;
-    modeEl.textContent = "Auto stats";
+    txtEl.textContent = humanMsg;
   } else {
-    titleEl.textContent = "Overall Battle";
-    dotEl.className = "status-dot";
-    txtEl.textContent = "Auto-calculated";
-    modeEl.textContent = "Auto stats";
+    titleEl.textContent = standaloneBattle.enemies[0]?.name || "Practice Duel";
+    statusEl.hidden = true;
   }
 }
 
@@ -468,10 +475,49 @@ function bindTargetHandlers() {
 
 function tierText(tier) {
   const map = {
-    decoded: "Decoded", template: "Template", inferred: "Inferred",
-    unvalidated: "Assumed", unsupported: "Unsupported",
+    decoded: "Live", template: "Template", inferred: "Inferred",
+    unvalidated: "Assumed", assumed: "Assumed", unsupported: "Unsupported", conflict: "Conflict",
   };
   return map[String(tier || "").toLowerCase()] || "Auto";
+}
+
+function renderTier(tier) {
+  const key = String(tier || "").toLowerCase();
+  const label = escapeHTML(tierText(key));
+  if (key === "unsupported" || key === "conflict" || key === "assumed" || key === "unvalidated") {
+    return `<span class="tier-pill ${escapeHTML(key)}">${label}</span>`;
+  }
+  return `<span class="tier-text ${escapeHTML(key)}">${label}</span>`;
+}
+
+function cleanStepNote(note) {
+  if (!note) return "";
+  let text = String(note).trim();
+  const noise = [
+    /^caster charm matched (original|card|damage) spell school$/i,
+    /^target ward matched (final|damage) spell school$/i,
+    /^caster aura$/i,
+    /^target aura$/i,
+  ];
+  if (noise.some(re => re.test(text))) return "";
+  text = text
+    .replace(/raw\s+([0-9.]+)%\s*->\s*effective\s+([0-9.]+)%/i, (_, raw, eff) =>
+      `${trimNumber(raw, 1)}% → ${trimNumber(eff, 1)}% after curve`)
+    .replace(/->/g, "→")
+    .replace(/(\d+\.\d{2,})%/g, (_, num) => `${trimNumber(num, 1)}%`);
+  return text;
+}
+
+function resolveTargetName(idOrGid, fallbackName) {
+  if (fallbackName) return fallbackName;
+  const participants = liveSnap?.duel?.participants;
+  if (Array.isArray(participants)) {
+    const key = typeof idOrGid === "number" ? `0x${idOrGid.toString(16)}` : String(idOrGid || "");
+    const found = participants.find(p => beliefKey(p) === key || (p.gid && p.gid === idOrGid) || p.name === key);
+    if (found?.name) return found.name;
+  }
+  if (typeof idOrGid === "number") return `0x${idOrGid.toString(16)}`;
+  return String(idOrGid || "Target");
 }
 
 function liveBranchesHTML(f) {
@@ -558,11 +604,10 @@ function renderLiveAnalysis(card, ctx) {
     <small>${schoolBadge(card.school)}${escapeHTML(card.school)} <b>&middot;</b> ${card.cost} pip${card.cost === 1 ? "" : "s"}${famTxt}</small></span>${icon("magnifier")}`;
 
   if (!tp || !tp.supported) {
-    const reason = tp?.unsupported_reason || "This spell family is not yet modeled for exact damage.";
+    const reason = tp?.unsupported_reason || "This spell's mechanics aren't modeled yet.";
     $("forecast").innerHTML = `<p class="stamp">${escapeHTML(FAMILY_LABEL[tp?.spell_type || card.spellType] || "Unsupported")}</p>
-      <div class="unsupported-box">${escapeHTML(reason)}</div>
-      <div class="confidence">Go engine &middot; Tier: Unsupported</div>`;
-    $("results").innerHTML = `<p class="footnote">No pseudo-exact damage is fabricated for unsupported mechanics.</p>`;
+      <div class="unsupported-box">${escapeHTML(reason)}</div>`;
+    $("results").innerHTML = `<p class="footnote">Exact forecast isn't available for this spell yet.</p>`;
     return;
   }
 
@@ -579,7 +624,12 @@ function renderLiveAnalysis(card, ctx) {
   const second = isHeal
     ? `${probabilityText((tp.accuracy || 0) / 100)} accuracy`
     : `${probabilityText(tp.kill_probability || 0)} lethal after accuracy`;
-  const sourceLine = `Go engine &middot; ${tierText(tier)} stats${tp.critical_chance ? ` &middot; ${probabilityText(tp.critical_chance)} crit` : ""}`;
+  const metaParts = [];
+  if (tier === "inferred") metaParts.push("Inferred enemy stats");
+  else if (tier === "template") metaParts.push("Template enemy stats");
+  else if (tier === "unvalidated" || tier === "assumed") metaParts.push("Assumed enemy stats");
+  if (tp.critical_chance) metaParts.push(`${trimNumber(tp.critical_chance * 100, 1)}% crit`);
+  const sourceLine = metaParts.join(" &middot; ");
 
   $("forecast").innerHTML = `<p class="stamp">${stamp}</p>
     <div class="damage">${icon("spark")}${range([tp.min, tp.max])}${icon("spark")}</div>
@@ -588,7 +638,7 @@ function renderLiveAnalysis(card, ctx) {
       <span class="divider"></span><span>${second}</span></div>
     <div class="odds"><span>Expected <b>${int(tp.expected_damage || 0)}</b></span>
       <span>${isHeal ? "Crit chance" : "On-hit lethal"} <b>${probabilityText(isHeal ? (tp.critical_chance || 0) : koHit)}</b> &middot; acc ${percentText(tp.accuracy || 0)}</span></div>
-    <div class="confidence" title="${escapeHTML(allNotes)}">${sourceLine}</div>
+    ${sourceLine ? `<div class="confidence" title="${escapeHTML(allNotes)}">${sourceLine}</div>` : ""}
     ${short ? `<div class="notice">Preview only &middot; Need ${short} more pip${short > 1 ? "s" : ""}</div>` : ""}`;
 
   const row = (name, change, val, cls = "") => `<div class="calc-row ${cls}"><span>${name}</span><span>${change}</span><span>${val}</span></div>`;
@@ -604,7 +654,8 @@ function renderLiveAnalysis(card, ctx) {
         const hi = highB?.steps?.[idx];
         const pct = typeof st.factor === "number" ? (st.factor - 1) * 100 : 0;
         const col = pct > 0 ? "up" : pct < 0 ? "down" : "";
-        body += row(`${escapeHTML(titleCase(st.name))}${st.note ? `<sub>${escapeHTML(st.note)}</sub>` : ""}`,
+        const note = cleanStepNote(st.note);
+        body += row(`${escapeHTML(titleCase(st.name))}${note ? `<sub>${escapeHTML(note)}</sub>` : ""}`,
           st.add ? `+${int(st.add)}` : (pct ? `<span class="${col}">&times;${(1 + pct / 100).toFixed(2)}</span>` : "&mdash;"),
           range([st.after ?? st.before ?? 0, hi?.after ?? st.after ?? 0]));
       });
@@ -617,27 +668,42 @@ function renderLiveAnalysis(card, ctx) {
   } else {
     const pStats = player.stats || {};
     const tBel = targetP ? findBelief(liveSnap, targetP) : null;
-    const infRes = tp.inferred_resist ? formatCandidateRanges(tp.inferred_resist) + "%" : "—";
-    const infFlat = tp.inferred_flat_resist ? formatCandidateRanges(tp.inferred_flat_resist) : "—";
-    const infBlk = tp.inferred_block ? formatCandidateRanges(tp.inferred_block) : "—";
+    const infRes = tp.inferred_resist?.informative ? `${formatCandidateRanges(tp.inferred_resist)}%` : "Not yet observed";
+    const infFlat = tp.inferred_flat_resist?.informative ? formatCandidateRanges(tp.inferred_flat_resist) : null;
+    const infBlk = tp.inferred_block?.informative ? formatCandidateRanges(tp.inferred_block) : null;
     const ledger = f.pierce || { start: 0, aura: 0, wards: 0, resist: 0, unused: 0 };
-    const rows = [
+    const combatantRows = [
       ["Health", int(player.hp), int(targetP?.hp || 0)],
       ["Damage / pierce", `${percentText(pStats.stat_damage || pStats.damage_pct || 0)} / ${percentText(pStats.stat_pierce || pStats.pierce || 0)}`, "&mdash;"],
       ["Crit / block rating", `${int(pStats.crit_rating || 0)} / ${int(pStats.block_rating || 0)}`, `${int(targetP?.stats?.crit_rating || 0)} / ${int(targetP?.stats?.block_rating || 0)}`],
-      ["Archmastery orb", player.archmastery ? `${player.archmastery.points}/${player.archmastery.max_points}` : "&mdash;", "&mdash;"],
-      [`Inferred ${tp.final_school || card.school} res`, "&mdash;", escapeHTML(infRes)],
-      ["Inferred flat res", "&mdash;", escapeHTML(infFlat)],
-      ["Inferred block", "&mdash;", escapeHTML(infBlk)],
-      ["Pierce ledger", `start ${percentText(ledger.start)}`, `unused ${percentText(ledger.unused)}`],
-      ["Pierce spent", `aura ${percentText(ledger.aura)}`, `w ${percentText(ledger.wards)} / r ${percentText(ledger.resist)}`],
-      ["Expected value", "&mdash;", int(tp.expected_damage || 0)],
-      ["Crit / multiplier", "&mdash;", `${probabilityText(tp.critical_chance || 0)} / &times;${trimNumber(tp.critical_multiplier || 2)}`],
-      ["Evidence tier", "&mdash;", `<span class="tier-pill ${escapeHTML(tier)}">${escapeHTML(tierText(tier))}</span>`],
     ];
-    $("results").innerHTML = `<div class="stats"><div class="calc-row small"><span>Battle stats</span><span>You</span><span>${escapeHTML(targetP?.name || "Target")}</span></div>
-      ${rows.map(r => `<div class="calc-row">${r.map(c => `<span>${c}</span>`).join("")}</div>`).join("")}</div>
-      <p class="footnote">Stats update automatically from decoded memory and observed hits${tBel ? ` (${tBel.observation_ids?.length || 0} obs recorded for target)` : ""}.</p>`;
+    if (player.archmastery) {
+      combatantRows.push(["Archmastery orb", `${player.archmastery.points}/${player.archmastery.max_points}`, "&mdash;"]);
+    }
+    const inferredRows = [
+      [`${tp.final_school || card.school} resist`, "&mdash;", escapeHTML(infRes)],
+    ];
+    if (infFlat) inferredRows.push(["Flat resist", "&mdash;", escapeHTML(infFlat)]);
+    if (infBlk) inferredRows.push(["Block rating", "&mdash;", escapeHTML(infBlk)]);
+    inferredRows.push(["Stat source", "&mdash;", renderTier(tier)]);
+
+    const pierceRows = [
+      ["Pierce", `start ${percentText(ledger.start)}`, `unused ${percentText(ledger.unused)}`],
+      ["Pierce spent", `aura ${percentText(ledger.aura)}`, `shields ${percentText(ledger.wards)} / res ${percentText(ledger.resist)}`],
+      ["Expected value", "&mdash;", int(tp.expected_damage || 0)],
+      ["Crit / multiplier", "&mdash;", `${trimNumber((tp.critical_chance || 0) * 100, 1)}% / &times;${trimNumber(tp.critical_multiplier || 2)}`],
+    ];
+    const renderRows = list => list.map(r => `<div class="calc-row">${r.map(c => `<span>${c}</span>`).join("")}</div>`).join("");
+    const hitCount = tBel?.observation_ids?.length || 0;
+    $("results").innerHTML = `<div class="stats">
+      <div class="calc-row small"><span>Combatants</span><span>You</span><span>${escapeHTML(targetP?.name || "Target")}</span></div>
+      ${renderRows(combatantRows)}
+      <div class="stats-group">Inferred target stats</div>
+      ${renderRows(inferredRows)}
+      <div class="stats-group">Pierce &amp; crit</div>
+      ${renderRows(pierceRows)}
+    </div>
+    ${hitCount ? `<p class="footnote">Narrowed from ${hitCount} observed hit${hitCount === 1 ? "" : "s"} on this target.</p>` : ""}`;
   }
 }
 
@@ -677,7 +743,7 @@ function updatePreview() {
       <b>&middot;</b> ${spell.cost} pip${spell.cost === 1 ? "" : "s"} <b>&middot;</b> ${spell.all ? "All enemies" : "Single"}</small></span>${icon("magnifier")}`;
   const lethal = r.lethalChanceOnHit;
   const verdict = lethal >= 0.999999 ? "Lethal on hit" : lethal ? "Possible KO" : `${range(r.remaining)} HP left`;
-  const src = r.source === "engine" ? "Go engine" : (r.source === "pending" ? "Calculating…" : "Offline fallback");
+  const offlineNote = r.source === "offline" ? `<div class="confidence">Offline estimate</div>` : "";
   $("forecast").innerHTML = `<p class="stamp">Estimated damage</p>
     <div class="damage">${icon("spark")}${range(r.normal)}${icon("spark")}</div>
     <div class="crit">${icon("bolt")} Critical: <b>${range(r.critical)}</b></div>
@@ -685,7 +751,7 @@ function updatePreview() {
       <span class="divider"></span><span>${probabilityText(r.accuracyAdjustedLethalChance)} lethal after accuracy</span></div>
     <div class="odds"><span>Five-roll KO <b>${r.kills}/${r.rolls}</b> = ${probabilityText(r.fiveRollKillProbability)}</span>
       <span>On-hit lethal <b>${probabilityText(lethal)}</b> &middot; acc ${percentText(r.accuracy)}</span></div>
-    <div class="confidence" title="${escapeHTML(r.notes.join(" "))}">${src} &middot; ${escapeHTML(tierText(r.evidenceTier || "template"))}</div>
+    ${offlineNote}
     ${r.missing ? `<div class="notice">Preview only &middot; Need ${r.missing} more pip${r.missing > 1 ? "s" : ""}</div>` : ""}`;
 
   const row = (name, change, value, style = "") => `<div class="calc-row ${style}"><span>${name}</span><span>${change}</span><span>${value}</span></div>`;
@@ -694,7 +760,8 @@ function updatePreview() {
       row("Base spell", "&mdash;", range([spell.low, spell.high])) +
       r.steps.map(({ name, percent, note, range: vals }) => {
         const col = percent === 0 ? "" : percent > 0 ? "up" : "down";
-        return row(`${escapeHTML(name)} ${percent ? `<span class="${col}">${signed(percent)}</span>` : "0%"}${note ? `<sub>${escapeHTML(note)}</sub>` : ""}`,
+        const cleaned = cleanStepNote(note);
+        return row(`${escapeHTML(name)} ${percent ? `<span class="${col}">${signed(percent)}</span>` : "0%"}${cleaned ? `<sub>${escapeHTML(cleaned)}</sub>` : ""}`,
           `<span class="${col}">&times;${(1 + percent / 100).toFixed(2)}</span>`, range(vals));
       }).join("") +
       row("Normal hit", "", range(r.normal), "total") +
@@ -702,19 +769,25 @@ function updatePreview() {
     $("results").innerHTML = html;
   } else {
     const l = r.pierceLedger;
-    const rows = [
+    const combatantRows = [
       ["Health", int(wizard.hp), int(enemy.hp)],
       ["Damage / pierce", `${percentText(wizard.damage)} / ${percentText(wizard.pierce)}`, "&mdash;"],
       [`${r.finalSchool || spell.school} resist`, "&mdash;", percentText(r.resist)],
       ["After pierce", "&mdash;", percentText(r.effectiveResist)],
       ["Shield after pierce", "&mdash;", percentText(r.effectiveShield)],
+    ];
+    const summaryRows = [
       ["Pierce ledger", `start ${percentText(l.start)}`, `unused ${percentText(l.unused)}`],
       ["Expected damage", "&mdash;", int(r.expectedDamage)],
       ["Five-roll KO", "&mdash;", `${probabilityText(r.fiveRollKillProbability)} (${r.kills}/${r.rolls})`],
     ];
-    $("results").innerHTML = `<div class="stats"><div class="calc-row small"><span>Battle stats</span><span>You</span><span>${escapeHTML(enemy.name)}</span></div>
-      ${rows.map(x => `<div class="calc-row">${x.map(c => `<span>${c}</span>`).join("")}</div>`).join("")}</div>
-      <p class="footnote">Connect to a live Wizard101 duel to decode stats and infer hidden enemy resist automatically.</p>`;
+    const renderRows = list => list.map(x => `<div class="calc-row">${x.map(c => `<span>${c}</span>`).join("")}</div>`).join("");
+    $("results").innerHTML = `<div class="stats">
+      <div class="calc-row small"><span>Combatants</span><span>You</span><span>${escapeHTML(enemy.name)}</span></div>
+      ${renderRows(combatantRows)}
+      <div class="stats-group">Forecast summary</div>
+      ${renderRows(summaryRows)}
+    </div>`;
   }
 }
 
@@ -757,13 +830,14 @@ async function openLog() {
     const dCls = hasDelta ? "delta-warn" : (ev.within_predicted === true ? "delta-ok" : "");
     const dTxt = ev.within_predicted === true ? "In range" : (hasDelta ? `${ev.delta_from_pred > 0 ? "+" : ""}${ev.delta_from_pred}` : "&mdash;");
     const tier = ev.inference_applied ? "inferred" : (ev.confidence || "assumed");
+    const targetName = resolveTargetName(ev.target_gid, ev.target_name);
     return `<tr>
       <td><b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}</small></td>
-      <td>${escapeHTML(ev.target_name || `0x${(ev.target_gid || 0).toString(16)}`)}</td>
+      <td>${escapeHTML(targetName)}</td>
       <td>${ev.observed_amount ? int(ev.observed_amount) : "&mdash;"}</td>
       <td>${pred}</td>
       <td class="${dCls}">${escapeHTML(dTxt)}</td>
-      <td><span class="tier-pill ${escapeHTML(tier)}">${escapeHTML(tierText(tier))}</span></td>
+      <td>${renderTier(tier)}</td>
     </tr>`;
   }).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--muted)">No combat hits recorded yet.</td></tr>`;
 
@@ -776,22 +850,27 @@ async function openLog() {
       }
     }
     const blk = b.block?.constrained ? formatCandidateRanges(b.block) : "&mdash;";
-    const status = b.evidence?.label === "conflict" ? "unsupported" : "inferred";
+    const status = b.evidence?.label === "conflict" ? "conflict" : "inferred";
+    const targetName = resolveTargetName(b.target_id, "");
     return `<tr>
-      <td><b>${escapeHTML(b.target_id)}</b></td>
+      <td><b>${escapeHTML(targetName)}</b></td>
       <td>${escapeHTML(sParts.join(" · ") || "—")}</td>
       <td>${blk}</td>
-      <td><span class="tier-pill ${status}">${status === "inferred" ? "Inferred" : "Conflict"}</span></td>
+      <td>${renderTier(status)}</td>
     </tr>`;
   }).join("") : `<tr><td colspan="4" style="text-align:center;color:var(--muted)">No enemy stats narrowed yet.</td></tr>`;
 
+  const exportBar = (events.length || beliefs.length)
+    ? `<div class="log-actions"><a class="gold-button" href="/api/infer/fixture" download="duel-oracle-log.json">Export battle log</a></div>`
+    : "";
+
   show("Battle log & inferred stats", `
-    <p class="intro">Observed hits are compared against predicted ranges automatically to narrow hidden enemy resist, flat resist, and block.</p>
+    <p class="intro">Compares actual hits against forecasts to narrow hidden enemy resist and block.</p>
     <h3>Observed vs. predicted</h3>
     <table class="log-table"><thead><tr><th>Event</th><th>Target</th><th>Observed</th><th>Predicted</th><th>Delta</th><th>Source</th></tr></thead><tbody>${eventRows}</tbody></table>
-    <h3>Auto-inferred enemy stats</h3>
+    <h3>Inferred enemy stats</h3>
     <table class="log-table"><thead><tr><th>Target</th><th>School resist / flat</th><th>Block</th><th>Status</th></tr></thead><tbody>${beliefRows}</tbody></table>
-    <div class="log-actions"><a class="gold-button" href="/api/infer/fixture" download="wizoracle-session-fixture.json">Export JSON Fixture</a></div>`, true);
+    ${exportBar}`, true);
 }
 
 function inspectSpell() {
@@ -828,24 +907,24 @@ function inspectSpell() {
 function explain() {
   const card = activeCard();
   if (!card) return;
-  show("How Duel Oracle calculates forecasts", `
-    <p><b>${escapeHTML(card.name)}</b> is evaluated by the canonical Go combat engine (<code>internal/combat</code>) using modern (2026 Darkmoor) Wizard101 mechanics and the game's integer pipeline order:</p>
+  show("How damage is calculated", `
+    <p><b>${escapeHTML(card.name)}</b> follows Wizard101's exact combat order:</p>
     <ul>
-      <li>Five equally spaced discrete base rolls plus Sun enchant (100% direct/drain, 50/50 hybrid DoT, split across pure DoT ticks and multi-hit sub-hits)</li>
-      <li>Card school governs gear damage curve (275% soft cap PvE default, overridden by live Duel constants), flat damage jewels, pierce, accuracy, and crit rating</li>
-      <li>Outgoing aura, oldest-first charms/prism blades/pierce charms, school-matched global bubble, and incoming target aura (positive protection pierced)</li>
-      <li>Unified newest-first (LIFO) target stack of traps, shields, prisms, and unpierceable absorbs (drains ignore absorbs), then flat resist and pierced percent resist</li>
-      <li>Post-prism final damage school governs target wards, resist, and block; critical and block roll independently (DoTs share cast-time crit; heals cannot be blocked)</li>
-      <li>Pierce allocation order: positive target aura, shields, then positive raw resist before the resist curve (unused pierce is discarded)</li>
+      <li>Five discrete base rolls plus Sun enchant (full on direct hits and drains, 50/50 on hybrid DoTs, split evenly across pure DoT ticks and multi-hit sub-hits)</li>
+      <li>Card school determines your gear damage curve, flat damage jewels, pierce, accuracy, and critical rating</li>
+      <li>Outgoing aura, oldest-first blades and weaknesses, school-matched global bubble, and target incoming aura</li>
+      <li>Newest-first target traps, shields, prisms, and absorbs (drains bypass absorbs), followed by flat resist and percent resist</li>
+      <li>After a prism converts the school, subsequent wards, resist, and block use the new school; critical and block roll independently (DoTs share cast-time crit; heals cannot be blocked)</li>
+      <li>Pierce spends in order: target protective aura, shields, then raw percent resist before the resist curve (unused pierce adds no damage)</li>
     </ul>
-    <p><b>Automatic stat inference:</b> enemy stats that are hidden client-side are narrowed mathematically whenever observed hits land during battle. Check <b>Battle log</b> to inspect observed-vs-predicted deltas and export JSON regression fixtures.</p>`);
+    <p><b>Hidden enemy stats:</b> when enemy resist or block isn't visible, each landed hit narrows the possible range automatically. Open <b>Battle log</b> to review hit-by-hit comparisons.</p>`);
 }
 
 function help() {
   show("About Duel Oracle", `<div class="about">
     <img src="art/wizard101.webp" alt="Wizard101">
-    <p>Read-only Wizard101 battle monitor and exact combat calculator. Stats, pips, hanging effects, and enemy resist estimates are determined automatically — no manual round stepping or stat editing required.</p>
-    <p><b>Controls:</b> hover a card to preview all targets, click or press 1&ndash;7 to pin a spell, select an enemy plate to inspect its breakdown, and open <b>Battle log</b> for observed-vs-predicted deltas and inferred stats.</p>
+    <p>Read-only Wizard101 battle monitor and damage calculator. Tracks your hand, pips, hanging effects, and enemy resist automatically during a duel.</p>
+    <p><b>Controls:</b> hover a card to preview all targets, click or press 1&ndash;7 to pin a spell, press [ or ] (or click an enemy plate) to switch targets, and open <b>Battle log</b> for hit comparisons.</p>
     <p><b>Wizard101 &copy; KingsIsle Entertainment, Inc.</b> Unofficial fan tool.</p>
   </div>`);
 }
@@ -932,6 +1011,14 @@ document.addEventListener("keydown", event => {
       pinnedCardKey = btn.dataset.card;
       previewCardKey = null;
       btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+      updatePreview();
+    }
+  } else if (event.key === "[" || event.key === "]") {
+    const sel = $("target");
+    if (sel.options.length > 1) {
+      const step = event.key === "]" ? 1 : -1;
+      sel.selectedIndex = (sel.selectedIndex + step + sel.options.length) % sel.options.length;
+      selectedTargetId = sel.value;
       updatePreview();
     }
   }
