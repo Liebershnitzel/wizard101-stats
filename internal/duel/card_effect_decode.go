@@ -884,7 +884,14 @@ func (rd *Reader) ReadHangingEffects(participantAddr uint64, memberOff uint64, l
 			meta.warn("skipped implausible effect[%d] @0x%x type=%d", i, obj, ef.EffectType)
 			continue
 		}
-		if ef.AmountPct < -1000 || ef.AmountPct > 1000 {
+		isValueAmount := ef.EffectType == 1 || ef.EffectType == 2 || ef.EffectType == 3 ||
+			ef.EffectType == 5 || ef.EffectType == 12 || ef.EffectType == 76 ||
+			ef.EffectType == 77 || ef.EffectType == 84 || ef.EffectType == 145
+		limit := 1000.0
+		if isValueAmount {
+			limit = 50000.0
+		}
+		if ef.AmountPct < -limit || ef.AmountPct > limit {
 			meta.warn("skipped implausible effect[%d] @0x%x amount_pct=%.0f", i, obj, ef.AmountPct)
 			continue
 		}
@@ -1024,14 +1031,22 @@ func (rd *Reader) ReadParticipantEffects(participantAddr uint64, lay EffectLayou
 	out := ParticipantEffects{}
 	var metas []DecodeMeta
 	warns := 0
+	offOr := func(name string, def uint64) uint64 {
+		if rd != nil && rd.Participant != nil {
+			if o, ok := rd.Participant.off(name); ok && o != 0 {
+				return o
+			}
+		}
+		return def
+	}
 	for _, spec := range []struct {
 		off  uint64
 		dest *[]Effect
 	}{
-		{participantHangingEffects, &out.Hanging},
-		{participantPublicHangingEffects, &out.Public},
-		{participantAuraEffects, &out.Auras},
-		{participantShadowSpellEffects, &out.Shadow},
+		{offOr("m_hangingEffects", participantHangingEffects), &out.Hanging},
+		{offOr("m_publicHangingEffects", participantPublicHangingEffects), &out.Public},
+		{offOr("m_auraEffects", participantAuraEffects), &out.Auras},
+		{offOr("m_shadowSpellEffects", participantShadowSpellEffects), &out.Shadow},
 	} {
 		eff, meta := rd.ReadHangingEffects(participantAddr, spec.off, lay)
 		*spec.dest = eff

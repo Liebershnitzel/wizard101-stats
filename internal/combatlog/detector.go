@@ -145,35 +145,41 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 		curByGID[p.GID] = p
 	}
 
-	// Detect hand-card removals across participants (cards cast or discarded).
+	// Detect hand-card removals and pip drops across participants.
 	type spentCard struct {
 		caster duel.Participant
 		card   duel.Card
+		used   bool
 	}
 	var spent []spentCard
+	pipSpenders := map[uint64]int{}
 	for _, p := range prev.Participants {
 		cp, ok := curByGID[p.GID]
 		if !ok {
 			continue
 		}
+		prevPips := p.Pips.Normal + p.Pips.Power*2
+		curPips := cp.Pips.Normal + cp.Pips.Power*2
+		if prevPips > curPips {
+			pipSpenders[p.GID] = prevPips - curPips
+		}
 		removed := diffCards(p.Hand, cp.Hand)
 		for _, c := range removed {
 			spent = append(spent, spentCard{caster: p, card: c})
 		}
-		if len(removed) == 0 {
-			if p.Pips.Normal+p.Pips.Power*2 > cp.Pips.Normal+cp.Pips.Power*2 {
-				d.appendLocked(Event{
-					DuelID:     cur.DuelID,
-					Round:      cur.Round,
-					Phase:      cur.PhaseName,
-					Kind:       EventPipsChanged,
-					Source:     SourceSnapshotDiff,
-					Confidence: "medium",
-					CasterGID:  p.GID,
-					CasterName: p.Name,
-					Notes:      []string{"pip count decreased without decoded card removal"},
-				})
-			}
+		if len(removed) == 0 && prevPips > curPips {
+			d.appendLocked(Event{
+				DuelID:         cur.DuelID,
+				Round:          cur.Round,
+				Phase:          cur.PhaseName,
+				Kind:           EventPipsChanged,
+				Source:         SourceSnapshotDiff,
+				Confidence:     "medium",
+				CasterGID:      p.GID,
+				CasterName:     p.Name,
+				ObservedAmount: float64(prevPips - curPips),
+				Notes:          []string{fmt.Sprintf("spent %d pip(s)", prevPips-curPips)},
+			})
 		}
 	}
 
@@ -184,6 +190,35 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 			continue
 		}
 		consumed := diffEffectLabels(pp.Effects, cp.Effects)
+		added := diffEffectLabels(cp.Effects, pp.Effects)
+		for _, lbl := range added {
+			d.appendLocked(Event{
+				DuelID:     cur.DuelID,
+				Round:      cur.Round,
+				Phase:      cur.PhaseName,
+				Kind:       EventEffectAdded,
+				Source:     SourceSnapshotDiff,
+				Confidence: "high",
+				TargetGID:  cp.GID,
+				TargetName: cp.Name,
+				SpellName:  lbl,
+			})
+		}
+		if cp.HP == pp.HP && len(consumed) > 0 {
+			for _, lbl := range consumed {
+				d.appendLocked(Event{
+					DuelID:     cur.DuelID,
+					Round:      cur.Round,
+					Phase:      cur.PhaseName,
+					Kind:       EventEffectRemoved,
+					Source:     SourceSnapshotDiff,
+					Confidence: "high",
+					TargetGID:  cp.GID,
+					TargetName: cp.Name,
+					SpellName:  lbl,
+				})
+			}
+		}
 		if cp.HP < pp.HP {
 			dmg := float64(pp.HP - cp.HP)
 			ev := Event{
@@ -202,17 +237,18 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 			// Collect plausible caster/card pairs from spent cards matching a
 			// prediction against cp.GID.
 			type match struct {
+				idx    int
 				caster duel.Participant
 				card   duel.Card
 				pred   *duel.TargetPredict
 			}
 			var matches []match
-			for _, sc := range spent {
+			for si, sc := range spent {
 				if sc.caster.TeamID == cp.TeamID {
 					continue
 				}
 				pred := findPrediction(preds, sc.card, cp.GID)
-				matches = append(matches, match{caster: sc.caster, card: sc.card, pred: pred})
+				matches = append(matches, match{idx: si, caster: sc.caster, card: sc.card, pred: pred})
 			}
 
 			hit := DetectedHit{
@@ -225,6 +261,7 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 
 			if len(matches) == 1 {
 				m := matches[0]
+				spent[m.idx].used = true
 				ev.CasterGID = m.caster.GID
 				ev.CasterName = m.caster.Name
 				ev.SpellTemplateID = m.card.TemplateID
@@ -261,7 +298,23 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 				hit.Confident = false
 			} else {
 				ev.Confidence = "low"
-				ev.Notes = append(ev.Notes, "no hand-card removal observed for HP drop (possible DoT tick, enemy cast, or missed poll)")
+				// Try attributing to an opposing combatant whose pips dropped in the same tick.
+				var oppSpenders []duel.Participant
+				for _, opp := range prev.Participants {
+					if opp.TeamID != cp.TeamID && pipSpenders[opp.GID] > 0 {
+						oppSpenders = append(oppSpenders, opp)
+					}
+				}
+				if len(oppSpenders) == 1 {
+					ev.CasterGID = oppSpenders[0].GID
+					ev.CasterName = oppSpenders[0].Name
+					ev.Notes = append(ev.Notes, fmt.Sprintf("attacker spent %d pip(s)", pipSpenders[oppSpenders[0].GID]))
+				}
+				if cur.PhaseName == "Execution" {
+					ev.Notes = append(ev.Notes, "resolved at Execution start (before in-game animation)")
+				} else {
+					ev.Notes = append(ev.Notes, "no hand-card removal observed for HP drop (possible DoT tick, enemy cast, or missed poll)")
+				}
 				hit.Confident = false
 			}
 
@@ -295,9 +348,10 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 				ObservedAmount:  heal,
 				ConsumedEffects: consumed,
 			}
-			for _, sc := range spent {
+			for si, sc := range spent {
 				if sc.caster.TeamID == cp.TeamID {
 					if pred := findPrediction(preds, sc.card, cp.GID); pred != nil && (pred.SpellType == "healing" || pred.SpellType == "heal_over_time") {
+						spent[si].used = true
 						ev.CasterGID = sc.caster.GID
 						ev.CasterName = sc.caster.Name
 						ev.SpellTemplateID = sc.card.TemplateID
@@ -316,6 +370,27 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 			}
 			d.appendLocked(ev)
 		}
+	}
+
+	// Emit EventCast for any card removed from hand that wasn't already paired
+	// with a damage/heal event (e.g. Feint, Frenzy, Blades, Shields, Enchants).
+	for _, sc := range spent {
+		if sc.used {
+			continue
+		}
+		d.appendLocked(Event{
+			DuelID:          cur.DuelID,
+			Round:           cur.Round,
+			Phase:           cur.PhaseName,
+			Kind:            EventCast,
+			Source:          SourceSnapshotDiff,
+			Confidence:      "high",
+			CasterGID:       sc.caster.GID,
+			CasterName:      sc.caster.Name,
+			SpellTemplateID: sc.card.TemplateID,
+			SpellName:       sc.card.Name,
+			School:          sc.card.School,
+		})
 	}
 
 	d.prevDuel = cloneDuel(cur)

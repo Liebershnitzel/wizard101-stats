@@ -1821,3 +1821,200 @@ dialog.wide { width: min(760px, 95vw); }
   letter-spacing: .08em;
   color: var(--muted);
 }
+.mod-chip.mod-dim { opacity: .45; filter: saturate(.45); }
+.mod-lock {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #ffd97833;
+  color: #ffe39b;
+  margin-left: 1px;
+}
+
+/* Trailing damage ghost bar inside health bars */
+.health { position: relative; }
+.health .hp-ghost {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ff9966cc, #ff4f4fcc);
+  transition: width .75s cubic-bezier(.22, 1, .36, 1);
+  z-index: 0;
+}
+.health .hp-fill {
+  position: relative;
+  z-index: 1;
+}
+.health b { z-index: 2; }
+
+/* Utility card panel (replaces scary unsupported error for Blades/Traps/Auras/Enchants) */
+.utility-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 7px 3px;
+  border: 1px solid #d4b26a66;
+  background: #1a1d39d8;
+  text-align: center;
+}
+.utility-box strong {
+  font-family: var(--title);
+  font-size: 18px;
+  color: var(--champagne);
+}
+.utility-box span {
+  font-size: 13px;
+  color: #cdd2e8;
+}
+
+/* Global bubble banner at top-center of stage */
+.global-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid #c792f788;
+  background: #161433e6;
+  box-shadow: 0 4px 16px #060618b0;
+}
+.global-tag {
+  font-size: 10.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #d7b2ff;
+}
+
+/* Compact allies strip for multi-player duels */
+.allies-strip {
+  position: absolute;
+  left: 14px;
+  top: 46%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(210px, 24%);
+}
+.ally-card {
+  padding: 6px 8px;
+  border-radius: 7px 3px;
+  border: 1px solid #97866066;
+  background: #12152de0;
+  box-shadow: 0 4px 14px #06061899;
+}
+.ally-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.ally-head img, .ally-head svg { width: 14px; height: 14px; flex: none; }
+.ally-head strong { color: #f6f0e4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.ally-head span { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.health.ally-hp { height: 6px; margin: 0; }
+
+/* Live battle progression feed (bottom-left of stage) */
+.live-feed {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 4;
+  width: min(330px, 38%);
+  border-radius: 8px 3px;
+  border: 1px solid #a98e5d77;
+  background: linear-gradient(155deg, #1b1e3be8, #101228f0);
+  box-shadow: 0 8px 24px #050516b8;
+  overflow: hidden;
+}
+.live-feed.collapsed { width: auto; }
+.feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #97866038;
+  background: #0d102488;
+}
+.live-feed.collapsed .feed-head { border-bottom: 0; }
+.feed-toggle {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--champagne);
+}
+.feed-toggle:hover { color: #fff; }
+.feed-log-link {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.feed-log-link:hover { color: var(--gold); text-decoration: underline; }
+.feed-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 156px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #97866066 transparent;
+}
+.feed-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 6px;
+  align-items: baseline;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.28;
+  color: #e4e6f2;
+  border-bottom: 1px solid #9786601e;
+}
+.feed-row:last-child { border-bottom: 0; }
+.feed-row.feed-new { animation: feed-slide .32s cubic-bezier(.22, 1, .36, 1); background: #ffd97814; }
+@keyframes feed-slide {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.feed-round {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.feed-body b { color: #fff; font-weight: 700; }
+.feed-body em { font-style: normal; color: var(--champagne); font-weight: 650; }
+.feed-body small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 1px;
+}
+.feed-row.feed-dmg { border-left: 2px solid #ff7a68; }
+.feed-row.feed-heal { border-left: 2px solid #6be8a2; }
+.feed-row.feed-cast { border-left: 2px solid #f2cc78; }
+.feed-row.feed-eff { border-left: 2px solid #c792f7; }
+.feed-row.feed-eff-out { border-left: 2px solid #7d86a8; }
+.feed-row.feed-phase { border-left: 2px solid #6cb8f6; color: #c5cbe3; }
+.feed-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 850px) {
+  .live-feed { width: min(260px, 48%); }
+  .allies-strip { display: none; }
+}
+@media (max-width: 680px) {
+  .live-feed { display: none; }
+}

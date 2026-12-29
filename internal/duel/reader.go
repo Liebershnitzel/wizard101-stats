@@ -498,28 +498,29 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 	lists := rd.ReadParticipantEffects(addr, rd.EffectLay)
 	p.EffectLists = &lists
 	p.EffectsDecode = lists.Decode
-	primaryListName := "public"
-	primaryList := lists.Public
-	if len(primaryList) == 0 && len(lists.Hanging) > 0 {
-		primaryListName = "hanging"
-		primaryList = lists.Hanging
-	}
+	seenEff := map[uint64]bool{}
 	order := 0
-	for _, e := range primaryList {
-		e.SourceList = primaryListName
-		e.Order = order
-		order++
-		p.Effects = append(p.Effects, e)
-	}
-	for _, e := range lists.Auras {
-		e.SourceList = "aura"
-		if e.Kind == "aura-modifier" || e.Kind == "other" || e.Kind == "unknown" {
-			e.Kind = "aura"
+	appendEff := func(list []Effect, src string, forceKind string) {
+		for _, e := range list {
+			if e.Addr != 0 && seenEff[e.Addr] {
+				continue
+			}
+			if e.Addr != 0 {
+				seenEff[e.Addr] = true
+			}
+			e.SourceList = src
+			if forceKind != "" && (e.Kind == "aura-modifier" || e.Kind == "other" || e.Kind == "unknown") {
+				e.Kind = forceKind
+			}
+			e.Order = order
+			order++
+			p.Effects = append(p.Effects, e)
 		}
-		e.Order = order
-		order++
-		p.Effects = append(p.Effects, e)
 	}
+	appendEff(lists.Public, "public", "")
+	appendEff(lists.Hanging, "hanging", "")
+	appendEff(lists.Auras, "aura", "aura")
+	appendEff(lists.Shadow, "shadow", "")
 
 	// Wire binary-proven hand container decoder from card_effect_decode.go.
 	if hPtr, ok := u64(get("m_pHand", participantHandPtr)); ok && isUserPtr(hPtr) {

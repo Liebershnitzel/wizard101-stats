@@ -731,9 +731,14 @@ func EnrichDuel(d *duel.Duel, db *spelldb.DB) {
 		}
 		for j := range p.Effects {
 			e := &p.Effects[j]
-			if e.SpellID != 0 && (e.Name == "" || strings.HasPrefix(e.Name, "kPush") || strings.HasPrefix(e.Name, "kCloaked")) {
-				if sp := db.SpellByTemplateID(uint32(e.SpellID)); sp != nil && sp.Name != "" {
-					e.Name = sp.Name
+			if e.SpellID != 0 {
+				if sp := db.SpellByTemplateID(uint32(e.SpellID)); sp != nil {
+					if sp.Name != "" && (e.Name == "" || strings.HasPrefix(e.Name, "k")) {
+						e.Name = sp.Name
+					}
+					if e.DamageType == 0 && sp.School != "" {
+						e.DamageType = SchoolIDFromName(combat.School(sp.School))
+					}
 				}
 			}
 		}
