@@ -926,11 +926,12 @@ type HandCard struct {
 // as the same pointer type family).  objAddr is the container object, not the
 // participant.  Entries are returned in list insertion order, which for the
 // hand is draw order.
-func (rd *Reader) ReadSpellList(objAddr uint64, lay CardLayout) ([]HandCard, DecodeMeta) {
+// ReadSpellListAt reads a std::list<shared_ptr<...>> container whose head/count
+// pair sits at objAddr + listOff.
+func (rd *Reader) ReadSpellListAt(objAddr uint64, listOff uint64, lay CardLayout) ([]HandCard, DecodeMeta) {
 	meta := DecodeMeta{Confidence: "medium"}
-	meta.evidence("container", "m_spellList at +0x78 list head / +0x80 count, proven by GetSpell thunk 0x141b59a50")
-	meta.evidence("element", "deck-entry triple reading preferred: GetSpellCount sums obj+0x50 filtered by obj+0x48/0x4c (thunk 0x141b58f70)")
-	objs, err := rd.readSharedPtrList(objAddr+spellListHead, 512)
+	meta.evidence("container", fmt.Sprintf("m_spellList at +%#x list head / +%#x count", listOff, listOff+8))
+	objs, err := rd.readSharedPtrList(objAddr+listOff, 512)
 	if err != nil {
 		meta.Confidence = "low"
 		meta.warn("spell list decode: %v", err)
@@ -1055,20 +1056,34 @@ func (rd *Reader) ReadParticipantEffects(participantAddr uint64, lay EffectLayou
 const participantHandPtr = 0x110
 const participantPlayDeckPtr = 0x120
 
+// ReadSpellList reads the SpellList container at +0x78.
+func (rd *Reader) ReadSpellList(objAddr uint64, lay CardLayout) ([]HandCard, DecodeMeta) {
+	return rd.ReadSpellListAt(objAddr, spellListHead, lay)
+}
+
+// handListHead is the live-verified std::list<shared_ptr<Spell>> offset inside
+// CombatParticipant.m_pHand (0x80-byte Hand object: +0x48 list head, +0x50 count).
+const handListHead = 0x48
+
 // ReadHand decodes the participant's hand: participant+0x110 is a pointer to
-// the spell-list container object (m_pHand registration site 0x14209a8fd).
+// the Hand object. Live memory proves Hand stores its card list at +0x48
+// (falling back to +0x78 if +0x48 is empty).
 func (rd *Reader) ReadHand(participantAddr uint64, lay CardLayout) ([]HandCard, DecodeMeta) {
 	meta := DecodeMeta{Confidence: "medium"}
 	hand, err := proc.U64(rd.R, participantAddr+participantHandPtr)
-	if err != nil || hand < 0x10000 {
+	if err != nil || hand < 0x10000 || hand >= 0x7ff000000000 {
 		meta.Confidence = "low"
 		meta.warn("m_pHand pointer unreadable/null")
 		return nil, meta
 	}
-	cards, cm := rd.ReadSpellList(hand, lay)
-	cards2 := cards
+	cards, cm := rd.ReadSpellListAt(hand, handListHead, lay)
+	if len(cards) == 0 {
+		if fallback, fm := rd.ReadSpellListAt(hand, spellListHead, lay); len(fallback) > 0 {
+			cards, cm = fallback, fm
+		}
+	}
 	cm.Warnings = append(meta.Warnings, cm.Warnings...)
-	return cards2, cm
+	return cards, cm
 }
 
 // ---------------------------------------------------------------------------

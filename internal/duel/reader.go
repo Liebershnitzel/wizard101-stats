@@ -432,20 +432,35 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 			p.Backlash = int(int32(v))
 		}
 	}
-	// Archmastery / Power Orb state decoded strictly when schema provides offsets.
+	// Archmastery / Power Orb state: live game stores float32 (e.g. 0x40a00000 = 5.0);
+	// accept small integers (<= 1000) directly for compatibility with synthetic fixtures.
+	decodeArchVal := func(off uint64) (int, bool) {
+		raw, ok := u32(off)
+		if !ok {
+			return 0, false
+		}
+		if raw <= 1000 {
+			return int(raw), true
+		}
+		f := math.Float32frombits(raw)
+		if saneFloat(f, 0, 1000, true) {
+			return int(math.Round(float64(f))), true
+		}
+		return 0, false
+	}
 	if ptsOff, ok := rd.Participant.off("m_archmasteryPoints"); ok {
 		am := &ArchmasteryState{Confidence: "medium", Evidence: "schema-resolved Archmastery member offsets"}
-		if v, vok := u32(ptsOff); vok {
-			am.Points = int(v)
+		if v, vok := decodeArchVal(ptsOff); vok {
+			am.Points = v
 		}
 		if maxOff, mok := rd.Participant.off("m_maxArchmasteryPoints"); mok {
-			if v, vok := u32(maxOff); vok {
-				am.MaxPoints = int(v)
+			if v, vok := decodeArchVal(maxOff); vok {
+				am.MaxPoints = v
 			}
 		}
 		if schOff, sok := rd.Participant.off("m_archmasterySchool"); sok {
 			if v, vok := u32(schOff); vok {
-				am.SchoolID = int(v)
+				am.SchoolID = normalizeSchoolID(v)
 			}
 		}
 		if flgOff, fok := rd.Participant.off("m_archmasteryFlags"); fok {
@@ -453,7 +468,9 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 				am.Flags = v
 			}
 		}
-		p.Archmastery = am
+		if am.MaxPoints > 0 {
+			p.Archmastery = am
+		}
 	}
 
 	// participant-level stat totals — the hidden enemy numbers

@@ -478,7 +478,13 @@ function plateHTML(p, isLive) {
       <span class="health"><i style="width:${p.max ? 100 * p.hp / p.max : 0}%"></i><b>${int(p.hp)} / ${int(p.max)}</b></span>
       <span class="lower-plate"><span class="pips">${pips}</span>${mods}</span>`;
   }
-  const role = p.is_player ? "Player" : p.is_boss ? "Boss" : p.is_minion ? "Minion" : p.is_monster ? "Mob" : "Ally";
+  const localTeam = isLiveMode() ? liveContext().player.team_id : 0;
+  const isEnemy = p.team_id !== localTeam;
+  const role = p.is_player ? (p.gid === (liveSnap?.local_player_gid || 0) ? "You" : "Ally")
+    : p.is_boss ? "Boss"
+    : p.is_minion ? "Minion"
+    : isEnemy ? "Enemy"
+    : "Ally";
   const sch = schoolName(p.school_id);
   const bel = findBelief(liveSnap, p);
   const inf = beliefSummary(bel);
