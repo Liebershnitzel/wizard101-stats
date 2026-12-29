@@ -1447,7 +1447,7 @@ function showResolvedHits(ctx) {
     if (!enemy || (!current && enemy.hp > 0)) continue;
     const hits = (liveSnap.combat_log || []).filter(ev => ev.source === "client_log" && ev.duel_id === ctx.d.duel_id &&
       ev.kind === "damage" && ev.target_gid === enemy.gid && ev.round === ctx.d.round);
-    const prior = current && last.targets.find(t => t.gid === enemy.gid);
+    const prior = current && last.caster_gid === ctx.caster.gid && last.targets.find(t => t.gid === enemy.gid);
     if (!hits.length && !prior) continue;
     label.hidden = false;
     label.className = "hit-label";
