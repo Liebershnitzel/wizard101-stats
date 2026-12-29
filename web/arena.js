@@ -227,6 +227,8 @@ const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.l
 let liveSnap = null;
 let lastKnownParticipants = [];
 let lastPlayerStats = null;
+let lastUnitHP = new Map();
+let lastRoundPhaseKey = "";
 let selectedStatsGID = "";
 let activePage = window.location.hash === "#stats" ? "stats" : "arena";
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
@@ -1331,6 +1333,48 @@ function renderStatsPage() {
     </div>`;
 }
 
+function triggerLiveAnimations(d) {
+  const stage = $("stage");
+  if (!stage || !d) return;
+
+  // Phase / round transition banner
+  const rpKey = `${d.duel_id || 0}|${d.round}|${d.phase}`;
+  if (rpKey !== lastRoundPhaseKey) {
+    lastRoundPhaseKey = rpKey;
+    const old = stage.querySelector(".phase-banner");
+    if (old) old.remove();
+    const banner = document.createElement("div");
+    banner.className = "phase-banner";
+    const ph = d.phase_name || "";
+    banner.textContent = ph ? `Round ${d.round} · ${ph}` : `Round ${d.round}`;
+    stage.append(banner);
+    setTimeout(() => banner.remove(), 2000);
+  }
+
+  // Floating HP damage / heal deltas and plate flash
+  const nextHP = new Map();
+  for (const p of d.participants || []) {
+    const key = beliefKey(p);
+    nextHP.set(key, p.hp);
+    if (!lastUnitHP.has(key)) continue;
+    const delta = p.hp - lastUnitHP.get(key);
+    if (delta === 0) continue;
+    const plateEl = p.gid === (liveSnap?.local_player_gid || 0) || (p.is_player && !document.querySelector(`.plate[data-target="${CSS.escape(key)}"]`))
+      ? $("player")
+      : document.querySelector(`.plate[data-target="${CSS.escape(key)}"]`);
+    if (!plateEl) continue;
+    plateEl.classList.remove("hit-flash", "heal-flash");
+    void plateEl.offsetWidth;
+    plateEl.classList.add(delta < 0 ? "hit-flash" : "heal-flash");
+    const pop = document.createElement("span");
+    pop.className = `hp-delta ${delta < 0 ? "dmg" : "heal"}`;
+    pop.textContent = `${delta > 0 ? "+" : ""}${int(delta)}`;
+    plateEl.append(pop);
+    setTimeout(() => pop.remove(), 1500);
+  }
+  lastUnitHP = nextHP;
+}
+
 function applySnapshot(snap) {
   if (!snap || typeof snap !== "object") return;
   if (snap.player_stats && typeof snap.player_stats === "object") {
@@ -1341,10 +1385,13 @@ function applySnapshot(snap) {
     lastKnownParticipants = snap.duel.participants;
     waitingMsg = "";
     renderBattle();
+    triggerLiveAnimations(snap.duel);
     if (activePage === "stats") renderStatsPage();
   } else if (snap.err) {
     const wasLive = liveSnap !== null;
     liveSnap = null;
+    lastUnitHP.clear();
+    lastRoundPhaseKey = "";
     waitingMsg = snap.err;
     if (wasLive || $("spells").querySelector(".spell") || !$("stage-waiting")) {
       renderBattle();

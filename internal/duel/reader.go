@@ -805,9 +805,9 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 		}
 	}
 
-	// Positional names are explicitly marked inference; raw indexed vectors above
-	// are the high-confidence representation.
-	names := []string{"balance", "death", "fire", "ice", "life", "myth", "storm"}
+	// Live-verified WizGameStats vector slot order:
+	// 0=fire, 1=ice, 2=storm, 3=myth, 4=life, 5=death, 6=balance.
+	names := []string{"fire", "ice", "storm", "myth", "life", "death", "balance"}
 	if s.DamageByIndex.Valid {
 		s.SchoolPositional = map[string]float64{}
 		maxAbs := math.Abs(s.DamageAllPct)

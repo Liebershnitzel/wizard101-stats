@@ -674,12 +674,29 @@ func runLive() {
 						idx, p.Addr, p.GID, p.TeamID, p.IsPlayer, p.IsMonster, p.IsMinion, p.SchoolID,
 						p.HP, p.MaxHP, p.Pips.Normal, p.Pips.Power, p.Pips.Shadow, len(p.Effects), len(p.Hand),
 						p.Stats.StatDamage, p.Stats.StatResist, p.Stats.StatPierce)
-					if p.IsPlayer && len(p.Hand) > 0 {
+					if p.GID == caster && len(p.Hand) > 0 {
 						var ids []string
 						for _, c := range p.Hand {
 							ids = append(ids, fmt.Sprintf("#%d(%s,enc=%d,pips=%d)", c.TemplateID, c.Name, c.EnchantID, c.PipCost))
 						}
 						debuglog.Debug("live.poll", "  player hand (%d): %s", len(p.Hand), strings.Join(ids, ", "))
+					} else if p.GID == caster && len(p.Hand) == 0 && pollCount <= 3 {
+						if hpPtr, e := proc.U64(pr, p.Addr+0x110); e == nil {
+							debuglog.Debug("duel.hand", "local player @%#x m_pHand(+0x110)=%#x", p.Addr, hpPtr)
+							if hpPtr > 0x10000 && hpPtr < 0x7ff000000000 {
+								if b, be := proc.ReadBytes(pr, hpPtr, 0x100); be == nil {
+									debuglog.Locate("hex dump *m_pHand @%#x:\n%s", hpPtr, debuglog.HexDump(hpPtr, b))
+								}
+							}
+						}
+						if dkPtr, e := proc.U64(pr, p.Addr+0x120); e == nil {
+							debuglog.Debug("duel.hand", "local player @%#x m_pPlayDeck(+0x120)=%#x", p.Addr, dkPtr)
+							if dkPtr > 0x10000 && dkPtr < 0x7ff000000000 {
+								if b, be := proc.ReadBytes(pr, dkPtr, 0x100); be == nil {
+									debuglog.Locate("hex dump *m_pPlayDeck @%#x:\n%s", dkPtr, debuglog.HexDump(dkPtr, b))
+								}
+							}
+						}
 					}
 				}
 				debuglog.Snapshot("duel_change", snap)

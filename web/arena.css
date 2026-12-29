@@ -1605,3 +1605,70 @@ dialog.wide { width: min(760px, 95vw); }
   .wiz-hp { margin-left: 0; text-align: left; }
   .nav-button span { display: none; }
 }
+
+/* Motivated live battle animations (HP deltas, hit flash, phase banner, card deal) */
+.health i { transition: width .55s cubic-bezier(.22, 1, .36, 1); }
+.plate.hit-flash { animation: plate-hit .55s ease-out; }
+.plate.heal-flash { animation: plate-heal .6s ease-out; }
+@keyframes plate-hit {
+  0% { box-shadow: 0 0 0 2px #ff6b57, 0 0 22px #ff5a45cc; transform: translateX(calc(-50% - 5px)); }
+  25% { transform: translateX(calc(-50% + 5px)); }
+  50% { transform: translateX(calc(-50% - 3px)); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes plate-heal {
+  0% { box-shadow: 0 0 0 2px #6ee7a8, 0 0 20px #5ce09abb; }
+  100% { }
+}
+.hp-delta {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  font-size: 20px;
+  font-weight: 850;
+  pointer-events: none;
+  z-index: 6;
+  white-space: nowrap;
+  text-shadow: 0 2px 6px #070514, 0 0 10px #070514;
+  animation: delta-rise 1.45s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+.hp-delta.dmg { color: #ff8070; }
+.hp-delta.heal { color: #84f0ae; }
+@keyframes delta-rise {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.86); }
+  16% { opacity: 1; transform: translate(-50%, -6px) scale(1.08); }
+  75% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(.96); }
+}
+.phase-banner {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  padding: 8px 22px;
+  border-radius: 8px 3px;
+  border: 1px solid #f2cc78cc;
+  background: linear-gradient(135deg, #24264be8, #10122af0);
+  box-shadow: 0 8px 28px #050516b8, 0 0 18px #f4cc7738;
+  font-family: var(--title);
+  font-size: clamp(16px, 1.5vw, 22px);
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--champagne);
+  pointer-events: none;
+  animation: phase-pop 1.9s ease-out forwards;
+}
+@keyframes phase-pop {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(.92); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+  78% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -56%) scale(.98); }
+}
+.spell.deal-in { animation: card-deal .28s cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes card-deal {
+  from { opacity: 0; transform: translateY(14px) scale(.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}

@@ -14,16 +14,16 @@ import (
 	"wizoracle/internal/spelldb"
 )
 
-// positionalSchools lists the 7 core schools in the inferred WizGameStats
-// vector slot order (adjacent to named mastery/pip fields; NOT enum-proven).
+// positionalSchools lists the 7 core schools in the live-verified WizGameStats
+// vector slot order (0=Fire, 1=Ice, 2=Storm, 3=Myth, 4=Life, 5=Death, 6=Balance).
 var positionalSchools = [7]combat.School{
-	combat.SchoolBalance, // 0
-	combat.SchoolDeath,   // 1
-	combat.SchoolFire,    // 2
-	combat.SchoolIce,     // 3
+	combat.SchoolFire,    // 0
+	combat.SchoolIce,     // 1
+	combat.SchoolStorm,   // 2
+	combat.SchoolMyth,    // 3
 	combat.SchoolLife,    // 4
-	combat.SchoolMyth,    // 5
-	combat.SchoolStorm,   // 6
+	combat.SchoolDeath,   // 5
+	combat.SchoolBalance, // 6
 }
 
 // SchoolFromID maps the numeric dashboard school ID convention onto
