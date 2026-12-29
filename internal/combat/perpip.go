@@ -135,32 +135,16 @@ func ForecastPerPip(sp Spell, pool PipPool, c Caster, t Target, r Rules) (Foreca
 			TotalMax:  maxDmg,
 			NumRounds: spec.OverTimeRounds,
 		}
-		otf, err := ForecastOverTime(resolved, c, t, r)
+		out, err := ForecastSpell(resolved, c, t, r)
 		if err != nil {
 			return Forecast{}, err
 		}
-		acc := EffectiveAccuracyChance(resolved, c, r)
-		notes := append([]string{
+		out.SpellType = SpellPerPip
+		out.Notes = append([]string{
 			methodNote,
 			"pending binary verification: ProcessDamagePerPipPower @ 0x142128e00",
-		}, otf.Notes...)
-		return Forecast{
-			NormalMin:            otf.NormalMin,
-			NormalMax:            otf.NormalMax,
-			CritMin:              otf.CritMin,
-			CritMax:              otf.CritMax,
-			Accuracy:             acc * 100,
-			AccuracyChance:       acc,
-			ExpectedDamage:       otf.ExpectedTotal,
-			KillProbability:      otf.KillProbability,
-			KillOnHitProbability: otf.KillOnHitProbability,
-			FinalSchool:          resolved.School,
-			Confidence:           otf.Confidence,
-			EvidenceTier:         TierUnvalidated,
-			Notes:                notes,
-			SpellType:            SpellPerPip,
-			OverTime:             &otf,
-		}, nil
+		}, out.Notes...)
+		return out, nil
 	}
 
 	resolved.Type = SpellDirectDamage

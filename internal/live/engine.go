@@ -19,6 +19,7 @@ type Engine struct {
 	tracker   *infer.Tracker
 	log       *combatlog.Detector
 	lastPreds []duel.Prediction
+	preview   attackHistory
 }
 
 // NewEngine constructs an Engine, allocating default Tracker/Detector if nil.
@@ -53,6 +54,11 @@ func (e *Engine) CombatLog() *combatlog.Detector { return e.log }
 // previous snapshot, feeds confident direct hits into infer.Tracker, and
 // returns a fresh Snapshot with updated predictions.
 func (e *Engine) ProcessSnapshot(d *duel.Duel, casterGID uint64) *duel.Snapshot {
+	return e.ProcessTurn(d, casterGID, nil)
+}
+
+// ProcessTurn merges any newly available resolver records with a live poll.
+func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog.Event) *duel.Snapshot {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if d == nil {
@@ -61,7 +67,16 @@ func (e *Engine) ProcessSnapshot(d *duel.Duel, casterGID uint64) *duel.Snapshot 
 
 	EnrichDuel(d, e.db)
 	EvaluateActiveOverTimes(d, e.tracker)
+	if d.DuelID != e.preview.duelID {
+		e.lastPreds = nil
+		e.preview = attackHistory{duelID: d.DuelID}
+	}
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
+	e.preview.capture(d, casterGID, results)
+	for _, result := range results {
+		e.preview.compare(&result)
+		e.log.AppendEvent(result)
+	}
 
 	for _, hit := range hits {
 		if !hit.Confident || !hit.IsDirectHit || hit.Event.ObservedAmount <= 0 {
@@ -130,8 +145,13 @@ func (e *Engine) ProcessSnapshot(d *duel.Duel, casterGID uint64) *duel.Snapshot 
 	}
 
 	preds := PredictDuel(d, casterGID, e.db, e.tracker)
+	if d.PhaseName == "Planning" && len(preds) > 0 {
+		e.preview.planning = preds
+		e.preview.round = d.Round
+		e.preview.caster = casterGID
+	}
 	e.lastPreds = preds
-	return &duel.Snapshot{Duel: d, Predictions: preds}
+	return &duel.Snapshot{Duel: d, Predictions: preds, LastAttack: e.preview.last}
 }
 
 // RecordObservation records a manual or replayed infer.Observation into the

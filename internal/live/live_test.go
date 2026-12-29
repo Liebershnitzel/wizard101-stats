@@ -10,6 +10,33 @@ import (
 	"wizoracle/internal/spelldb"
 )
 
+func TestRetainAttackAfterCastUntilNewDuel(t *testing.T) {
+	e := NewEngine(makeTestSpellDB(), nil, nil)
+	d := &duel.Duel{DuelID: 1, Round: 2, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 7, IsPlayer: true, SchoolID: 1, HP: 2000, Hand: []duel.Card{{TemplateID: 1001, Name: "Fire Cat"}, {TemplateID: 1001, Name: "Fire Cat", EnchantID: 1006}}},
+		{GID: 9, TeamID: 1, HP: 90, Effects: []duel.Effect{{Name: "Trap", Kind: "ward", AmountPct: 50, DamageType: 1}}},
+	}}
+	plan := e.ProcessSnapshot(d, 7)
+	want := plan.Predictions[1].Targets[0]
+	d.PhaseName = "Execution"
+	d.Participants[0].Hand = d.Participants[0].Hand[:1]
+	d.Participants[1].HP = 0
+	d.Participants[1].Effects = nil
+	result := e.ProcessSnapshot(d, 7)
+	if result.LastAttack == nil || result.LastAttack.Card.EnchantID != 1006 || result.LastAttack.Targets[0].Min != want.Min || result.LastAttack.Targets[0].CritMin != want.CritMin {
+		t.Fatalf("lost pre-cast result: %+v", result.LastAttack)
+	}
+	d.Round++
+	d.PhaseName = "Planning"
+	if e.ProcessSnapshot(d, 7).LastAttack == nil {
+		t.Fatal("lost attack on next draw")
+	}
+	d.DuelID++
+	if e.ProcessSnapshot(d, 7).LastAttack != nil {
+		t.Fatal("carried attack into new duel")
+	}
+}
+
 func makeTestSpellDB() *spelldb.DB {
 	raw := &combatdb.Database{
 		Spells: []*combatdb.Spell{

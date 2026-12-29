@@ -4,6 +4,7 @@ combatdb.json.gz
 /oracle
 /arena
 *.exe
+!/oracle.exe
 !dist/
 !dist/**
 !dist/**/*.exe

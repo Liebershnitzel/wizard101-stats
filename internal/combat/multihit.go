@@ -33,6 +33,8 @@ type SubHitForecast struct {
 // MultiHitForecast aggregates sequential sub-hits with per-hit ward/prism/absorb
 // consumption and exact discrete total KO probability.
 type MultiHitForecast struct {
+	AllCriticalChance    float64          `json:"all_critical_chance"`
+	NoneCriticalChance   float64          `json:"none_critical_chance"`
 	SubHits              []SubHitForecast `json:"sub_hits"`
 	NormalMin            float64          `json:"normal_min"`
 	NormalMax            float64          `json:"normal_max"`
@@ -157,11 +159,14 @@ func ForecastMultiHit(sp Spell, c Caster, t Target, r Rules) (MultiHitForecast, 
 		}
 		mid := (uniq[k] + uniq[k+1]) / 2
 		var intervalDist map[float64]float64
+		all, none := 1.0, 1.0
 		for _, hd := range hitData {
 			pCrit := 0.0
 			if mid < hd.critRoll {
 				pCrit = 1 - hd.block
 			}
+			all *= pCrit
+			none *= 1 - pCrit
 			rollP := 1.0
 			if len(hd.pf.Rolls) > 0 {
 				rollP = 1.0 / float64(len(hd.pf.Rolls))
@@ -180,6 +185,8 @@ func ForecastMultiHit(sp Spell, c Caster, t Target, r Rules) (MultiHitForecast, 
 			}
 			intervalDist = convolveDistribution(intervalDist, outcomes, 4096)
 		}
+		out.AllCriticalChance += w * all
+		out.NoneCriticalChance += w * none
 		for v, p := range intervalDist {
 			dist[v] += w * p
 		}

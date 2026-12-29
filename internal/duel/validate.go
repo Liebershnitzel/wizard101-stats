@@ -1,6 +1,7 @@
 package duel
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -354,7 +355,25 @@ func u64at(mem []byte, off int) uint64 {
 	if off < 0 || off+8 > len(mem) {
 		return 0
 	}
-	return uint64(u32at(mem, off)) | uint64(u32at(mem, off+4))<<32
+	return binary.LittleEndian.Uint64(mem[off:])
+}
+
+// One scan can cover several gigabytes. Reuse the largest region buffer
+// instead of allocating and clearing the entire scan volume.
+type scanBuffer []byte
+
+func (b *scanBuffer) read(pr proc.Reader, reg proc.Region) ([]byte, error) {
+	if reg.Size == 0 {
+		return nil, nil
+	}
+	if uint64(cap(*b)) < reg.Size {
+		*b = make([]byte, reg.Size)
+	}
+	data := (*b)[:reg.Size]
+	if err := pr.ReadAt(reg.Base, data); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 
 // LocateDuelCandidates scans committed process regions with a cheap in-buffer
@@ -396,13 +415,14 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 		nearMissLogged int
 		rejectHist     = map[string]int{}
 	)
+	var buffer scanBuffer
 	for _, reg := range regs {
 		if reg.Size > 64<<20 {
 			skippedLarge++
 			debuglog.Locate("skip large region base=%#x size=%#x (%.1f MB)", reg.Base, reg.Size, float64(reg.Size)/(1024*1024))
 			continue
 		}
-		mem, err := pr.ReadRegion(reg)
+		mem, err := buffer.read(pr, reg)
 		if err != nil {
 			readErrors++
 			if readErrors <= 20 {
@@ -441,6 +461,9 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 				continue
 			}
 			if !isBoolByte(mem[i+pvpOff]) || !isBoolByte(mem[i+bgOff]) || !isBoolByte(mem[i+raidOff]) {
+				continue
+			}
+			if !saneFloat(math.Float32frombits(u32at(mem, i+sdOff)), .05, 20, true) {
 				continue
 			}
 			prefilterHits++

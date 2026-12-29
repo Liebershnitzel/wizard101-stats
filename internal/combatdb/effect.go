@@ -389,5 +389,28 @@ func analyzeDamage(effects []*Effect, xpip bool) *DamageSummary {
 		}
 		sort.Strings(out.Notes)
 	}
+	out.SplitInitialHit()
 	return out
+}
+
+// SplitInitialHit also upgrades cached summaries. Some templates repeat the
+// duration on the opening kDamage even though the next effect is a separate
+// periodic action. Require the same recipient and school and fixed leaves.
+func (d *DamageSummary) SplitInitialHit() {
+	if d == nil || d.Direct != nil || len(d.Components) != 0 || len(d.OverTime) != 2 || len(d.PerPip) != 0 {
+		return
+	}
+	hit, dot := d.OverTime[0], d.OverTime[1]
+	if hit.EffectType != "kDamage" || !isOverTimeType(dot.EffectType) ||
+		hit.Container != "" || dot.Container != "" || hit.ParamPerRound != 0 ||
+		hit.PipNum != 0 || dot.PipNum != 0 || hit.Amount <= 0 || dot.Amount <= 0 ||
+		hit.Target != dot.Target || hit.School != dot.School || dot.NumRounds <= 0 {
+		return
+	}
+	d.Components = []DamageComponent{hit}
+	d.OverTime = d.OverTime[1:]
+	d.Direct = &DamageEstimate{
+		Min: hit.Amount, Max: hit.Amount, School: hit.School, Target: hit.Target,
+		Confidence: "high", Method: "fixed_effect",
+	}
 }

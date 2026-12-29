@@ -181,6 +181,9 @@ const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.l
 
 let liveSnap = null;
 let lastKnownParticipants = [];
+let lastDuelID = null;
+let lastLocalGID = null;
+const duelNames = new Map();
 let lastPlayerStats = null;
 let lastUnitHP = new Map();
 let prevUnitHPPct = new Map();
@@ -318,7 +321,7 @@ const isHexName = s => /^0x[0-9a-f]+$/i.test(String(s || "").trim());
 function displayUnitName(p, list = null) {
   if (!p) return "Combatant";
   const raw = String(p.name || "").trim();
-  const localGid = liveSnap?.local_player_gid || 0;
+  const localGid = liveSnap?.local_player_gid || lastLocalGID || 0;
   const all = Array.isArray(list) ? list : (liveSnap?.duel?.participants || lastKnownParticipants || []);
   if (raw && !isHexName(raw)) {
     const twins = all.filter(unit => unit.team_id === p.team_id && unit.name === p.name);
@@ -619,7 +622,7 @@ function activeDotMarkup(dots) {
         ? `Lethal (${int(dot.total_remaining)} total)`
         : `${int(dot.remaining_hp)} HP left after DoT`;
     return `<span class="dot-badge ${cls}" tabindex="0">
-      <span class="dot-pill">${spellIcon(dot.name)}${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.total_remaining)} &middot; ${dot.rounds_left}t${koTag}</span>
+      <span class="dot-pill">${spellIcon(dot.name)}${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.next_tick_damage)} next · ${int(dot.total_remaining)} over ${dot.rounds_left}t${koTag}</span>
       <span class="dot-tip" role="tooltip" popover="manual">
         <span class="dot-tip-head"><strong>${escapeHTML(dot.name)}</strong><span>${dot.rounds_left} round${dot.rounds_left === 1 ? "" : "s"} left</span></span>
         <span class="dot-tip-total">Total remaining: <b>${sign}${int(dot.total_remaining)}</b></span>
@@ -710,6 +713,7 @@ function synthCardInner(card, ctx = null) {
     } else {
       sub = card.enchanted ? (card.raw.enchant_name || "Enchanted") : "Live dmg";
     }
+    if (tf.tp.forecast?.over_time) sub = `Total · ${tf.tp.forecast.over_time.ticks.length} ticks`;
   }
   const roleSym = cardRoleIcon(card);
   const roleBadge = roleSym ? `<span class="sc-role-badge" aria-hidden="true">${icon(roleSym)}</span>` : "";
@@ -969,6 +973,8 @@ function cleanStepNote(note) {
 }
 
 function resolveTargetName(idOrGid, fallbackName) {
+  if (idOrGid && idOrGid === lastLocalGID) return "You";
+  if (duelNames.has(idOrGid)) return duelNames.get(idOrGid);
   if (fallbackName && !isHexName(fallbackName)) return fallbackName;
   const participants = liveSnap?.duel?.participants || lastKnownParticipants;
   if (Array.isArray(participants)) {
@@ -976,7 +982,54 @@ function resolveTargetName(idOrGid, fallbackName) {
     const found = participants.find(p => beliefKey(p) === key || (p.gid && p.gid === idOrGid) || p.name === key);
     if (found) return displayUnitName(found, participants);
   }
-  return "Enemy";
+  return idOrGid ? "Combatant" : "Unknown";
+}
+
+function recordedHit(ev) {
+  const crit = ev.blocked ? " · Blocked" : ev.critical ? " · Crit" : "";
+  const sign = ev.kind === "heal" || ev.kind === "hot_tick" ? "+" : "";
+  return sign + int(ev.observed_amount ?? 0) + crit;
+}
+
+// Keep the original forecast and each party member's latest hit on screen
+// independently of the hand. The game resolves HP before animations finish.
+function renderRecap(snap) {
+  const recap = $("round-recap");
+  const last = snap.last_attack;
+  const duelID = snap.duel?.duel_id ?? last?.duel_id ?? lastDuelID;
+  const hits = (snap.combat_log || []).filter(ev => ev.duel_id === duelID &&
+    ev.source === "client_log" && ev.kind === "damage");
+  const local = snap.local_player_gid || last?.caster_gid || lastLocalGID;
+  const me = lastKnownParticipants.find(p => p.gid === local);
+  const party = lastKnownParticipants.filter(p => p.is_player && p.team_id === me?.team_id);
+  const rows = [];
+  for (const gid of new Set([local, ...party.map(p => p.gid)])) {
+    if (!gid) continue;
+    const mine = gid === local;
+    const byCaster = hits.filter(ev => ev.caster_gid === gid);
+    const recent = byCaster.at(-1);
+    const attack = mine && last && (!recent || last.round >= recent.round) ? last : null;
+    if (!recent && !attack) continue;
+    const round = attack?.round ?? recent.round;
+    const spell = attack?.card.name || recent?.spell_name || "Attack";
+    const results = byCaster.filter(ev => ev.round === round && ev.spell_name === spell);
+    const targets = results.length ? [...new Set(results.map(ev => ev.target_gid))] : attack.targets.map(t => t.gid);
+    const caster = mine ? "You" : resolveTargetName(gid);
+    const title = attack?.card.enchant_name ? spell + " + " + attack.card.enchant_name : spell;
+    rows.push(`<div class="attack"><strong>${spellIcon(spell, "", attack?.card.icon_url)}${escapeHTML(caster)} · ${escapeHTML(title)} <small>R${round}</small></strong>
+      ${targets.map(target => {
+        const tp = attack?.targets.find(t => t.gid === target);
+        const actual = results.filter(ev => ev.target_gid === target).map(recordedHit).join(" + ");
+        const total = tp?.spell_type === "damage_over_time" ? "Full spell · " : "";
+        return `<div class="hit-result"><span>${escapeHTML(resolveTargetName(target))}</span>
+          ${actual ? `<b>${actual}</b>` : ""}
+          ${tp ? `<small>${total}Normal ${range([tp.min, tp.max])} · Crit ${range([tp.crit_min, tp.crit_max])} (${probabilityText(critChance(tp))})</small>` : ""}
+        </div>`;
+      }).join("")}</div>`);
+  }
+  recap.hidden = !rows.length;
+  recap.innerHTML = rows.length ? `<div class="recap-title">Last attacks <button type="button" class="text-button">Full log</button></div>${rows.join("")}` : "";
+  if (rows.length) recap.querySelector("button").onclick = openLog;
 }
 
 function liveBranchesHTML(f) {
@@ -1008,18 +1061,37 @@ function familyRowsHTML(f, row) {
   if (f.drain) {
     extra += row("Drain heal return", `${Math.round((f.drain.heal_fraction || 0) * 100)}%`, int(f.drain.expected_heal || 0));
   }
-  if (f.over_time && Array.isArray(f.over_time.ticks)) {
-    for (const tk of f.over_time.ticks) {
-      const label = tk.initial ? "Initial hit" : `Round ${tk.round} tick`;
-      extra += row(escapeHTML(label), tk.critical_chance ? `${probabilityText(tk.critical_chance)} crit` : "&mdash;", range([tk.normal_min, tk.normal_max]));
-    }
-  }
-  if (f.multi_hit && Array.isArray(f.multi_hit.hits)) {
-    for (const h of f.multi_hit.hits) {
-      extra += row(`Sub-hit ${h.index + 1} (${escapeHTML(h.school || "")})`, "", range([h.normal_min, h.normal_max]));
-    }
-  }
   return extra;
+}
+
+function pulseTable(f) {
+  const ot = f.over_time;
+  const pulses = ot ? [ot.initial, ...ot.ticks].filter(Boolean) : f.multi_hit?.sub_hits;
+  if (!pulses?.length) return "";
+  return `<table class="pulses"><thead><tr><th>Stage</th><th>Normal</th><th>Critical</th></tr></thead>
+    <tbody>${pulses.map((pulse, i) => {
+      const hit = pulse.forecast;
+      const label = ot ? (pulse.is_initial ? "Initial hit" : `Tick ${pulse.round}`) : `Hit ${i + 1}`;
+      const wards = pulse.consumed_wards?.length ? `<small>${escapeHTML(pulse.consumed_wards.join(", "))}</small>` : "";
+      return `<tr><th>${label}${wards}</th><td>${range([hit.normal_min, hit.normal_max])}</td>
+        <td>${range([hit.crit_min, hit.crit_max])}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+function critChance(tp) {
+  return tp.critical_chance ?? tp.forecast?.critical_chance ?? 0;
+}
+
+function outcomeMarkup(tp) {
+  const crit = critChance(tp);
+  const normal = tp.forecast?.multi_hit?.none_critical_chance ?? (1 - crit);
+  const mixed = 1 - crit - normal;
+  const option = (label, chance, min, max) => `<div class="outcome${chance > .5 ? " likely" : ""}">
+    <span>${label}</span><b>${range([min, max])}</b><strong>${probabilityText(chance)} chance</strong></div>`;
+  return `<div class="outcomes" title="Estimated chance on a successful cast, after block">
+    ${option("Normal", normal, tp.min, tp.max)}
+    ${option("Critical", crit, tp.crit_min, tp.crit_max)}
+    </div>${mixed > .0001 ? `<small>Mixed hits · ${probabilityText(mixed)}</small>` : ""}`;
 }
 
 function enemyOutlook(ctx, target) {
@@ -1104,8 +1176,10 @@ function renderLiveAnalysis(card, ctx) {
     const ko = eTp.kill_on_hit_probability || 0;
     const badge = short ? "Pips short" : (ko >= 0.999999 ? "Lethal" : ko > 0 ? "Possible KO" : "Survives");
     label.className = "hit-label " + (badge === "Lethal" ? "lethal" : ko > 0 ? "" : "neutral");
-    const crit = eTp.crit_max > eTp.max ? `<small>Crit ${range([eTp.crit_min, eTp.crit_max])}</small>` : "";
-    label.innerHTML = `<span>${range([eTp.min, eTp.max])}</span>${crit}<em>${badge}</em>`;
+    const chance = critChance(eTp);
+    const crit = chance > 0 ? `<span class="${chance > .5 ? "likely" : ""}">Crit ${range([eTp.crit_min, eTp.crit_max])} · ${Math.round(chance * 100)}%</span>` : "";
+    const timing = eTp.forecast?.over_time ? " · Full duration" : "";
+    label.innerHTML = `<span class="${chance <= .5 ? "likely" : ""}">Normal ${range([eTp.min, eTp.max])}</span>${crit}<em>${badge}${timing}</em>`;
   }
 
   // Spell header button.
@@ -1165,13 +1239,11 @@ function renderLiveAnalysis(card, ctx) {
   const f = tp.forecast || {};
   const tier = tp.evidence_tier || "template";
   const allNotes = (f.notes || []).join(" ");
-  const stamp = isHeal ? "Estimated heal" : (card.spellType === "damage_over_time" ? "Total DoT damage" : "Estimated damage");
-  const remLo = Math.max(0, (targetP?.hp || 0) - tp.max);
-  const remHi = Math.max(0, (targetP?.hp || 0) - tp.min);
+  const stamp = f.over_time ? (isHeal ? "Total healing over time" : "Full spell damage") : (isHeal ? "Estimated heal" : "Estimated damage");
   const koHit = tp.kill_on_hit_probability || 0;
   const verdict = isHeal
     ? `Expected +${int(tp.expected_damage || 0)} HP`
-    : (koHit >= 0.999999 ? "Lethal on hit" : koHit > 0 ? "Possible KO" : `${range([remLo, remHi])} HP left`);
+    : (koHit >= 0.999999 ? (f.over_time ? "Lethal by final tick" : "Lethal on hit") : koHit > 0 ? "Possible KO" : "Survives");
   const second = isHeal
     ? `${probabilityText((tp.accuracy || 0) / 100)} accuracy`
     : `${probabilityText(tp.kill_probability || 0)} lethal after accuracy`;
@@ -1180,16 +1252,14 @@ function renderLiveAnalysis(card, ctx) {
   else if (tier === "template") metaParts.push("Spell template · estimated target stats");
   else if (tier === "unvalidated" || tier === "assumed") metaParts.push("Assumed enemy stats");
   if (tp.final_school && tp.final_school !== card.school) metaParts.push(`${escapeHTML(card.school)} → ${escapeHTML(tp.final_school)}`);
-  if (tp.critical_chance) metaParts.push(`${trimNumber(tp.critical_chance * 100, 1)}% crit`);
   const sourceLine = metaParts.join(" &middot; ");
 
   $("forecast").innerHTML = `<p class="stamp">${stamp}</p>
-    <div class="damage">${icon("spark")}${range([tp.min, tp.max])}${icon("spark")}</div>
-    <div class="crit">${icon("bolt")} Critical: <b>${range([tp.crit_min, tp.crit_max])}</b></div>
+    ${outcomeMarkup(tp)}
+    ${pulseTable(f)}
     <div class="verdict"><strong class="${isHeal || !koHit ? "life" : ""}">${verdict}</strong>
       <span class="divider"></span><span>${second}</span></div>
-    <div class="odds"><span>Expected <b>${int(tp.expected_damage || 0)}</b></span>
-      <span>${isHeal ? "Crit chance" : "On-hit lethal"} <b>${probabilityText(isHeal ? (tp.critical_chance || 0) : koHit)}</b> &middot; acc ${percentText(tp.accuracy || 0)}</span></div>
+    <div class="odds">On hit, after block · Accuracy ${percentText(tp.accuracy || 0)} · Expected ${int(tp.expected_damage || 0)}</div>
     ${sourceLine ? `<div class="confidence" title="${escapeHTML(allNotes)}">${sourceLine}</div>` : ""}
     ${short ? `<div class="notice">Preview only &middot; Need ${escapeHTML(short)}</div>` : ""}`;
 
@@ -1198,7 +1268,7 @@ function renderLiveAnalysis(card, ctx) {
     const lowB = (f.branches || []).filter(b => !b.critical).sort((a, b) => a.roll - b.roll)[0];
     const highB = (f.branches || []).filter(b => !b.critical).sort((a, b) => a.roll - b.roll).at(-1);
     let body = row("Stage", "Factor", "Value", "small");
-    if (card.high > 0) body += row("Base spell", "&mdash;", range([card.low, card.high]));
+    if (card.high > 0 && !f.over_time) body += row("Base spell", "&mdash;", range([card.low, card.high]));
     if (lowB && Array.isArray(lowB.steps)) {
       const titleCase = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
       lowB.steps.forEach((st, idx) => {
@@ -1212,8 +1282,8 @@ function renderLiveAnalysis(card, ctx) {
           range([st.after ?? st.before ?? 0, hi?.after ?? st.after ?? 0]));
       });
     }
-    body += row(isHeal ? "Normal heal" : "Normal hit", "", range([tp.min, tp.max]), "total");
-    body += row("If critical", `&times;${trimNumber(tp.critical_multiplier || 2)}`, range([tp.crit_min, tp.crit_max]));
+    body += row("Normal total", "", range([tp.min, tp.max]), "total");
+    body += row("Critical total", tp.critical_multiplier ? `&times;${trimNumber(tp.critical_multiplier)}` : "", range([tp.crit_min, tp.crit_max]));
     body += familyRowsHTML(f, row);
     body += liveBranchesHTML(f);
     $("results").innerHTML = activeModsHTML + body;
@@ -1259,6 +1329,24 @@ function renderLiveAnalysis(card, ctx) {
   }
 }
 
+function showResolvedHits(ctx) {
+  const last = liveSnap.last_attack;
+  const current = last?.round === ctx.d.round && ctx.d.phase_name === "Execution";
+  for (const label of document.querySelectorAll(".hit-label")) {
+    const enemy = ctx.enemies.find(p => beliefKey(p) === label.dataset.target);
+    if (!enemy || (!current && enemy.hp > 0)) continue;
+    const hits = (liveSnap.combat_log || []).filter(ev => ev.source === "client_log" && ev.duel_id === ctx.d.duel_id &&
+      ev.kind === "damage" && ev.target_gid === enemy.gid && ev.round === ctx.d.round);
+    const prior = current && last.targets.find(t => t.gid === enemy.gid);
+    if (!hits.length && !prior) continue;
+    label.hidden = false;
+    label.className = "hit-label";
+    label.innerHTML = hits.length ? hits.map(ev =>
+      `<span class="${ev.caster_gid === ctx.player.gid ? "likely" : ""}">${escapeHTML(resolveTargetName(ev.caster_gid))} · ${recordedHit(ev)}</span>`
+    ).join("") : `<span>Normal ${range([prior.min, prior.max])}</span><span>Crit ${range([prior.crit_min, prior.crit_max])}</span>`;
+  }
+}
+
 function updatePreview() {
   if (isWaitingForLive()) return;
   const card = activeCard();
@@ -1282,6 +1370,7 @@ function updatePreview() {
         + activeDotMarkup(ctx.player.active_dots) + effectMarkup(enemy?.effects, Infinity) + activeDotMarkup(enemy?.active_dots);
       for (const label of document.querySelectorAll(".hit-label")) label.hidden = true;
     }
+    showResolvedHits(ctx);
     for (const c of ctx.cards) {
       const btn = $("spells").querySelector(`[data-card="${CSS.escape(c.key)}"]`);
       if (!btn) continue;
@@ -1410,20 +1499,21 @@ async function openLog() {
     } catch {}
   }
 
-  const eventRows = events.length ? [...events].reverse().slice(0, 30).map(ev => {
+  if (lastDuelID) events = events.filter(ev => !ev.duel_id || ev.duel_id === lastDuelID);
+  const eventRows = events.length ? [...events].reverse().map(ev => {
     let pred = ev.predicted_max > 0 ? range([ev.predicted_min, ev.predicted_max]) : "&mdash;";
     if (ev.predicted_crit_max > 0) pred += `<br><small>Crit ${range([ev.predicted_crit_min, ev.predicted_crit_max])}</small>`;
     const hasDelta = ev.within_predicted === false && ev.delta_from_pred;
     const dCls = hasDelta ? "delta-warn" : (ev.within_predicted === true ? "delta-ok" : "");
     const dTxt = ev.within_predicted === true ? "In range" : (hasDelta ? `${ev.delta_from_pred > 0 ? "+" : ""}${ev.delta_from_pred}` : "&mdash;");
-    const tier = ev.inference_applied ? "inferred" : (ev.confidence || "assumed");
+    const tier = ev.source === "client_log" ? "decoded" : ev.inference_applied ? "inferred" : (ev.confidence || "assumed");
     const reveal = ev.kind === "card_revealed";
-    const targetName = reveal ? "—" : resolveTargetName(ev.target_gid, ev.target_name);
-    const source = reveal ? ` · ${escapeHTML(resolveTargetName(ev.caster_gid, ev.caster_name))} revealed during execution` : "";
+    const targetName = reveal || !ev.target_gid && !ev.target_name ? "—" : resolveTargetName(ev.target_gid, ev.target_name);
+    const source = ev.caster_gid ? ` · ${escapeHTML(resolveTargetName(ev.caster_gid, ev.caster_name))}${reveal ? " revealed during execution" : ""}` : "";
     return `<tr>
       <td>${spellIcon(ev.spell_name)}<b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}${source}</small></td>
       <td>${escapeHTML(targetName)}</td>
-      <td>${ev.observed_amount ? int(ev.observed_amount) : "&mdash;"}</td>
+      <td>${ev.observed_amount || ev.kind === "damage" ? recordedHit(ev) : "&mdash;"}</td>
       <td>${pred}</td>
       <td class="${dCls}">${ev.possible_revive ? "Possible revive · net HP" : ev.net_hp_only ? "Net HP change" : escapeHTML(dTxt)}</td>
       <td>${renderTier(tier)}</td>
@@ -1476,7 +1566,7 @@ function inspectSpell() {
       const tp = card.pred?.targets?.find(t => t.gid === p.gid);
       const pName = displayUnitName(p);
       if (!tp || !tp.supported) return `<p>${escapeHTML(pName)}<br><b>${escapeHTML(card.typeName || "Utility")}</b></p>`;
-      return `<p>${escapeHTML(pName)}<br><b>${range([tp.min, tp.max])}</b> <small style="color:var(--muted)">(crit ${range([tp.crit_min, tp.crit_max])})</small></p>`;
+      return `<p>${escapeHTML(pName)}<br>Normal <b>${range([tp.min, tp.max])}</b> · Crit <b>${range([tp.crit_min, tp.crit_max])}</b> (${probabilityText(critChance(tp))})</p>`;
     }).join("");
     show(card.name, `<div class="inspect">${art}<div>
       <p><b>${escapeHTML(card.school)}${FAMILY_LABEL[card.spellType] ? ` &middot; ${FAMILY_LABEL[card.spellType]}` : ""}</b></p>
@@ -1751,6 +1841,12 @@ function formatFeedEvent(ev, ctx) {
   const pipNote = notes.find(n => /spent \d+ pip/i.test(n));
 
   switch (ev.kind) {
+    case "dot_tick":
+    case "hot_tick":
+      return {
+        cls: ev.kind === "dot_tick" ? "feed-dmg" : "feed-heal",
+        text: `${ev.kind === "dot_tick" ? "DoT" : "HoT"} · ${escapeHTML(who(ev.target_gid))} · <b>${recordedHit(ev)}</b>`,
+      };
     case "card_revealed":
       return {
         cls: "feed-cast",
@@ -1767,6 +1863,12 @@ function formatFeedEvent(ev, ctx) {
     }
     case "damage": {
       const tgt = who(ev.target_gid, ev.target_name);
+      if (ev.source === "client_log") {
+        return {
+          cls: "feed-dmg",
+          text: `<b>${escapeHTML(who(ev.caster_gid, ev.caster_name))}</b> · ${escapeHTML(ev.spell_name)} → ${escapeHTML(tgt)} <b class="down">${recordedHit(ev)}</b>`,
+        };
+      }
       const amt = int(ev.observed_amount || 0);
       const via = ev.net_hp_only ? " net" : ev.spell_name ? ` (${escapeHTML(ev.spell_name)})`
         : ev.caster_gid ? ` from ${escapeHTML(who(ev.caster_gid, ev.caster_name))}` : "";
@@ -1837,7 +1939,7 @@ function formatFeedEvent(ev, ctx) {
 function renderLiveFeed(events, ctx) {
   const el = $("live-feed");
   if (!el) return;
-  const list = Array.isArray(events) ? events : [];
+  const list = (events || []).filter(ev => !ev.duel_id || ev.duel_id === lastDuelID);
   const meaningful = [];
   for (let i = list.length - 1; i >= 0 && meaningful.length < 6; i--) {
     const ev = list[i];
@@ -1946,7 +2048,14 @@ function applySnapshot(snap) {
   }
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
     liveSnap = snap;
+    if (lastDuelID !== snap.duel.duel_id) duelNames.clear();
+    lastDuelID = snap.duel.duel_id;
+    lastLocalGID = snap.local_player_gid;
     lastKnownParticipants = snap.duel.participants;
+    for (const p of lastKnownParticipants) {
+      if (p.gid && !duelNames.has(p.gid)) duelNames.set(p.gid, displayUnitName(p));
+    }
+    renderRecap(snap);
     waitingMsg = "";
     renderBattle();
     triggerLiveAnimations(snap.duel);
@@ -1954,6 +2063,7 @@ function applySnapshot(snap) {
   } else if (snap.err) {
     const wasLive = liveSnap !== null;
     liveSnap = null;
+    renderRecap(snap);
     lastUnitHP.clear();
     prevUnitHPPct.clear();
     lastHandKeys.clear();

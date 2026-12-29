@@ -74,6 +74,11 @@ func Parse(r io.Reader) (*combatdb.Database, error) {
 	if err := Validate(&db); err != nil {
 		return nil, err
 	}
+	for _, sp := range db.Spells {
+		if sp != nil {
+			sp.Damage.SplitInitialHit()
+		}
+	}
 	return &db, nil
 }
 

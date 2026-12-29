@@ -13,9 +13,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -23,6 +28,7 @@ import (
 
 	"wizoracle/internal/combat"
 	"wizoracle/internal/combatdb"
+	"wizoracle/internal/combatlog"
 	"wizoracle/internal/debuglog"
 	"wizoracle/internal/duel"
 	"wizoracle/internal/infer"
@@ -48,7 +54,7 @@ var (
 	demo      = flag.Bool("demo", false, "serve the unified Duel Oracle UI with synthetic PvE battle, auto-inferred stats, spell families, and battle log")
 	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
-	poll      = flag.Duration("poll", 200*time.Millisecond, "state poll interval")
+	poll      = flag.Duration("poll", 50*time.Millisecond, "state poll interval")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
 	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
@@ -475,6 +481,22 @@ func runLive() {
 		debuglog.Info("live", "duel pinned @ %#x", fixedAddr)
 	}
 
+	// A running client identifies custom installations (including Steam
+	// libraries on other drives) before the first database and icon load.
+	if os.Getenv("WIZARD101_EXE") == "" {
+		path := *exePath
+		if path == "" {
+			if pid, err := proc.FindPID(*procName); err == nil {
+				if game, err := proc.Attach(pid); err == nil {
+					path = game.ExePath()
+					game.Close()
+				}
+			}
+		}
+		if path != "" {
+			os.Setenv("WIZARD101_EXE", path)
+		}
+	}
 	srv := server.New(*listen)
 	attachCombatDB(srv)
 	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
@@ -491,6 +513,10 @@ func runLive() {
 			scanAttempt     int
 			pollCount       int
 			lastSummarySig  string
+			clientLog       combatlog.ClientLog
+			lastFrame       []byte
+			lastRefresh     time.Time
+			lastLive        *duel.Snapshot
 		)
 		defer func() {
 			if pr != nil {
@@ -520,12 +546,21 @@ func runLive() {
 		}
 
 		publishStatus := func(event, msg string) {
+			lastFrame = nil
 			ps := readPlayerStats(event == "locate_miss")
-			srv.Publish(&duel.Snapshot{
+			status := &duel.Snapshot{
 				PlayerStats:     ps,
 				PlayerStatsAddr: playerStatsAddr,
 				Err:             msg,
-			})
+			}
+			if lastLive != nil {
+				status.LastAttack = lastLive.LastAttack
+				status.LocalPlayerGID = lastLive.LocalPlayerGID
+				for _, ev := range clientLog.Read(lastLive.Duel) {
+					srv.CombatLog().AppendEvent(ev)
+				}
+			}
+			srv.Publish(status)
 			if msg != lastSummarySig {
 				lastSummarySig = msg
 				debuglog.Info("live", "%s", msg)
@@ -563,6 +598,9 @@ func runLive() {
 
 				// Step 2: harvest schema automatically from running process or standard paths.
 				exe := resolveExePath(pr.ExePath())
+				if pr.ExePath() != "" {
+					clientLog.Path = filepath.Join(filepath.Dir(pr.ExePath()), "WizardClient.log")
+				}
 				if sch == nil || (exe != "" && exe != schPath) {
 					loaded, serr := loadSchemaFrom(exe)
 					if serr != nil {
@@ -604,7 +642,7 @@ func runLive() {
 						continue
 					}
 					publishStatus("locate_miss", "Waiting for live duel")
-					time.Sleep(2 * time.Second)
+					time.Sleep(500 * time.Millisecond)
 					continue
 				}
 				addr = found
@@ -621,6 +659,7 @@ func runLive() {
 				}
 			}
 
+			started := time.Now()
 			pollCount++
 			d, readErr := rd.ReadDuel(addr)
 			if readErr != nil {
@@ -675,14 +714,30 @@ func runLive() {
 					if len(p.Hand) > 0 {
 						sc += 15
 					}
+					// A cast can temporarily empty our hand. Keep the previous
+					// selection within this duel until stronger evidence appears.
+					if lastLive != nil && lastLive.Duel.DuelID == d.DuelID && lastLive.LocalPlayerGID == p.GID {
+						sc += 10
+					}
 					if sc > bestScore {
 						bestScore = sc
 						caster = p.GID
 					}
 				}
 			}
-			snap := eng.ProcessSnapshot(d, caster)
+			results := clientLog.Read(d)
+			// Compare the full decoded state before forecast expansion. A card
+			// swap or a changed modifier can leave every list length identical.
+			frame, err := json.Marshal(duel.Snapshot{Duel: d, LocalPlayerGID: caster, PlayerStats: ps})
+			if err == nil && len(results) == 0 && bytes.Equal(lastFrame, frame) && time.Since(lastRefresh) < time.Second {
+				time.Sleep(*poll - time.Since(started))
+				continue
+			}
+			lastFrame = frame
+			lastRefresh = time.Now()
+			snap := eng.ProcessTurn(d, caster, results)
 			snap.LocalPlayerGID = caster
+			lastLive = snap
 			if ps != nil {
 				snap.PlayerStats = ps
 				snap.PlayerStatsAddr = playerStatsAddr
@@ -743,12 +798,28 @@ func runLive() {
 				debuglog.Snapshot("duel_change", snap)
 			}
 			srv.Publish(snap)
-			time.Sleep(*poll)
+			time.Sleep(*poll - time.Since(started))
 		}
 	}()
 
-	fmt.Printf("Duel Oracle ready — open http://%s in your browser (press Ctrl+C to quit).\n", *listen)
-	if err := srv.Run(); err != nil {
+	autoOpen := runtime.GOOS == "windows" && len(os.Args) == 1
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil && autoOpen {
+		listener, err = net.Listen("tcp", "127.0.0.1:0")
+	}
+	if err != nil {
+		fatal("server: %v", err)
+	}
+	url := "http://" + listener.Addr().String() + "/"
+	fmt.Printf("Duel Oracle ready — open %s in your browser (press Ctrl+C to quit).\n", url)
+	if autoOpen {
+		go func() {
+			if err := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "explorer.exe"), url).Run(); err != nil {
+				debuglog.Debug("browser", "Open %s manually if needed: %v", url, err)
+			}
+		}()
+	}
+	if err := srv.Serve(listener); err != nil {
 		fatal("server: %v", err)
 	}
 }

@@ -2,9 +2,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -115,6 +117,10 @@ func (s *Server) Publish(snap *duel.Snapshot) {
 	}
 	b = s.enrichSnapshotJSON(b)
 	s.mu.Lock()
+	if bytes.Equal(s.last, b) {
+		s.mu.Unlock()
+		return
+	}
 	s.last = b
 	s.pubCount++
 	s.lastPubAt = time.Now()
@@ -128,10 +134,11 @@ func (s *Server) Publish(snap *duel.Snapshot) {
 	dropped := 0
 	for ch := range s.subs {
 		select {
-		case ch <- b:
-		default: // slow client: drop frame
+		case <-ch: // replace an unsent snapshot with the latest state
 			dropped++
+		default:
 		}
+		ch <- b
 	}
 	pubNum := s.pubCount
 	lastErr := s.lastErr
@@ -210,7 +217,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 			http.Error(w, "no stream", 500)
 			return
 		}
-		ch := make(chan []byte, 16)
+		ch := make(chan []byte, 1)
 		s.mu.Lock()
 		s.subs[ch] = struct{}{}
 		last := s.last
@@ -247,13 +254,17 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 // Run serves the unified Duel Oracle dashboard until the process exits.
 func (s *Server) Run() error {
-	return s.run(practice.Handler())
+	listener, err := net.Listen("tcp", s.addr)
+	if err != nil {
+		return err
+	}
+	return s.Serve(listener)
 }
 
 // RunDemo keeps the sample JSON and event endpoints available for development
 // using the same unified Duel Oracle UI.
 func (s *Server) RunDemo() error {
-	return s.run(practice.Handler())
+	return s.Run()
 }
 
 func noCache(h http.Handler) http.Handler {
@@ -263,11 +274,12 @@ func noCache(h http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) run(dashboard http.Handler) error {
+// Serve accepts a bound socket so the launcher can open the actual URL.
+func (s *Server) Serve(listener net.Listener) error {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	mux.Handle("/", noCache(dashboard))
-	fmt.Printf("dashboard: http://%s\n", s.addr)
-	debuglog.Info("server", "listening on http://%s", s.addr)
-	return http.ListenAndServe(s.addr, mux)
+	mux.Handle("/", noCache(practice.Handler()))
+	fmt.Printf("dashboard: http://%s\n", listener.Addr())
+	debuglog.Info("server", "listening on http://%s", listener.Addr())
+	return http.Serve(listener, mux)
 }

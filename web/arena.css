@@ -505,6 +505,25 @@ main {
   flex: 1;
   background: linear-gradient(90deg,transparent,#d8ae68);
 }
+#round-recap {
+  grid-column: 1 / -1;
+  flex: none;
+  border: 1px solid #b88b5166;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #10132dbb;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.recap-title, .hit-result { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 6px; flex-wrap: wrap; }
+.recap-title { color: var(--gold); font-weight: 700; }
+#round-recap .text-button { margin: 0; font-size: 13px; }
+.attack { padding-top: 6px; margin-top: 6px; border-top: 1px solid var(--line); }
+.attack strong { color: var(--champagne); }
+.hit-result { margin-top: 4px; }
+.hit-result b { color: #ffd981; }
+.attack small { font-size: 12px; color: #cccee3; }
+.hit-result small { flex-basis: 100%; }
 .section-title::after { transform: rotate(180deg); }
 .spell-info { text-align: left; gap: 13px; }
 .spell-info .thumb {
@@ -579,6 +598,34 @@ main {
   text-transform: uppercase;
   color: var(--bronze);
 }
+.outcomes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+.outcome {
+  container-type: inline-size;
+  padding: 6px 3px;
+  border: 1px solid #87532f80;
+  border-radius: 7px 3px;
+  background: #fff5d566;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.outcome.likely { background: #432039; color: #ffe2a1; }
+.outcome b { font-size: clamp(14px, 13cqw, 28px); line-height: 1.2; }
+.outcome strong { font-size: 13px; }
+.pulses { width: 96%; margin: 6px auto 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.pulses th { text-align: left; }
+.pulses :is(td, th):not(:first-child) { text-align: right; }
+.pulses small { display: block; font-weight: 500; }
+.hit-label[data-slot] span { font-size: .61em; color: white; }
+.hit-label[data-slot] .likely { font-size: .74em; color: #ffe496; }
+.stage:has(.enemy-slot[data-slot="3"]) .hit-label span { font-size: .64em; }
 .forecast .damage {
   display: flex;
   justify-content: center;

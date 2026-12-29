@@ -669,7 +669,7 @@ func (vb *validationBuilder) issue(severity, code, message, path string) {
 func caveats() []string {
 	return []string{
 		"Direct damage min/max is a conservative decode, not a client-verified combat simulation: fixed leaves are exact, one random pool is interpreted as alternatives, and one VariableSpellEffect pool is reported per pip where possible.",
-		"Effects with kDamageOverTime/kDOT, num_rounds > 0, or param_per_round != 0 are placed in over_time rather than direct damage, even when their effect type is kDamage.",
+		"Timed damage uses over_time. A fixed kDamage followed by an explicit matching periodic effect is the initial hit even if both carry a duration.",
 		"Conditional, count-based, target-count, multiple-random-branch, and other dynamic damage semantics are not forced into aggregate min/max; their fixed components and unknown frames remain in the effect list.",
 		"Tier number/variant is inferred from the conventional spell-name suffix. TieredSpells group/info scalar fields are exact client-string hash correlations decoded from opaque frames, not fields in gamedata's curated schema.",
 		"Creature rows are identifier evidence, not complete combat actors: root templates include object/pet/mount visual templates, and ObjectData inclusion is limited to paths with a recognizable mob token. No deck, cheat, health, or stat resolution is claimed.",

@@ -680,7 +680,7 @@ func (s *Server) handleTiered(w http.ResponseWriter, r *http.Request) {
 func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 	db := s.SpellDB()
 	beliefs := s.Tracker().Beliefs()
-	events := s.CombatLog().Events()
+	events := s.CombatLog().DisplayEvents()
 	if db == nil && len(beliefs) == 0 && len(events) == 0 {
 		return raw
 	}
@@ -737,6 +737,11 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 				if card, ok := pred["card"].(map[string]any); ok {
 					collectCard(card)
 				}
+			}
+		}
+		if last, ok := doc["last_attack"].(map[string]any); ok {
+			if card, ok := last["card"].(map[string]any); ok {
+				collectCard(card)
 			}
 		}
 		if duelDoc, ok := doc["duel"].(map[string]any); ok {

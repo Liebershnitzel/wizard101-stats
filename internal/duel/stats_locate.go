@@ -76,11 +76,12 @@ func LocatePlayerStats(pr *proc.ProcessReader, rd *Reader) (uint64, *Stats, erro
 	}
 
 	var cands []StatsCandidate
+	var buffer scanBuffer
 	for _, reg := range regs {
 		if reg.Size > 64<<20 || reg.Base >= 0x7ff000000000 {
 			continue
 		}
-		mem, err := pr.ReadRegion(reg)
+		mem, err := buffer.read(pr, reg)
 		if err != nil {
 			continue
 		}

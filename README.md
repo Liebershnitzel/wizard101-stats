@@ -1,5 +1,17 @@
 # wiz-oracle
 
+## Run Duel Oracle on Windows
+
+**[Download oracle.exe](https://github.com/Liebershnitzel/wizard101-stats/releases/latest/download/oracle.exe)** from GitHub Releases or use the copy in the repository root. This is the only file you need on a 64-bit Windows PC with Wizard101 installed.
+
+1. Launch Wizard101 and log in.
+2. Double-click `oracle.exe`. Leave its console open. Your default browser opens the dashboard automatically. If needed, open the address printed in the console.
+3. Enter a duel. Click a card to pin a forecast and select a target to compare normal and critical damage. The percentages estimate the chances on a successful cast after block.
+
+You can copy the same executable to another PC. It bundles the dashboard and builds Combat DB from that machine’s game files on first use. It loads the game artwork locally. For a custom installation, start the game first so Oracle can locate the running client.
+
+**Last attacks** keeps your pre-cast forecasts and each player's latest recorded hits visible after the cards leave your hand. Open **Battle log** for earlier rounds. Individual amounts come from the game's local `WizardClient.log` when available and can exceed the target's remaining HP. When individual results are unavailable, Oracle uses observed HP changes and labels ambiguous totals as net changes.
+
 ## Wizard101 practice arena
 
 Run `go run ./cmd/arena` here and open <http://127.0.0.1:7357/>. On Windows,
@@ -128,43 +140,30 @@ client data with confidence and tier, or classic print. When the database is
 absent or unreachable the lookup fails silently and the classic printed
 values remain, so the standalone build works exactly as before.
 
-## Legacy prototype
-
-The remaining notes describe the separate `cmd/oracle` research prototype,
-not the practice arena. The prototype's live data and damage assumptions have
-not been verified.
-
-## Build
+## Optional build from source
 
 On any machine with Go 1.21+:
 
 ```sh
 # from wiz-oracle/
-GOOS=windows GOARCH=amd64 go build -o bin/oracle.exe ./cmd/oracle
+GOOS=windows GOARCH=amd64 go build -o oracle.exe ./cmd/oracle
 ```
 
 Zero external dependencies — stdlib only (`debug/pe`, `syscall.LazyDLL`, SSE).
 
-## Run (Windows side)
+## Optional command-line flags
 
-```sh
-# while the game is running and you're in a duel:
-oracle.exe -exe "C:\ProgramData\KingsIsle Entertainment\Wizard101\Bin\WizardGraphicalClient.exe"
-```
-
-Then open http://127.0.0.1:7357 — the dashboard updates live via SSE.
-
-Flags:
+When using flags, open the URL printed by Oracle.
 
 | flag | default | meaning |
 |---|---|---|
-| `-exe` | (required) | game exe — source of the field-layout schema |
+| `-exe` | auto | game exe — source of the field-layout schema |
 | `-proc` | `WizardGraphicalClient.exe` | process name to attach |
 | `-pid` | | PID or name, if auto-find fails |
 | `-dueladdr` | | skip scanning: known duel object VA (hex) |
 | `-listen` | `127.0.0.1:7357` | dashboard bind |
-| `-poll` | `400ms` | memory poll interval |
-| `-caster` | auto | GID to predict for (auto = first player) |
+| `-poll` | `50ms` | active duel poll interval |
+| `-caster` | auto | GID to predict for (auto uses player stats and hand visibility) |
 | `-demo` | | open the standalone practice UI with example rounds |
 | `-harvest` | | dump schema summary and exit |
 | `-field m_roundNum` | | resolve one member to (desc, offset, tag) |
