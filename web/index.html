@@ -44,6 +44,9 @@
       <div id="battle-status" class="battle-status" hidden><span class="status-dot" id="status-dot"></span><span id="status-text"></span></div>
     </div>
     <div class="tools">
+      <button class="nav-button" id="wizard-stats-btn" aria-pressed="false" title="View wizard base stats">
+        <svg class="icon"><use href="#bars"/></svg><span>Wizard stats</span>
+      </button>
       <button class="log-button" id="log" aria-label="Battle log" title="Battle log &amp; inferred stats">
         <img src="art/book.webp" alt=""><span>Battle log</span>
       </button>
@@ -53,7 +56,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="arena-view">
     <section class="stage" id="stage" aria-label="Wizard City duel arena">
       <div class="city"></div>
       <div class="circle"></div>
@@ -99,6 +102,27 @@
       </div>
     </aside>
   </main>
+
+  <section id="stats-page" class="stats-page" aria-labelledby="stats-page-title" hidden>
+    <div class="stats-shell">
+      <div class="stats-topbar">
+        <div>
+          <h2 id="stats-page-title">Wizard Base Stats</h2>
+          <p class="stats-sub" id="stats-page-sub">Live character sheet read from your active duel.</p>
+        </div>
+        <div class="stats-controls">
+          <label class="stats-picker" id="stats-unit-wrap" hidden>
+            Wizard
+            <select id="stats-unit" aria-label="Select combatant"></select>
+          </label>
+          <button class="back-button" id="back-to-arena">
+            <svg class="icon flip"><use href="#arrow"/></svg>Back to arena
+          </button>
+        </div>
+      </div>
+      <div id="stats-page-body"></div>
+    </div>
+  </section>
 
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-header">

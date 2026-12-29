@@ -1,0 +1,11 @@
+2026-12-28 22:35:19.342 SSE connect remote=127.0.0.1:54696 subs=1 hasInitial=false
+2026-12-28 22:35:20.657 Publish #1 bytes=31 subs=1 hasDuel=false err="Waiting for live duel"
+2026-12-28 22:35:20.664 CLIENT POST remote=127.0.0.1:54697 body={"event":"sse_open","detail":"connected","ts":"2026-12-29T03:35:20.661Z"}
+2026-12-28 22:35:20.664 CLIENT POST remote=127.0.0.1:54698 body={"event":"waiting","detail":"Waiting for live duel","ts":"2026-12-29T03:35:20.662Z"}
+2026-12-28 22:35:22.572 SSE disconnect remote=127.0.0.1:54696 subs=0
+2026-12-28 22:35:22.757 CLIENT POST remote=127.0.0.1:54699 body={"event":"waiting","detail":"Connecting to Duel Oracle…","ts":"2026-12-29T03:35:22.748Z"}
+2026-12-28 22:35:22.759 GET /api/snapshot remote=127.0.0.1:54698 bytes=31
+2026-12-28 22:35:22.766 SSE connect remote=127.0.0.1:54700 subs=1 hasInitial=true
+2026-12-28 22:35:22.887 CLIENT POST remote=127.0.0.1:54697 body={"event":"sse_open","detail":"connected","ts":"2026-12-29T03:35:22.874Z"}
+2026-12-28 22:35:22.887 CLIENT POST remote=127.0.0.1:54699 body={"event":"waiting","detail":"Waiting for live duel","ts":"2026-12-29T03:35:22.876Z"}
+2026-12-28 22:35:23.402 CLIENT POST remote=127.0.0.1:54697 body={"event":"waiting","detail":"Waiting for live duel (scan #1)","ts":"2026-12-29T03:35:23.402Z"}

@@ -1,0 +1,95 @@
+2026-12-28 22:33:10.569 [INFO] [debuglog] logging initialized: dir=\\wsl.localhost\kali-linux\home\kali\wizard101-stats\dist\windows-amd64\logs app=oracle stamp=20261228-223310
+2026-12-28 22:33:10.571 [INFO] [boot] oracle starting: os=windows arch=amd64 pid=47820 cwd="\\\\wsl.localhost\\kali-linux\\home\\kali\\wizard101-stats\\dist\\windows-amd64" args=[]
+2026-12-28 22:33:10.572 [INFO] [boot] logs folder: \\wsl.localhost\kali-linux\home\kali\wizard101-stats\dist\windows-amd64\logs (latest.log, latest-locate.log, latest-snapshots.jsonl, latest-http.log)
+2026-12-28 22:33:10.576 [INFO] [server] listening on http://127.0.0.1:7357
+2026-12-28 22:33:10.590 [INFO] [proc] FindPID("WizardGraphicalClient.exe") matched pid=5692 (scanned 441 processes)
+2026-12-28 22:33:10.591 [INFO] [proc] Attach: OpenProcess(pid=5692, flags=VM_READ|QUERY_INFO)
+2026-12-28 22:33:10.592 [INFO] [proc] Attach: pid=5692 module="WizardGraphicalClient.exe" path="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe" base=0x7ff6d6ce0000 size=0x37ea000 (114 modules)
+2026-12-28 22:33:10.593 [INFO] [live] attached pid=5692 exe="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe" base=0x7ff6d6ce0000 bounds=[0x7ff6d6ce0000..0x7ff6da4ca000]
+2026-12-28 22:33:10.594 [INFO] [schema] resolved WizardGraphicalClient.exe -> "C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe"
+2026-12-28 22:33:10.594 [INFO] [schema] opening PE exe="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe"
+2026-12-28 22:33:10.597 [INFO] [schema] PE opened: imageBase=0x140000000 sections=6
+2026-12-28 22:33:13.411 [INFO] [schema] harvest complete in 2.816s: classes=1358 fields=5984 sites=5984 registrar=0x14149d210
+2026-12-28 22:33:13.411 [INFO] [duel.schema] NewReader: schema has 1358 classes, 5984 sites, registrar=0x14149d210
+2026-12-28 22:33:13.412 [INFO] [duel.schema] Duel resolved by descriptor 0x143502e60 (61 fields)
+2026-12-28 22:33:13.412 [INFO] [duel.schema] CombatParticipant resolved by descriptor 0x1434ff4d0 (100 fields)
+2026-12-28 22:33:13.413 [INFO] [duel.schema] WizGameStats resolved by descriptor 0x1434b4460 (132 fields)
+2026-12-28 22:33:13.413 [DEBUG] [duel.schema] Duel offsets: [m_duelID.m_full=+0x48 m_flatParticipantList=+0x50 m_combatResolver=+0x88 m_roundNum=+0xc0 m_duelPhase=+0x128 m_bPVP=+0xb0 m_bBattleground=+0xb1 m_bRaid=+0xb2 m_planningTimer=+0x90 m_scalarDamage=+0x258 m_scalarPierce=+0x260 m_damageLimit=+0x264 m_resistLimit=+0x270]
+2026-12-28 22:33:13.414 [DEBUG] [duel.schema] CombatParticipant offsets: [m_ownerID.m_full=+0x70 m_templateID.m_full=+0x78 m_isPlayer=+0x80 m_teamID=+0x90 m_primaryMagicSchoolID=+0x94 m_pipCount=+0x98 m_playerHealth=+0xfc m_maxPlayerHealth=+0x100 m_maxHandSize=+0x108 m_pHand=+0x110 m_pGameStats=+0x148 m_hangingEffects=+0x1b8 m_statDamage=+0x358 m_statResist=+0x35c m_statPierce=+0x360]
+2026-12-28 22:33:13.417 [INFO] [live] Waiting for live duel
+2026-12-28 22:33:13.418 [DEBUG] [live] LocateDuel attempt #1…
+2026-12-28 22:33:16.091 [DEBUG] [duel.locate] no valid duel found (scanned=1658.7MB prefilterHits=2612 topRejects=[m_planningTimer=1786, m_flatParticipantList=242, m_scalarPierce=195, m_combatResolver=185, m_resistLimit=105, participant[=72, m_damageLimit=23, participant count=4])
+2026-12-28 22:33:16.091 [INFO] [live] Waiting for live duel (scan #1)
+2026-12-28 22:33:18.092 [DEBUG] [live] LocateDuel attempt #2…
+2026-12-28 22:33:20.533 [DEBUG] [duel.locate] no valid duel found (scanned=1660.0MB prefilterHits=2613 topRejects=[m_planningTimer=1789, m_flatParticipantList=245, m_scalarPierce=191, m_combatResolver=185, m_resistLimit=105, participant[=74, m_damageLimit=20, participant count=4])
+2026-12-28 22:33:20.533 [INFO] [live] Waiting for live duel (scan #2)
+2026-12-28 22:33:22.535 [DEBUG] [live] LocateDuel attempt #3…
+2026-12-28 22:33:25.276 [DEBUG] [duel.locate] no valid duel found (scanned=1660.0MB prefilterHits=2614 topRejects=[m_planningTimer=1790, m_flatParticipantList=244, m_scalarPierce=189, m_combatResolver=185, m_resistLimit=107, participant[=74, m_damageLimit=21, participant count=4])
+2026-12-28 22:33:25.277 [INFO] [live] Waiting for live duel (scan #3)
+2026-12-28 22:33:27.278 [DEBUG] [live] LocateDuel attempt #4…
+2026-12-28 22:33:30.363 [DEBUG] [duel.locate] no valid duel found (scanned=1658.7MB prefilterHits=2621 topRejects=[m_planningTimer=1789, m_flatParticipantList=245, m_scalarPierce=192, m_combatResolver=186, m_resistLimit=106, participant[=76, m_damageLimit=23, participant count=4])
+2026-12-28 22:33:30.363 [INFO] [live] Waiting for live duel (scan #4)
+2026-12-28 22:33:32.365 [DEBUG] [live] LocateDuel attempt #5…
+2026-12-28 22:33:35.459 [DEBUG] [duel.locate] no valid duel found (scanned=1656.2MB prefilterHits=2599 topRejects=[m_planningTimer=1787, m_flatParticipantList=239, m_scalarPierce=189, m_combatResolver=185, m_resistLimit=106, participant[=68, m_damageLimit=21, participant count=4])
+2026-12-28 22:33:35.459 [INFO] [live] Waiting for live duel (scan #5)
+2026-12-28 22:33:37.461 [DEBUG] [live] LocateDuel attempt #6…
+2026-12-28 22:33:39.995 [DEBUG] [duel.locate] no valid duel found (scanned=1657.7MB prefilterHits=2614 topRejects=[m_planningTimer=1792, m_flatParticipantList=241, m_scalarPierce=187, m_combatResolver=186, m_resistLimit=109, participant[=72, m_damageLimit=23, participant count=4])
+2026-12-28 22:33:39.995 [INFO] [live] Waiting for live duel (scan #6)
+2026-12-28 22:33:41.996 [DEBUG] [live] LocateDuel attempt #7…
+2026-12-28 22:33:44.768 [DEBUG] [duel.locate] no valid duel found (scanned=1658.9MB prefilterHits=2608 topRejects=[m_planningTimer=1788, m_flatParticipantList=242, m_scalarPierce=191, m_combatResolver=185, m_resistLimit=103, participant[=71, m_damageLimit=24, participant count=4])
+2026-12-28 22:33:44.769 [INFO] [live] Waiting for live duel (scan #7)
+2026-12-28 22:33:46.769 [DEBUG] [live] LocateDuel attempt #8…
+2026-12-28 22:33:49.936 [DEBUG] [duel.locate] no valid duel found (scanned=1656.9MB prefilterHits=2607 topRejects=[m_planningTimer=1787, m_flatParticipantList=243, m_scalarPierce=192, m_combatResolver=185, m_resistLimit=104, participant[=71, m_damageLimit=21, participant count=4])
+2026-12-28 22:33:49.937 [INFO] [live] Waiting for live duel (scan #8)
+2026-12-28 22:33:51.939 [DEBUG] [live] LocateDuel attempt #9…
+2026-12-28 22:33:54.928 [DEBUG] [duel.locate] no valid duel found (scanned=1657.7MB prefilterHits=2628 topRejects=[m_planningTimer=1790, m_flatParticipantList=244, m_scalarPierce=190, m_combatResolver=186, m_resistLimit=110, participant[=74, m_damageLimit=30, participant count=4])
+2026-12-28 22:33:54.928 [INFO] [live] Waiting for live duel (scan #9)
+2026-12-28 22:33:56.930 [DEBUG] [live] LocateDuel attempt #10…
+2026-12-28 22:33:59.386 [DEBUG] [duel.locate] no valid duel found (scanned=1657.6MB prefilterHits=2636 topRejects=[m_planningTimer=1790, m_flatParticipantList=245, m_scalarPierce=196, m_combatResolver=186, m_resistLimit=109, participant[=74, m_damageLimit=32, participant count=4])
+2026-12-28 22:33:59.387 [INFO] [live] Waiting for live duel (scan #10)
+2026-12-28 22:34:01.387 [DEBUG] [live] LocateDuel attempt #11…
+2026-12-28 22:34:03.938 [DEBUG] [duel.locate] no valid duel found (scanned=1658.8MB prefilterHits=2642 topRejects=[m_planningTimer=1794, m_flatParticipantList=245, m_scalarPierce=198, m_combatResolver=186, m_resistLimit=109, participant[=74, m_damageLimit=32, participant count=4])
+2026-12-28 22:34:03.938 [INFO] [live] Waiting for live duel (scan #11)
+2026-12-28 22:34:05.943 [DEBUG] [live] LocateDuel attempt #12…
+2026-12-28 22:34:08.496 [DEBUG] [duel.locate] no valid duel found (scanned=1656.5MB prefilterHits=2633 topRejects=[m_planningTimer=1794, m_flatParticipantList=245, m_scalarPierce=193, m_combatResolver=185, m_resistLimit=111, participant[=72, m_damageLimit=29, participant count=4])
+2026-12-28 22:34:08.496 [INFO] [live] Waiting for live duel (scan #12)
+2026-12-28 22:34:10.498 [DEBUG] [live] LocateDuel attempt #13…
+2026-12-28 22:34:13.222 [DEBUG] [duel.locate] no valid duel found (scanned=1658.5MB prefilterHits=2618 topRejects=[m_planningTimer=1792, m_flatParticipantList=244, m_scalarPierce=192, m_combatResolver=185, m_resistLimit=107, participant[=71, m_damageLimit=23, participant count=4])
+2026-12-28 22:34:13.223 [INFO] [live] Waiting for live duel (scan #13)
+2026-12-28 22:34:15.224 [DEBUG] [live] LocateDuel attempt #14…
+2026-12-28 22:34:17.860 [DEBUG] [duel.locate] no valid duel found (scanned=1660.3MB prefilterHits=2672 topRejects=[m_planningTimer=1812, m_flatParticipantList=244, m_scalarPierce=198, m_combatResolver=190, m_resistLimit=112, participant[=83, m_damageLimit=29, participant count=4])
+2026-12-28 22:34:17.860 [INFO] [live] Waiting for live duel (scan #14)
+2026-12-28 22:34:19.862 [DEBUG] [live] LocateDuel attempt #15…
+2026-12-28 22:34:22.576 [DEBUG] [duel.locate] no valid duel found (scanned=1660.3MB prefilterHits=2672 topRejects=[m_planningTimer=1812, m_flatParticipantList=244, m_scalarPierce=201, m_combatResolver=190, m_resistLimit=110, participant[=83, m_damageLimit=28, participant count=4])
+2026-12-28 22:34:22.577 [INFO] [live] Waiting for live duel (scan #15)
+2026-12-28 22:34:24.579 [DEBUG] [live] LocateDuel attempt #16…
+2026-12-28 22:34:27.138 [DEBUG] [duel.locate] no valid duel found (scanned=1655.9MB prefilterHits=2657 topRejects=[m_planningTimer=1812, m_flatParticipantList=235, m_scalarPierce=200, m_combatResolver=190, m_resistLimit=109, participant[=81, m_damageLimit=26, participant count=4])
+2026-12-28 22:34:27.138 [INFO] [live] Waiting for live duel (scan #16)
+2026-12-28 22:34:29.139 [DEBUG] [live] LocateDuel attempt #17…
+2026-12-28 22:34:31.927 [DEBUG] [duel.locate] no valid duel found (scanned=1658.2MB prefilterHits=2652 topRejects=[m_planningTimer=1810, m_flatParticipantList=238, m_scalarPierce=198, m_combatResolver=190, m_resistLimit=108, participant[=78, m_damageLimit=26, participant count=4])
+2026-12-28 22:34:31.927 [INFO] [live] Waiting for live duel (scan #17)
+2026-12-28 22:34:33.928 [DEBUG] [live] LocateDuel attempt #18…
+2026-12-28 22:34:36.840 [DEBUG] [duel.locate] no valid duel found (scanned=1658.5MB prefilterHits=2653 topRejects=[m_planningTimer=1811, m_flatParticipantList=236, m_scalarPierce=195, m_combatResolver=190, m_resistLimit=109, participant[=78, m_damageLimit=30, participant count=4])
+2026-12-28 22:34:36.840 [INFO] [live] Waiting for live duel (scan #18)
+2026-12-28 22:34:38.841 [DEBUG] [live] LocateDuel attempt #19…
+2026-12-28 22:34:41.735 [DEBUG] [duel.locate] no valid duel found (scanned=1660.0MB prefilterHits=2656 topRejects=[m_planningTimer=1807, m_flatParticipantList=237, m_scalarPierce=199, m_combatResolver=191, m_resistLimit=108, participant[=79, m_damageLimit=31, participant count=4])
+2026-12-28 22:34:41.736 [INFO] [live] Waiting for live duel (scan #19)
+2026-12-28 22:34:43.737 [DEBUG] [live] LocateDuel attempt #20…
+2026-12-28 22:34:46.708 [DEBUG] [duel.locate] no valid duel found (scanned=1660.0MB prefilterHits=2651 topRejects=[m_planningTimer=1807, m_flatParticipantList=237, m_scalarPierce=196, m_combatResolver=191, m_resistLimit=109, participant[=79, m_damageLimit=28, participant count=4])
+2026-12-28 22:34:46.709 [INFO] [live] Waiting for live duel (scan #20)
+2026-12-28 22:34:48.710 [DEBUG] [live] LocateDuel attempt #21…
+2026-12-28 22:34:51.402 [DEBUG] [duel.locate] no valid duel found (scanned=1655.6MB prefilterHits=2672 topRejects=[m_planningTimer=1821, m_flatParticipantList=237, m_scalarPierce=192, m_combatResolver=191, m_resistLimit=114, participant[=83, m_damageLimit=30, participant count=4])
+2026-12-28 22:34:51.402 [INFO] [live] Waiting for live duel (scan #21)
+2026-12-28 22:34:53.403 [DEBUG] [live] LocateDuel attempt #22…
+2026-12-28 22:34:56.754 [DEBUG] [duel.locate] no valid duel found (scanned=1660.4MB prefilterHits=2730 topRejects=[m_planningTimer=1835, m_flatParticipantList=247, m_scalarPierce=208, m_combatResolver=190, m_resistLimit=130, participant[=79, m_damageLimit=37, participant count=4])
+2026-12-28 22:34:56.755 [INFO] [live] Waiting for live duel (scan #22)
+2026-12-28 22:34:58.756 [DEBUG] [live] LocateDuel attempt #23…
+2026-12-28 22:35:01.874 [DEBUG] [duel.locate] no valid duel found (scanned=1661.1MB prefilterHits=2702 topRejects=[m_planningTimer=1824, m_flatParticipantList=240, m_scalarPierce=198, m_combatResolver=191, m_resistLimit=124, participant[=86, m_damageLimit=35, participant count=4])
+2026-12-28 22:35:01.875 [INFO] [live] Waiting for live duel (scan #23)
+2026-12-28 22:35:03.876 [DEBUG] [live] LocateDuel attempt #24…
+2026-12-28 22:35:06.589 [DEBUG] [duel.locate] no valid duel found (scanned=1661.5MB prefilterHits=2690 topRejects=[m_planningTimer=1816, m_flatParticipantList=243, m_scalarPierce=199, m_combatResolver=191, m_resistLimit=123, participant[=81, m_damageLimit=33, participant count=4])
+2026-12-28 22:35:06.589 [INFO] [live] Waiting for live duel (scan #24)
+2026-12-28 22:35:08.591 [DEBUG] [live] LocateDuel attempt #25…
+2026-12-28 22:35:11.364 [DEBUG] [duel.locate] no valid duel found (scanned=1657.7MB prefilterHits=2703 topRejects=[m_planningTimer=1825, m_flatParticipantList=249, m_scalarPierce=196, m_combatResolver=191, m_resistLimit=124, participant[=81, m_damageLimit=33, participant count=4])
+2026-12-28 22:35:11.365 [INFO] [live] Waiting for live duel (scan #25)
+2026-12-28 22:35:13.366 [DEBUG] [live] LocateDuel attempt #26…

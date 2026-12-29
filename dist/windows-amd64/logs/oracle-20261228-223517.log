@@ -1,0 +1,23 @@
+2026-12-28 22:35:17.813 [INFO] [debuglog] logging initialized: dir=\\wsl.localhost\kali-linux\home\kali\wizard101-stats\dist\windows-amd64\logs app=oracle stamp=20261228-223517
+2026-12-28 22:35:17.814 [INFO] [boot] oracle starting: os=windows arch=amd64 pid=49704 cwd="\\\\wsl.localhost\\kali-linux\\home\\kali\\wizard101-stats\\dist\\windows-amd64" args=[]
+2026-12-28 22:35:17.815 [INFO] [boot] logs folder: \\wsl.localhost\kali-linux\home\kali\wizard101-stats\dist\windows-amd64\logs (latest.log, latest-locate.log, latest-snapshots.jsonl, latest-http.log)
+2026-12-28 22:35:17.819 [INFO] [server] listening on http://127.0.0.1:7357
+2026-12-28 22:35:17.833 [INFO] [proc] FindPID("WizardGraphicalClient.exe") matched pid=5692 (scanned 441 processes)
+2026-12-28 22:35:17.834 [INFO] [proc] Attach: OpenProcess(pid=5692, flags=VM_READ|QUERY_INFO)
+2026-12-28 22:35:17.836 [INFO] [proc] Attach: pid=5692 module="WizardGraphicalClient.exe" path="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe" base=0x7ff6d6ce0000 size=0x37ea000 (114 modules)
+2026-12-28 22:35:17.837 [INFO] [live] attached pid=5692 exe="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe" base=0x7ff6d6ce0000 bounds=[0x7ff6d6ce0000..0x7ff6da4ca000]
+2026-12-28 22:35:17.837 [INFO] [schema] resolved WizardGraphicalClient.exe -> "C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe"
+2026-12-28 22:35:17.838 [INFO] [schema] opening PE exe="C:\\ProgramData\\KingsIsle Entertainment\\Wizard101\\Bin\\WizardGraphicalClient.exe"
+2026-12-28 22:35:17.840 [INFO] [schema] PE opened: imageBase=0x140000000 sections=6
+2026-12-28 22:35:20.636 [INFO] [schema] harvest complete in 2.798s: classes=1358 fields=5984 sites=5984 registrar=0x14149d210
+2026-12-28 22:35:20.636 [INFO] [duel.schema] NewReader: schema has 1358 classes, 5984 sites, registrar=0x14149d210
+2026-12-28 22:35:20.637 [INFO] [duel.schema] Duel resolved by descriptor 0x143502e60 (61 fields)
+2026-12-28 22:35:20.637 [INFO] [duel.schema] CombatParticipant resolved by descriptor 0x1434ff4d0 (100 fields)
+2026-12-28 22:35:20.637 [INFO] [duel.schema] WizGameStats resolved by descriptor 0x1434b4460 (132 fields)
+2026-12-28 22:35:20.637 [DEBUG] [duel.schema] Duel offsets: [m_duelID.m_full=+0x48 m_flatParticipantList=+0x50 m_combatResolver=+0x88 m_roundNum=+0xc0 m_duelPhase=+0x128 m_bPVP=+0xb0 m_bBattleground=+0xb1 m_bRaid=+0xb2 m_planningTimer=+0x90 m_scalarDamage=+0x258 m_scalarPierce=+0x260 m_damageLimit=+0x264 m_resistLimit=+0x270]
+2026-12-28 22:35:20.638 [DEBUG] [duel.schema] CombatParticipant offsets: [m_ownerID.m_full=+0x70 m_templateID.m_full=+0x78 m_isPlayer=+0x80 m_teamID=+0x90 m_primaryMagicSchoolID=+0x94 m_pipCount=+0x98 m_playerHealth=+0xfc m_maxPlayerHealth=+0x100 m_maxHandSize=+0x108 m_pHand=+0x110 m_pGameStats=+0x148 m_hangingEffects=+0x1b8 m_statDamage=+0x358 m_statResist=+0x35c m_statPierce=+0x360]
+2026-12-28 22:35:20.659 [INFO] [live] Waiting for live duel
+2026-12-28 22:35:20.659 [DEBUG] [live] LocateDuel attempt #1…
+2026-12-28 22:35:23.400 [DEBUG] [duel.locate] no valid duel found (scanned=1662.4MB prefilterHits=15582 topRejects=[m_flatParticipantList=15015, m_scalarDamage=325, participant[=176, participant count=47, m_combatResolver=19])
+2026-12-28 22:35:23.400 [INFO] [live] Waiting for live duel (scan #1)
+2026-12-28 22:35:25.401 [DEBUG] [live] LocateDuel attempt #2…

@@ -1,0 +1,113 @@
+2026-12-28 22:35:32.563 SSE connect remote=127.0.0.1:54265 subs=1 hasInitial=false
+2026-12-28 22:35:34.779 SSE disconnect remote=127.0.0.1:54265 subs=0
+2026-12-28 22:35:34.934 CLIENT POST remote=127.0.0.1:54268 body={"event":"waiting","detail":"Connecting to Duel Oracle…","ts":"2026-12-29T03:35:34.918Z"}
+2026-12-28 22:35:34.935 GET /api/snapshot remote=127.0.0.1:54267 bytes=21
+2026-12-28 22:35:34.939 SSE connect remote=127.0.0.1:54268 subs=1 hasInitial=false
+2026-12-28 22:35:35.049 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"no data yet","ts":"2026-12-29T03:35:35.039Z"}
+2026-12-28 22:35:35.121 Publish #1 bytes=31 subs=1 hasDuel=false err="Waiting for live duel"
+2026-12-28 22:35:35.125 CLIENT POST remote=127.0.0.1:54269 body={"event":"sse_open","detail":"connected","ts":"2026-12-29T03:35:35.124Z"}
+2026-12-28 22:35:35.125 CLIENT POST remote=127.0.0.1:54267 body={"event":"waiting","detail":"Waiting for live duel","ts":"2026-12-29T03:35:35.124Z"}
+2026-12-28 22:35:37.055 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #1)","ts":"2026-12-29T03:35:37.051Z"}
+2026-12-28 22:35:40.956 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #2)","ts":"2026-12-29T03:35:40.955Z"}
+2026-12-28 22:35:45.697 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #3)","ts":"2026-12-29T03:35:45.696Z"}
+2026-12-28 22:35:50.137 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #4)","ts":"2026-12-29T03:35:50.135Z"}
+2026-12-28 22:35:54.674 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #5)","ts":"2026-12-29T03:35:54.670Z"}
+2026-12-28 22:35:59.268 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #6)","ts":"2026-12-29T03:35:59.267Z"}
+2026-12-28 22:36:04.239 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #7)","ts":"2026-12-29T03:36:04.236Z"}
+2026-12-28 22:36:09.165 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #8)","ts":"2026-12-29T03:36:09.161Z"}
+2026-12-28 22:36:13.876 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #9)","ts":"2026-12-29T03:36:13.875Z"}
+2026-12-28 22:36:18.370 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #10)","ts":"2026-12-29T03:36:18.369Z"}
+2026-12-28 22:36:22.350 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #11)","ts":"2026-12-29T03:36:22.347Z"}
+2026-12-28 22:36:26.542 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #12)","ts":"2026-12-29T03:36:26.523Z"}
+2026-12-28 22:36:30.828 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #13)","ts":"2026-12-29T03:36:30.826Z"}
+2026-12-28 22:36:34.858 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #14)","ts":"2026-12-29T03:36:34.856Z"}
+2026-12-28 22:36:39.195 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #15)","ts":"2026-12-29T03:36:39.192Z"}
+2026-12-28 22:36:43.608 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #16)","ts":"2026-12-29T03:36:43.606Z"}
+2026-12-28 22:36:48.131 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #17)","ts":"2026-12-29T03:36:48.129Z"}
+2026-12-28 22:36:52.892 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #18)","ts":"2026-12-29T03:36:52.890Z"}
+2026-12-28 22:36:57.515 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #19)","ts":"2026-12-29T03:36:57.510Z"}
+2026-12-28 22:37:01.893 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #20)","ts":"2026-12-29T03:37:01.890Z"}
+2026-12-28 22:37:06.269 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #21)","ts":"2026-12-29T03:37:06.265Z"}
+2026-12-28 22:37:10.740 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #22)","ts":"2026-12-29T03:37:10.738Z"}
+2026-12-28 22:37:15.420 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #23)","ts":"2026-12-29T03:37:15.417Z"}
+2026-12-28 22:37:19.877 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #24)","ts":"2026-12-29T03:37:19.875Z"}
+2026-12-28 22:37:24.373 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #25)","ts":"2026-12-29T03:37:24.370Z"}
+2026-12-28 22:37:28.716 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #26)","ts":"2026-12-29T03:37:28.715Z"}
+2026-12-28 22:37:33.271 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #27)","ts":"2026-12-29T03:37:33.268Z"}
+2026-12-28 22:37:37.793 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #28)","ts":"2026-12-29T03:37:37.790Z"}
+2026-12-28 22:37:42.183 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #29)","ts":"2026-12-29T03:37:42.181Z"}
+2026-12-28 22:37:46.600 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #30)","ts":"2026-12-29T03:37:46.600Z"}
+2026-12-28 22:37:50.879 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #31)","ts":"2026-12-29T03:37:50.876Z"}
+2026-12-28 22:37:55.248 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #32)","ts":"2026-12-29T03:37:55.245Z"}
+2026-12-28 22:37:59.682 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #33)","ts":"2026-12-29T03:37:59.679Z"}
+2026-12-28 22:38:04.240 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #34)","ts":"2026-12-29T03:38:04.237Z"}
+2026-12-28 22:38:08.333 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #35)","ts":"2026-12-29T03:38:08.330Z"}
+2026-12-28 22:38:12.443 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #36)","ts":"2026-12-29T03:38:12.441Z"}
+2026-12-28 22:38:16.596 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #37)","ts":"2026-12-29T03:38:16.594Z"}
+2026-12-28 22:38:20.890 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #38)","ts":"2026-12-29T03:38:20.885Z"}
+2026-12-28 22:38:25.373 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #39)","ts":"2026-12-29T03:38:25.370Z"}
+2026-12-28 22:38:29.447 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #40)","ts":"2026-12-29T03:38:29.444Z"}
+2026-12-28 22:38:33.581 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #41)","ts":"2026-12-29T03:38:33.579Z"}
+2026-12-28 22:38:37.787 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #42)","ts":"2026-12-29T03:38:37.786Z"}
+2026-12-28 22:38:42.045 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #43)","ts":"2026-12-29T03:38:42.043Z"}
+2026-12-28 22:38:46.115 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #44)","ts":"2026-12-29T03:38:46.114Z"}
+2026-12-28 22:38:50.261 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #45)","ts":"2026-12-29T03:38:50.260Z"}
+2026-12-28 22:38:54.586 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #46)","ts":"2026-12-29T03:38:54.585Z"}
+2026-12-28 22:38:58.811 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #47)","ts":"2026-12-29T03:38:58.810Z"}
+2026-12-28 22:39:02.944 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #48)","ts":"2026-12-29T03:39:02.940Z"}
+2026-12-28 22:39:07.211 Publish #50 bytes=42 subs=1 hasDuel=false err="Waiting for live duel (scan #49)"
+2026-12-28 22:39:07.217 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #49)","ts":"2026-12-29T03:39:07.213Z"}
+2026-12-28 22:39:11.546 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #50)","ts":"2026-12-29T03:39:11.543Z"}
+2026-12-28 22:39:16.295 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #51)","ts":"2026-12-29T03:39:16.292Z"}
+2026-12-28 22:39:20.509 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #52)","ts":"2026-12-29T03:39:20.508Z"}
+2026-12-28 22:39:24.841 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #53)","ts":"2026-12-29T03:39:24.840Z"}
+2026-12-28 22:39:29.272 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #54)","ts":"2026-12-29T03:39:29.271Z"}
+2026-12-28 22:39:33.748 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #55)","ts":"2026-12-29T03:39:33.746Z"}
+2026-12-28 22:39:38.014 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #56)","ts":"2026-12-29T03:39:38.013Z"}
+2026-12-28 22:39:42.198 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #57)","ts":"2026-12-29T03:39:42.196Z"}
+2026-12-28 22:39:46.390 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #58)","ts":"2026-12-29T03:39:46.387Z"}
+2026-12-28 22:39:50.494 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #59)","ts":"2026-12-29T03:39:50.492Z"}
+2026-12-28 22:39:54.842 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #60)","ts":"2026-12-29T03:39:54.837Z"}
+2026-12-28 22:39:59.137 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #61)","ts":"2026-12-29T03:39:59.135Z"}
+2026-12-28 22:40:03.415 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #62)","ts":"2026-12-29T03:40:03.409Z"}
+2026-12-28 22:40:07.545 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #63)","ts":"2026-12-29T03:40:07.542Z"}
+2026-12-28 22:40:11.654 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #64)","ts":"2026-12-29T03:40:11.652Z"}
+2026-12-28 22:40:15.749 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #65)","ts":"2026-12-29T03:40:15.747Z"}
+2026-12-28 22:40:19.862 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #66)","ts":"2026-12-29T03:40:19.860Z"}
+2026-12-28 22:40:24.126 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #67)","ts":"2026-12-29T03:40:24.122Z"}
+2026-12-28 22:40:28.240 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #68)","ts":"2026-12-29T03:40:28.239Z"}
+2026-12-28 22:40:32.567 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #69)","ts":"2026-12-29T03:40:32.564Z"}
+2026-12-28 22:40:37.069 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #70)","ts":"2026-12-29T03:40:37.067Z"}
+2026-12-28 22:40:41.440 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #71)","ts":"2026-12-29T03:40:41.437Z"}
+2026-12-28 22:40:45.840 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #72)","ts":"2026-12-29T03:40:45.837Z"}
+2026-12-28 22:40:50.118 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #73)","ts":"2026-12-29T03:40:50.116Z"}
+2026-12-28 22:40:54.546 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #74)","ts":"2026-12-29T03:40:54.543Z"}
+2026-12-28 22:40:58.851 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #75)","ts":"2026-12-29T03:40:58.850Z"}
+2026-12-28 22:41:03.067 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #76)","ts":"2026-12-29T03:41:03.063Z"}
+2026-12-28 22:41:07.266 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #77)","ts":"2026-12-29T03:41:07.264Z"}
+2026-12-28 22:41:11.417 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #78)","ts":"2026-12-29T03:41:11.415Z"}
+2026-12-28 22:41:15.522 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #79)","ts":"2026-12-29T03:41:15.520Z"}
+2026-12-28 22:41:19.599 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #80)","ts":"2026-12-29T03:41:19.596Z"}
+2026-12-28 22:41:23.861 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #81)","ts":"2026-12-29T03:41:23.858Z"}
+2026-12-28 22:41:28.096 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #82)","ts":"2026-12-29T03:41:28.094Z"}
+2026-12-28 22:41:32.257 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #83)","ts":"2026-12-29T03:41:32.256Z"}
+2026-12-28 22:41:36.388 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #84)","ts":"2026-12-29T03:41:36.386Z"}
+2026-12-28 22:41:40.498 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #85)","ts":"2026-12-29T03:41:40.496Z"}
+2026-12-28 22:41:45.164 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #86)","ts":"2026-12-29T03:41:45.160Z"}
+2026-12-28 22:41:49.761 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #87)","ts":"2026-12-29T03:41:49.759Z"}
+2026-12-28 22:41:53.883 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #88)","ts":"2026-12-29T03:41:53.881Z"}
+2026-12-28 22:41:58.077 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #89)","ts":"2026-12-29T03:41:58.076Z"}
+2026-12-28 22:42:02.207 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #90)","ts":"2026-12-29T03:42:02.205Z"}
+2026-12-28 22:42:06.365 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #91)","ts":"2026-12-29T03:42:06.364Z"}
+2026-12-28 22:42:10.506 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #92)","ts":"2026-12-29T03:42:10.505Z"}
+2026-12-28 22:42:14.646 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #93)","ts":"2026-12-29T03:42:14.645Z"}
+2026-12-28 22:42:18.764 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #94)","ts":"2026-12-29T03:42:18.760Z"}
+2026-12-28 22:42:22.963 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #95)","ts":"2026-12-29T03:42:22.958Z"}
+2026-12-28 22:42:26.298 SSE disconnect remote=127.0.0.1:54268 subs=0
+2026-12-28 22:42:26.490 CLIENT POST remote=127.0.0.1:58821 body={"event":"waiting","detail":"Connecting to Duel Oracle…","ts":"2026-12-29T03:42:26.482Z"}
+2026-12-28 22:42:26.490 GET /api/snapshot remote=127.0.0.1:54269 bytes=42
+2026-12-28 22:42:26.497 SSE connect remote=127.0.0.1:58821 subs=1 hasInitial=true
+2026-12-28 22:42:26.608 CLIENT POST remote=127.0.0.1:58823 body={"event":"sse_open","detail":"connected","ts":"2026-12-29T03:42:26.590Z"}
+2026-12-28 22:42:26.608 CLIENT POST remote=127.0.0.1:54269 body={"event":"waiting","detail":"Waiting for live duel (scan #95)","ts":"2026-12-29T03:42:26.590Z"}
+2026-12-28 22:42:27.216 CLIENT POST remote=127.0.0.1:58823 body={"event":"waiting","detail":"Waiting for live duel (scan #96)","ts":"2026-12-29T03:42:27.214Z"}
+2026-12-28 22:42:31.436 CLIENT POST remote=127.0.0.1:58823 body={"event":"waiting","detail":"Waiting for live duel (scan #97)","ts":"2026-12-29T03:42:31.434Z"}

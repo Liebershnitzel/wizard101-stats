@@ -225,6 +225,9 @@ const standaloneBattle = {
 const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.location.protocol);
 
 let liveSnap = null;
+let lastKnownParticipants = [];
+let selectedStatsGID = "";
+let activePage = window.location.hash === "#stats" ? "stats" : "arena";
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
 let lastClientLog = "";
 let selectedTargetId = "nightshade";
@@ -1134,12 +1137,174 @@ function help() {
   </div>`);
 }
 
+const POSITIONAL_SCHOOLS = ["Balance", "Death", "Fire", "Ice", "Life", "Myth", "Storm"];
+
+function pctFromStat(value, unitScale) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return unitScale === "fraction" ? value * 100 : value;
+}
+
+function setPage(page) {
+  activePage = page === "stats" ? "stats" : "arena";
+  const arenaEl = $("arena-view");
+  const statsEl = $("stats-page");
+  const btn = $("wizard-stats-btn");
+  if (arenaEl) arenaEl.hidden = activePage !== "arena";
+  if (statsEl) statsEl.hidden = activePage !== "stats";
+  if (btn) btn.setAttribute("aria-pressed", activePage === "stats");
+  if (activePage === "stats") {
+    if (window.location.hash !== "#stats") history.replaceState(null, "", "#stats");
+    renderStatsPage();
+  } else if (window.location.hash === "#stats") {
+    history.replaceState(null, "", "#");
+  }
+}
+
+function renderStatsPage() {
+  const body = $("stats-page-body");
+  const pickerWrap = $("stats-unit-wrap");
+  const picker = $("stats-unit");
+  const sub = $("stats-page-sub");
+  if (!body) return;
+
+  const list = isLiveMode() ? (liveSnap.duel.participants || []) : lastKnownParticipants;
+  if (!list.length) {
+    if (pickerWrap) pickerWrap.hidden = true;
+    if (sub) sub.textContent = "Waiting for live duel data.";
+    body.innerHTML = `<div class="stats-empty">
+      <strong>No wizard stats loaded yet</strong>
+      <p>Enter a battle in Wizard101 to read your wizard's live base stats and per-school breakdown.</p>
+    </div>`;
+    return;
+  }
+
+  const defaultUnit = list.find(p => p.is_player) || list[0];
+  const unitKey = p => String(p.gid || p.addr || p.name || "");
+  if (!selectedStatsGID || !list.some(p => unitKey(p) === selectedStatsGID)) {
+    selectedStatsGID = unitKey(defaultUnit);
+  }
+  const unit = list.find(p => unitKey(p) === selectedStatsGID) || defaultUnit;
+
+  if (pickerWrap && picker) {
+    pickerWrap.hidden = list.length <= 1;
+    picker.innerHTML = list.map(p => {
+      const role = p.is_player ? "You" : p.is_boss ? "Boss" : p.is_minion ? "Minion" : p.is_monster ? "Enemy" : "Ally";
+      const label = `${p.name || ("0x" + (p.gid || 0).toString(16))} (${role})`;
+      return `<option value="${escapeHTML(unitKey(p))}">${escapeHTML(label)}</option>`;
+    }).join("");
+    picker.value = selectedStatsGID;
+  }
+
+  const st = unit.stats || {};
+  const scale = st.unit_scale || "";
+  const pct = v => percentText(pctFromStat(v, scale));
+  const schoolName = SCHOOL_NAME[unit.school_id] || "Unknown";
+  const level = unit.mob_level || Math.round(st.reference_level || 0);
+  const portrait = unit.is_player ? wizardHeadArt(unit.school_id) : enemyHeadArtFor(unit, 0);
+  if (sub) {
+    sub.textContent = isLiveMode()
+      ? `Live duel · Round ${liveSnap.duel.round}`
+      : "Showing last observed live battle stats.";
+  }
+
+  const universalRows = [
+    ["Universal damage", pct(st.damage_all_pct ?? st.damage_pct ?? 0)],
+    ["Flat damage (all)", int(st.damage_flat_all ?? st.damage_flat ?? 0)],
+    ["Universal resist", pct(st.resist_all_pct ?? st.resist_pct ?? 0)],
+    ["Flat resist (all)", int(st.resist_flat_all ?? st.resist_flat ?? 0)],
+    ["Universal accuracy", pct(st.accuracy_all_pct ?? st.accuracy ?? 0)],
+    ["Universal pierce", pct(st.pierce_all_pct ?? st.pierce ?? 0)],
+    ["Critical rating (all)", int(st.crit_rating_all ?? st.crit_rating ?? 0)],
+    ["Block rating (all)", int(st.block_rating_all ?? st.block_rating ?? 0)],
+    ["Outgoing healing", pct(st.heal_out_all_pct ?? st.heal_out_pct ?? 0)],
+    ["Incoming healing", pct(st.heal_in_all_pct ?? st.heal_in_pct ?? 0)],
+    ["Power pip chance", pct(st.power_pip_bonus_all ?? 0)],
+    ["Shadow pip rating", st.shadow_pip_rating ? trimNumber(st.shadow_pip_rating, 1) : pct(st.shadow_pip_bonus ?? 0)],
+    ["Stun resist", pct(st.stun_resist ?? 0)],
+    ["Archmastery", st.archmastery_base || st.archmastery_flat ? `${trimNumber((st.archmastery_base || 0) + (st.archmastery_flat || 0), 1)}` : "&mdash;"],
+  ];
+
+  const vecVal = (vec, i) => (vec && vec.valid && Array.isArray(vec.values) && i < vec.values.length) ? vec.values[i] : null;
+  const hasAnySchoolVec = [
+    st.damage_by_index, st.resist_by_index, st.accuracy_by_index, st.pierce_by_index,
+    st.crit_rating_by_index, st.block_rating_by_index, st.pip_conversion_by_index,
+  ].some(v => v && v.valid && Array.isArray(v.values) && v.values.length > 0);
+
+  const schoolRows = POSITIONAL_SCHOOLS.map((sch, idx) => {
+    const dmgV = vecVal(st.damage_by_index, idx);
+    const flatDmgV = vecVal(st.damage_flat_by_index, idx);
+    const resV = vecVal(st.resist_by_index, idx);
+    const flatResV = vecVal(st.resist_flat_by_index, idx);
+    const accV = vecVal(st.accuracy_by_index, idx);
+    const prcV = vecVal(st.pierce_by_index, idx);
+    const critV = vecVal(st.crit_rating_by_index, idx);
+    const blkV = vecVal(st.block_rating_by_index, idx);
+    const pipV = vecVal(st.pip_conversion_by_index, idx);
+
+    const fmtPct = (v, all) => v === null ? "&mdash;" : percentText(pctFromStat(v, scale) + pctFromStat(all || 0, scale));
+    const fmtFlat = (v, all) => v === null ? "&mdash;" : int(v + (all || 0));
+    return `<tr>
+      <td><span class="school-cell">${schoolBadge(sch)}${sch}</span></td>
+      <td>${fmtPct(dmgV, st.damage_all_pct)}</td>
+      <td>${fmtFlat(flatDmgV, st.damage_flat_all)}</td>
+      <td>${fmtPct(resV, st.resist_all_pct)}</td>
+      <td>${fmtFlat(flatResV, st.resist_flat_all)}</td>
+      <td>${fmtPct(accV, st.accuracy_all_pct)}</td>
+      <td>${fmtPct(prcV, st.pierce_all_pct)}</td>
+      <td>${fmtFlat(critV, st.crit_rating_all)}</td>
+      <td>${fmtFlat(blkV, st.block_rating_all)}</td>
+      <td>${pipV === null ? "&mdash;" : percentText(pctFromStat(pipV, scale))}</td>
+    </tr>`;
+  }).join("");
+
+  const masteryList = st.mastery
+    ? Object.entries(st.mastery).filter(([, on]) => on).map(([s]) => s.charAt(0).toUpperCase() + s.slice(1))
+    : [];
+
+  body.innerHTML = `
+    <div class="wiz-hero">
+      <div class="wiz-portrait"><img src="${portrait}" alt="${escapeHTML(unit.name || "Wizard")}"></div>
+      <div class="wiz-meta">
+        <h3>${escapeHTML(unit.name || ("0x" + (unit.gid || 0).toString(16)))}</h3>
+        <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
+      </div>
+      <div class="wiz-hp">
+        <strong>${int(unit.hp)} / ${int(unit.max_hp)} HP</strong>
+        <span>${st.base_hitpoints ? `Base HP ${int(st.base_hitpoints)}` : "Current / Max HP"}</span>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="base-section-title">Base &amp; universal stats</h3>
+      <div class="base-grid">
+        ${universalRows.map(([label, val]) => `<div class="base-row"><span>${label}</span><b>${val}</b></div>`).join("")}
+      </div>
+    </div>
+
+    <div>
+      <h3 class="base-section-title">Per-school totals (universal + school)</h3>
+      ${hasAnySchoolVec ? `<div class="school-table-wrap">
+        <table class="school-table">
+          <thead>
+            <tr>
+              <th>School</th><th>Damage</th><th>Flat Dmg</th><th>Resist</th><th>Flat Res</th>
+              <th>Accuracy</th><th>Pierce</th><th>Crit</th><th>Block</th><th>Pip Conv</th>
+            </tr>
+          </thead>
+          <tbody>${schoolRows}</tbody>
+        </table>
+      </div>` : `<p class="stats-note">Per-school stat vectors were not present on this combatant's stat block.</p>`}
+    </div>`;
+}
+
 function applySnapshot(snap) {
   if (!snap || typeof snap !== "object") return;
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
     liveSnap = snap;
+    lastKnownParticipants = snap.duel.participants;
     waitingMsg = "";
     renderBattle();
+    if (activePage === "stats") renderStatsPage();
   } else if (snap.err) {
     const wasLive = liveSnap !== null;
     liveSnap = null;
@@ -1155,6 +1320,7 @@ function applySnapshot(snap) {
       }
       reportClient("waiting", waitingMsg);
     }
+    if (activePage === "stats") renderStatsPage();
   }
 }
 
@@ -1212,6 +1378,10 @@ for (const tab of ["math", "stats"]) {
 }
 $("help").onclick = help;
 $("log").onclick = openLog;
+$("wizard-stats-btn").onclick = () => setPage(activePage === "stats" ? "arena" : "stats");
+$("back-to-arena").onclick = () => setPage("arena");
+$("stats-unit").onchange = event => { selectedStatsGID = event.target.value; renderStatsPage(); };
+window.addEventListener("hashchange", () => setPage(window.location.hash === "#stats" ? "stats" : "arena"));
 $("inspect").onclick = inspectSpell;
 $("formula").onclick = explain;
 $("close").onclick = () => dialog.close();
@@ -1243,5 +1413,6 @@ document.addEventListener("keydown", event => {
 });
 
 renderBattle();
+setPage(activePage);
 hydrateStandaloneSpells();
 startLiveStream();

@@ -1,0 +1,26 @@
+{"ts":"2026-12-28T22:33:13.4184856-05:00","event":"attached","payload":{"msg":"Waiting for live duel"}}
+{"ts":"2026-12-28T22:33:16.0921102-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #1)"}}
+{"ts":"2026-12-28T22:33:20.5351278-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #2)"}}
+{"ts":"2026-12-28T22:33:25.2776003-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #3)"}}
+{"ts":"2026-12-28T22:33:30.3647587-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #4)"}}
+{"ts":"2026-12-28T22:33:35.4606698-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #5)"}}
+{"ts":"2026-12-28T22:33:39.9955972-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #6)"}}
+{"ts":"2026-12-28T22:33:44.7691598-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #7)"}}
+{"ts":"2026-12-28T22:33:49.9380128-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #8)"}}
+{"ts":"2026-12-28T22:33:54.9294413-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #9)"}}
+{"ts":"2026-12-28T22:33:59.3873911-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #10)"}}
+{"ts":"2026-12-28T22:34:03.94082-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #11)"}}
+{"ts":"2026-12-28T22:34:08.4976228-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #12)"}}
+{"ts":"2026-12-28T22:34:13.2239323-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #13)"}}
+{"ts":"2026-12-28T22:34:17.8611537-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #14)"}}
+{"ts":"2026-12-28T22:34:22.5785338-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #15)"}}
+{"ts":"2026-12-28T22:34:27.1381375-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #16)"}}
+{"ts":"2026-12-28T22:34:31.9281799-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #17)"}}
+{"ts":"2026-12-28T22:34:36.8410207-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #18)"}}
+{"ts":"2026-12-28T22:34:41.7373543-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #19)"}}
+{"ts":"2026-12-28T22:34:46.7097768-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #20)"}}
+{"ts":"2026-12-28T22:34:51.4020662-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #21)"}}
+{"ts":"2026-12-28T22:34:56.7560786-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #22)"}}
+{"ts":"2026-12-28T22:35:01.8754751-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #23)"}}
+{"ts":"2026-12-28T22:35:06.5909298-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #24)"}}
+{"ts":"2026-12-28T22:35:11.3661003-05:00","event":"locate_miss","payload":{"msg":"Waiting for live duel (scan #25)"}}
