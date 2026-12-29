@@ -735,6 +735,13 @@ func runLive() {
 			}
 			lastFrame = frame
 			lastRefresh = time.Now()
+			for i := range d.Participants {
+				p := &d.Participants[i]
+				if p.IsPlayer && caster != 0 && p.GID == caster {
+					p.PlayDeck = rd.ReadPlayDeck(p.Addr)
+					break
+				}
+			}
 			snap := eng.ProcessTurn(d, caster, results)
 			snap.LocalPlayerGID = caster
 			lastLive = snap
