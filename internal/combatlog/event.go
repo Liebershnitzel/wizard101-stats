@@ -44,6 +44,7 @@ const (
 
 // Event is one battle-log row surfaced in the dashboard and comparison table.
 type Event struct {
+	Hit              *HitDetails `json:"hit,omitempty"`
 	ID               string      `json:"id"`
 	Seq              int         `json:"seq"`
 	Timestamp        time.Time   `json:"timestamp"`
@@ -74,6 +75,19 @@ type Event struct {
 	InferenceApplied bool        `json:"inference_applied,omitempty"`
 	ConsumedEffects  []string    `json:"consumed_effects,omitempty"`
 	Notes            []string    `json:"notes,omitempty"`
+}
+
+// HitDetails records the resolver's actual amounts before and after each
+// target-side modifier. HP loss is bounded even when the full hit overkills.
+type HitDetails struct {
+	BeforeHP int        `json:"before_hp"`
+	AfterHP  int        `json:"after_hp"`
+	Stages   []HitStage `json:"stages,omitempty"`
+}
+
+type HitStage struct {
+	Name   string `json:"name"`
+	Amount int    `json:"amount"`
 }
 
 // DetectedHit pairs an emitted Event with structured card/participant state

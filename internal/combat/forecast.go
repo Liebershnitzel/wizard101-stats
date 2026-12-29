@@ -75,6 +75,7 @@ func forecastDirectWithOptions(sp Spell, c Caster, t Target, r Rules, opts pipel
 
 	// Caster critical rating uses the printed card school; target block rating
 	// uses the post-prism final damage school.
+	c.CriticalBonus += r.globalCriticalBonus(sp.School)
 	crit := criticalProbabilityForSchools(c, t, r.Critical, sp.School, finalSchool)
 	if sp.NoCrit {
 		crit.CriticalRollChance = 0
@@ -125,6 +126,10 @@ func forecastDirectWithOptions(sp Spell, c Caster, t Target, r Rules, opts pipel
 
 	appendBranch := func(rb rolled, critical bool, p float64, roll float64) {
 		d, branchSteps := finishBranch(rb.raw, rb.steps, crit.Multiplier, critical, r.Rounding)
+		if r.GlobalHitCap > 0 && d > r.GlobalHitCap {
+			branchSteps = append(branchSteps, Step{Name: "battlefield damage cap", Before: d, After: r.GlobalHitCap})
+			d = r.GlobalHitCap
+		}
 		ko := d > 0 && t.HP > 0 && d >= t.HP
 		out.Branches = append(out.Branches, Branch{
 			Roll: roll, Damage: d, Critical: critical,

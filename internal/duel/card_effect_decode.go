@@ -770,6 +770,17 @@ var effectTypeNames = map[int]string{
 	151: "kModifySchoolPips", 152: "kShadowPact",
 }
 
+// EffectTypeID translates the spell database's enum spelling to the
+// numeric code used by live effects.
+func EffectTypeID(name string) int {
+	for id, label := range effectTypeNames {
+		if label == name {
+			return id
+		}
+	}
+	return 0
+}
+
 // classifyEffectType groups an effect-type value into the broad mechanic
 // families the dashboard cares about.  Classification is purely name-driven:
 // the kPush*/kCloaked* enum families name the hanging kinds directly, so the

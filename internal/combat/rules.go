@@ -107,19 +107,25 @@ func DefaultCriticalConfig() CriticalConfig {
 
 // Rules contains environment/dashboard values and configurable semantics.
 type Rules struct {
-	DamageCurve       Curve          `json:"damage_curve"`
-	ResistCurve       Curve          `json:"resist_curve"`
-	GlobalFactor      float64        `json:"global_factor"`
-	GlobalSchool      School         `json:"global_school,omitempty"`
-	GlobalPercent     float64        `json:"global_percent,omitempty"`
-	GlobalHealPercent float64        `json:"global_heal_percent,omitempty"`
-	GlobalPierce      float64        `json:"global_pierce,omitempty"`
-	GlobalAccuracy    float64        `json:"global_accuracy,omitempty"`
-	ScalarPierce      float64        `json:"scalar_pierce"`
-	DamageLimit       float64        `json:"damage_limit"`
-	TruncateEachStep  bool           `json:"truncate_each_step"` // legacy compatibility knob
-	Rounding          RoundingPolicy `json:"rounding,omitempty"`
-	DuplicateMode     DuplicateMode  `json:"duplicate_mode,omitempty"`
+	DamageCurve          Curve          `json:"damage_curve"`
+	ResistCurve          Curve          `json:"resist_curve"`
+	GlobalFactor         float64        `json:"global_factor"`
+	GlobalSchool         School         `json:"global_school,omitempty"`
+	GlobalPercent        float64        `json:"global_percent,omitempty"`
+	GlobalHealPercent    float64        `json:"global_heal_percent,omitempty"`
+	GlobalPierce         float64        `json:"global_pierce,omitempty"`
+	GlobalPierceSchool   School         `json:"global_pierce_school,omitempty"`
+	GlobalCritical       float64        `json:"global_critical,omitempty"`
+	GlobalCriticalSchool School         `json:"global_critical_school,omitempty"`
+	GlobalHitCap         float64        `json:"global_hit_cap,omitempty"`
+	GlobalConvertFrom    School         `json:"global_convert_from,omitempty"`
+	GlobalConvertTo      School         `json:"global_convert_to,omitempty"`
+	GlobalAccuracy       float64        `json:"global_accuracy,omitempty"`
+	ScalarPierce         float64        `json:"scalar_pierce"`
+	DamageLimit          float64        `json:"damage_limit"`
+	TruncateEachStep     bool           `json:"truncate_each_step"` // legacy compatibility knob
+	Rounding             RoundingPolicy `json:"rounding,omitempty"`
+	DuplicateMode        DuplicateMode  `json:"duplicate_mode,omitempty"`
 	// Critical contains the dashboard-style constants used by the client
 	// resolver. The zero value is replaced by DefaultCriticalConfig in
 	// normalized rules.
@@ -133,13 +139,20 @@ type Rules struct {
 	ConstantsSource string `json:"constants_source,omitempty"`
 }
 
+func (r Rules) globalCriticalBonus(school School) float64 {
+	if r.GlobalCriticalSchool != "" && !sameSchool(r.GlobalCriticalSchool, school) {
+		return 0
+	}
+	return r.GlobalCritical
+}
+
 // DefaultRules returns the modern 2026 Darkmoor PvE dashboard values and
 // canonical compatibility behavior: integer truncation after every pipeline
 // operation. Live Duel memory overrides replace these curves automatically.
 func DefaultRules() Rules {
 	return Rules{
-		DamageCurve:      Curve{Limit: 2.77, K0: 276, N0: -1},   // 2026 Darkmoor PvE: linear through 275%, 276% at 309 raw
-		ResistCurve:      Curve{Limit: 1.25, K0: 120, N0: -20},  // PvE intersection 100
+		DamageCurve:      Curve{Limit: 2.77, K0: 276, N0: -1},  // 2026 Darkmoor PvE: linear through 275%, 276% at 309 raw
+		ResistCurve:      Curve{Limit: 1.25, K0: 120, N0: -20}, // PvE intersection 100
 		GlobalFactor:     1,
 		ScalarPierce:     1,
 		TruncateEachStep: true,
@@ -158,8 +171,8 @@ func DefaultRules() Rules {
 // (damage intersection 150%, asymptote 200%).
 func Legacy2021PvERules() Rules {
 	r := DefaultRules()
-	r.DamageCurve = Curve{Limit: 2, K0: 190, N0: -40}     // PvE intersection 150
-	r.ResistCurve = Curve{Limit: 1.25, K0: 120, N0: -20}  // PvE intersection 100
+	r.DamageCurve = Curve{Limit: 2, K0: 190, N0: -40}    // PvE intersection 150
+	r.ResistCurve = Curve{Limit: 1.25, K0: 120, N0: -20} // PvE intersection 100
 	r.ConstantsSource = "static_2021_pve_defaults"
 	return r
 }

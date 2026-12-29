@@ -144,6 +144,7 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 	if d == nil {
 		return
 	}
+	rules := RulesFromDuel(d)
 	for pi := range d.Participants {
 		p := &d.Participants[pi]
 		p.ActiveDOTs = nil
@@ -229,6 +230,9 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 
 				if !dot.IsHeal {
 					pierce := source.pierce
+					if rules.GlobalPierceSchool == "" || rules.GlobalPierceSchool == school {
+						pierce += rules.GlobalPierce
+					}
 					target := source.target
 					aura := target.AuraResist + target.AuraResistBySchool[school]
 					spent := math.Min(pierce, math.Max(0, aura))
@@ -288,8 +292,11 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 					if resPct != 0 {
 						val = math.Trunc(val * (1.0 - resPct/100.0))
 					}
-					if val < 0 {
-						val = 0
+					// The hanging amount already includes the caster's outgoing
+					// modifiers. Apply the battlefield ceiling after defenses.
+					val = math.Max(0, val)
+					if rules.GlobalHitCap > 0 {
+						val = math.Min(val, rules.GlobalHitCap)
 					}
 				} else {
 					// Heal-over-time: apply incoming heal % bonus.
