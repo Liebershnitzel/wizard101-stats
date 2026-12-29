@@ -351,8 +351,10 @@ type TargetPredict struct {
 
 // Snapshot is what the server pushes.
 type Snapshot struct {
-	Draws        *DrawPreview  `json:"draws,omitempty"`
-	AllyPreviews []AllyPreview `json:"ally_previews,omitempty"`
+	BladeOptions  []BladeOption            `json:"blade_options,omitempty"`
+	BladedAttacks map[uint64]AttackPreview `json:"bladed_attacks,omitempty"`
+	Draws         *DrawPreview             `json:"draws,omitempty"`
+	AllyPreviews  []AllyPreview            `json:"ally_previews,omitempty"`
 	// AllyPredictions contains only visible cards in hand order, keyed by wizard GID.
 	AllyPredictions map[uint64][]Prediction `json:"ally_predictions,omitempty"`
 	LastAttack      *AttackPreview          `json:"last_attack,omitempty"`
@@ -372,8 +374,17 @@ type DrawPreview struct {
 	Next      []Card `json:"next,omitempty"`
 }
 
+// BladeOption compares one local card against the current attack summaries.
+// Targets are independent alternatives for single-target charms.
+type BladeOption struct {
+	HandIndex int           `json:"hand_index"`
+	Team      bool          `json:"team"`
+	Previews  []AllyPreview `json:"previews,omitempty"`
+}
+
 // AllyPreview is a what-if forecast, kept separate from the actual hand.
 type AllyPreview struct {
+	HandIndex int             `json:"hand_index"`
 	CasterGID uint64          `json:"caster_gid"`
 	SpellName string          `json:"spell_name"`
 	Repeat    bool            `json:"repeat"`
@@ -383,6 +394,8 @@ type AllyPreview struct {
 // AttackPreview retains the pre-cast ranges even after the card, wards,
 // and target HP have changed. Omit the large branch trees from history.
 type AttackPreview struct {
+	BladeName string          `json:"blade_name,omitempty"`
+	BaseCard  bool            `json:"base_card,omitempty"`
 	DuelID    uint64          `json:"duel_id"`
 	Round     int             `json:"round"`
 	CasterGID uint64          `json:"caster_gid"`

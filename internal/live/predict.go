@@ -225,10 +225,14 @@ func predictCards(d *duel.Duel, casterP duel.Participant, cards []duel.Card, db 
 	return out
 }
 
-func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel.Prediction, []duel.AllyPreview) {
+func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel.Prediction, []duel.AllyPreview, []duel.BladeOption) {
 	me, ok := selectCaster(d, localGID)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
+	}
+	blades := e.bladeOptions(d, me)
+	if len(blades) > 0 && me.GID == localGID && !e.blades.resolving(d) {
+		e.blades.remember(d, blades)
 	}
 	hands := make(map[uint64][]duel.Prediction)
 	var out []duel.AllyPreview
@@ -246,17 +250,35 @@ func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel
 			hands[p.GID] = predictCards(d, p, cards, e.db, e.tracker)
 		}
 		start := len(out)
-		for _, pred := range hands[p.GID] {
+		for index, pred := range hands[p.GID] {
+			before := len(out)
 			out = appendAttackPreview(out, p.GID, pred, false)
+			if len(out) > before {
+				out[before].HandIndex = index
+			}
 		}
 		// A partial hand may contain only utility cards. Keep repeat estimates
 		// in the summary and never add them to the wizard's visible hand.
 		if name := e.lastHits[p.GID]; name != "" && len(out) == start {
 			repeat := predictCards(d, p, []duel.Card{{Name: name}}, e.db, e.tracker)
 			out = appendAttackPreview(out, p.GID, repeat[0], true)
+			cards = []duel.Card{repeat[0].Card}
+		}
+		// FirstTeam orders the two teams. Within a team, seats act in
+		// ascending sub-circle order regardless of who won initiative.
+		if len(out) > start && actsBefore(me, p) && !p.Stunned && !me.Stunned {
+			for i := range blades {
+				e.projectBlade(d, p, cards, out[start:], &blades[i])
+			}
 		}
 	}
-	return hands, out
+	var options []duel.BladeOption
+	for _, b := range blades {
+		if len(b.option.Previews) > 0 {
+			options = append(options, b.option)
+		}
+	}
+	return hands, out, options
 }
 
 func appendAttackPreview(out []duel.AllyPreview, gid uint64, pred duel.Prediction, repeat bool) []duel.AllyPreview {

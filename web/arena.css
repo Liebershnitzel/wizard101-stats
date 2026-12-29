@@ -250,14 +250,53 @@ main {
   justify-content: center;
   pointer-events: none;
 }
-#party-actors img {
+.party-actor {
+  position: relative;
+  pointer-events: auto;
+  min-width: 0;
+  width: min(100%, 110px);
+  height: 100%;
+}
+#party-actors .wizard {
+  width: 100%;
   min-width: 0;
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
   filter: drop-shadow(0 4px 4px #100d28) drop-shadow(0 0 7px #b19dff85);
 }
-#party-actors img.defeated { opacity: .45; }
+#party-actors .wizard.defeated { opacity: .45; }
+#party-actors .party-actor:is(:hover, [aria-pressed="true"]) .wizard {
+  filter: drop-shadow(0 0 6px #ffd883);
+}
+.cast-card {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92%, 78px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: linear-gradient(#403562, #17132f);
+  border: 1px solid #e7c07e;
+  border-radius: 6px 3px;
+  box-shadow: 0 2px 8px #0b0825;
+  color: var(--champagne);
+  font-size: 11px;
+  line-height: 1.15;
+  font-weight: 700;
+}
+.cast-card small { position: absolute; left: -3px; top: -4px; background: #221830; padding: 2px 4px; border-radius: 5px; }
+.cast-card :is(.spell-icon, .icon) { width: min(100%, 42px); height: 38px; object-fit: contain; }
+.cast-card span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container stage (max-width: 680px) {
+  .cast-card { padding: 2px; }
+  .cast-card :is(.spell-icon, .icon) { height: 27px; }
+  .party-actor:not(:only-child) .cast-card span { display: none; }
+}
 .stage:has(.enemy-slot[data-slot="2"]) #party-actors { height: 23%; }
 @media (max-width: 680px) {
   #party-actors { height: 22%; bottom: 16%; left: 22%; }
@@ -1722,8 +1761,9 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   .battle-header h2 { font-size: 17px; }
   .hit-label[data-slot="0"] { left: 53%; top: 51%; }
   .hit-label[data-slot="1"] { left: 83%; top: 59%; }
-  .enemy-slot[data-slot="0"] { left: 41.5%; width: 39%; height: 46%; }
-  .enemy-slot[data-slot="1"] { left: 80.5%; width: 35%; top: 8%; height: 47%; }
+  .stage:has(.enemy-slot) .player { left: 16%; width: 30%; top: 3%; max-height: 42%; overflow-y: auto; }
+  .enemy-slot[data-slot="0"] { left: 49%; width: 33%; height: 46%; }
+  .enemy-slot[data-slot="1"] { left: 83%; width: 32%; top: 8%; height: 47%; }
   .log-table { font-size: 12px; }
   .log-table th, .log-table td { padding: 5px 4px; }
 }
@@ -1976,6 +2016,9 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   75% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -38px) scale(.96); }
 }
+/* In party battles the header carries the round and phase so the cast
+   artwork and hit labels stay visible throughout the transition. */
+.stage:has(#party-actors:not([hidden])) .phase-banner { display: none; }
 .phase-banner {
   position: absolute;
   left: 50%;
@@ -2337,6 +2380,28 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   background: radial-gradient(ellipse at 8% 78%, #484880, transparent 40%), #12152de0;
   box-shadow: 0 4px 14px #06061899;
 }
+.ally-card[data-ally] { cursor: pointer; }
+.ally-card:is(:hover, [aria-pressed="true"]) { border-color: var(--gold); }
+#ally-detail {
+  max-width: 1340px;
+  margin: 0 auto 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px 14px;
+  border: 1px solid #b88b5166;
+  border-radius: 8px;
+  background: #0f1129c9;
+}
+.ally-summary { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.ally-summary strong, .blade-plan strong { color: var(--champagne); }
+.ally-summary span, .ally-summary strong { display: block; }
+.ally-summary .ally-estimate:first-child { border: none; padding-top: 0; }
+.blade-note, .blade-plan { color: #a0efd3; font-weight: 650; }
+#forecast .blade-note { color: #3b2148; font-size: 14px; margin-bottom: 6px; }
+.blade-plan { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; }
+.blade-plan + .ally-summary { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+#ally-detail .text-button { font-size: 13px; margin: 0; }
+.blade-plan .text-button { margin-left: auto; }
 .ally-character { display: grid; place-items: center; min-height: 0; }
 .ally-character img { height: 128px; width: 100%; object-fit: contain; filter: drop-shadow(0 4px 3px #060618); }
 .ally-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; font-size: 13px; }
