@@ -1672,3 +1672,104 @@ dialog.wide { width: min(760px, 95vw); }
   from { opacity: 0; transform: translateY(14px) scale(.94); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+
+/* Active DoT / HoT hoverable badges and live per-tick breakdown tooltip */
+.dot-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+.dot-badge {
+  position: relative;
+  display: inline-block;
+  cursor: help;
+}
+.dot-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .03em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #e6a855aa;
+  background: #2e1d26e8;
+  color: #ffe3a3;
+}
+.dot-badge.lethal .dot-pill {
+  border-color: #ff9c80;
+  background: #6f1c2ef0;
+  color: #fff0c8;
+}
+.dot-badge.hot .dot-pill {
+  border-color: #7ee3a8aa;
+  background: #173529e8;
+  color: #c7f9db;
+}
+.dot-tip {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 25;
+  width: 240px;
+  padding: 10px 12px;
+  border-radius: 8px 3px;
+  border: 1px solid #efc281;
+  background: linear-gradient(155deg, #25274af8, #12142ef8);
+  box-shadow: 0 10px 28px #050516d8;
+  color: #f4f1ea;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  pointer-events: none;
+}
+.dot-badge:hover .dot-tip,
+.dot-badge:focus .dot-tip,
+.dot-badge:focus-within .dot-tip {
+  display: block;
+}
+.dot-tip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.dot-tip-head strong { font-family: var(--title); font-size: 14px; color: var(--champagne); }
+.dot-tip-head span { font-size: 11px; color: var(--muted); }
+.dot-tip-total {
+  display: block;
+  margin: 6px 0 4px;
+  color: #d8dbee;
+}
+.dot-tip-total b { color: var(--gold); font-weight: 800; }
+.dot-tip-ticks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 5px 0 7px;
+}
+.dot-tick-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.dot-tick-row small {
+  display: block;
+  font-size: 11px;
+  color: var(--green);
+}
+.dot-tick-row b { color: #fff; font-weight: 700; white-space: nowrap; }
+.dot-tip-verdict {
+  display: block;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.dot-tip-verdict.lethal { color: var(--red); }

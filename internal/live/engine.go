@@ -60,6 +60,7 @@ func (e *Engine) ProcessSnapshot(d *duel.Duel, casterGID uint64) *duel.Snapshot 
 	}
 
 	EnrichDuel(d, e.db)
+	EvaluateActiveOverTimes(d, e.tracker)
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
 
 	for _, hit := range hits {

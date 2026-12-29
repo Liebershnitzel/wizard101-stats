@@ -229,6 +229,31 @@ type Card struct {
 	DBMatched    bool    `json:"db_matched,omitempty"`
 }
 
+// ActiveOverTimeTick is one remaining periodic tick of a live hanging DoT/HoT
+// effect, reflecting newest-first ward/trap/shield/prism consumption.
+type ActiveOverTimeTick struct {
+	Tick          int      `json:"tick"`
+	Damage        float64  `json:"damage"`
+	ConsumedWards []string `json:"consumed_wards,omitempty"`
+	Cumulative    float64  `json:"cumulative"`
+	Kills         bool     `json:"kills,omitempty"`
+}
+
+// ActiveOverTime summarizes one live hanging DoT or HoT sitting on a combatant,
+// recalculated live whenever traps, shields, prisms, or resists change.
+type ActiveOverTime struct {
+	Name           string               `json:"name"`
+	School         string               `json:"school,omitempty"`
+	IsHeal         bool                 `json:"is_heal,omitempty"`
+	RoundsLeft     int                  `json:"rounds_left"`
+	BasePerTick    float64              `json:"base_per_tick"`
+	NextTickDamage float64              `json:"next_tick_damage"`
+	TotalRemaining float64              `json:"total_remaining"`
+	KillsTarget    bool                 `json:"kills_target,omitempty"`
+	RemainingHP    int                  `json:"remaining_hp"`
+	Ticks          []ActiveOverTimeTick `json:"ticks"`
+}
+
 // Participant is one combatant.
 type Participant struct {
 	Addr               uint64              `json:"addr"`
@@ -245,6 +270,7 @@ type Participant struct {
 	Pips               PipSet              `json:"pips"`
 	Stats              Stats               `json:"stats"`
 	Effects            []Effect            `json:"effects"`
+	ActiveDOTs         []ActiveOverTime    `json:"active_dots,omitempty"`
 	Hand               []Card              `json:"hand,omitempty"`
 	MaxHandSize        int                 `json:"max_hand_size"`
 	Stunned            bool                `json:"stunned"`

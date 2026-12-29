@@ -451,7 +451,9 @@ function pipMarkup(pips, archmastery) {
 
 function effectMarkup(effects) {
   if (!Array.isArray(effects) || !effects.length) return "";
-  return effects.slice(0, 4).map(e => {
+  return effects
+    .filter(e => e.kind !== "overtime" && e.kind !== "overtime-related")
+    .slice(0, 4).map(e => {
     const kind = String(e.kind || "").toLowerCase();
     if (kind === "prism") {
       return `<span class="effect" title="${escapeHTML(e.name || "Prism")}">${icon("reticle")}prism</span>`;
@@ -463,6 +465,37 @@ function effectMarkup(effects) {
     return `<span class="effect ${cls}" title="${escapeHTML(e.name || e.kind)} ${val > 0 ? "+" : ""}${val}${unit}">
       ${icon(symbol)}${val > 0 ? "+" : val < 0 ? "&minus;" : ""}${Math.abs(val)}${unit}</span>`;
   }).join("");
+}
+
+function activeDotMarkup(dots) {
+  if (!Array.isArray(dots) || !dots.length) return "";
+  return `<div class="dot-strip">${dots.map(dot => {
+    const cls = dot.is_heal ? "hot" : dot.kills_target ? "lethal" : "dot";
+    const sign = dot.is_heal ? "+" : "";
+    const koTag = dot.kills_target ? " &middot; KO" : "";
+    const ticksHTML = (dot.ticks || []).map(tk => {
+      const wards = Array.isArray(tk.consumed_wards) && tk.consumed_wards.length
+        ? `<small>${escapeHTML(tk.consumed_wards.join(", "))}</small>` : "";
+      return `<div class="dot-tick-row">
+        <span>${tk.tick === 1 ? "Next tick" : `Tick ${tk.tick}`}${wards}</span>
+        <b>${sign}${int(tk.damage)}</b>
+      </div>`;
+    }).join("");
+    const verdict = dot.is_heal
+      ? `After HoT: ${int(dot.remaining_hp)} HP`
+      : dot.kills_target
+        ? `Lethal (${int(dot.total_remaining)} total)`
+        : `${int(dot.remaining_hp)} HP left after DoT`;
+    return `<span class="dot-badge ${cls}" tabindex="0">
+      <span class="dot-pill">${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.total_remaining)} &middot; ${dot.rounds_left}t${koTag}</span>
+      <span class="dot-tip" role="tooltip">
+        <span class="dot-tip-head"><strong>${escapeHTML(dot.name)}</strong><span>${dot.rounds_left} round${dot.rounds_left === 1 ? "" : "s"} left</span></span>
+        <span class="dot-tip-total">Total remaining: <b>${sign}${int(dot.total_remaining)}</b></span>
+        <span class="dot-tip-ticks">${ticksHTML}</span>
+        <span class="dot-tip-verdict ${dot.kills_target ? "lethal" : ""}">${verdict}</span>
+      </span>
+    </span>`;
+  }).join("")}</div>`;
 }
 
 function plateHTML(p, isLive) {
@@ -492,6 +525,7 @@ function plateHTML(p, isLive) {
   return `<span class="unit-name">${schoolBadge(sch)}<strong>${escapeHTML(p.name || beliefKey(p))}</strong><small>${role}</small></span>
     <span class="health"><i style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
     <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effectMarkup(p.effects)}</span>
+    ${activeDotMarkup(p.active_dots)}
     ${inf ? `<span class="inferred-line" title="Auto-inferred: ${escapeHTML(inf)}">Inferred: ${escapeHTML(inf)}</span>` : ""}`;
 }
 

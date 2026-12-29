@@ -803,7 +803,7 @@ func (rd *Reader) ReadEffectObject(addr uint64, lay EffectLayout) Effect {
 		e.EffectType = int(et)
 	}
 	if v, ok := readU(lay.DamageType); ok {
-		e.DamageType = int(v)
+		e.DamageType = normalizeSchoolID(v)
 	}
 	if v, ok := readU(lay.SpellTemplate); ok {
 		e.SpellID = uint64(v)
