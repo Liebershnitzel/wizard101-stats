@@ -1,6 +1,7 @@
 package live
 
 import (
+	"reflect"
 	"testing"
 
 	"wizoracle/internal/combat"
@@ -9,6 +10,37 @@ import (
 	"wizoracle/internal/duel"
 	"wizoracle/internal/spelldb"
 )
+
+func TestVisibleAllyCardsUseCasterForecasts(t *testing.T) {
+	db := makeTestSpellDB()
+	e := NewEngine(db, nil, nil)
+	const ally = 9007199254740993
+	d := &duel.Duel{DuelID: 100, Round: 1, Participants: []duel.Participant{
+		{GID: ally - 1, IsPlayer: true, HP: 500},
+		{GID: ally, IsPlayer: true, HP: 500, SchoolID: 1, Hand: []duel.Card{
+			{TemplateID: 1001}, {TemplateID: 1003, Cloaked: true},
+			{TemplateID: 1001}, {TemplateID: 1002}, {Name: "Feint"},
+		}},
+		{GID: 3, TeamID: 1, HP: 500, IsPlayer: true, Hand: []duel.Card{{TemplateID: 1003}}},
+		{GID: 4, TeamID: 1, HP: 500},
+	}}
+	s := e.ProcessSnapshot(d, ally-1)
+	got := s.AllyPredictions[ally]
+	if len(s.Predictions) != 0 || len(s.AllyPredictions) != 1 || len(got) != 4 || len(s.AllyPreviews) != 2 {
+		t.Fatal("expected only the four visible ally cards and two attack summaries")
+	}
+	all := PredictDuel(d, ally, db, e.tracker)
+	if !reflect.DeepEqual(got, []duel.Prediction{all[0], all[2], all[3], all[4]}) {
+		t.Fatal("ally and local forecasts differ")
+	}
+	if len(got[0].Targets) != 2 || got[0].Targets[0].Forecast == nil || got[2].Targets[0].GID != ally-1 || got[2].Targets[0].SpellType != "healing" {
+		t.Fatal("missing attack math or incorrect heal targets")
+	}
+	d.Participants[1].Hand = nil
+	if len(e.ProcessSnapshot(d, ally-1).AllyPredictions) != 0 {
+		t.Fatal("stale hand")
+	}
+}
 
 func TestPartyForecastUsesLiveIncomingAndBubble(t *testing.T) {
 	db := makeTestSpellDB().Database
@@ -33,8 +65,12 @@ func TestPartyForecastUsesLiveIncomingAndBubble(t *testing.T) {
 	}
 	run(100, combatlog.Event{DuelID: 100, CasterGID: 2, SpellName: "Fire Cat", Kind: combatlog.EventDamage, Source: combatlog.SourceClientLog})
 	d.Participants[1].Hand = []duel.Card{{Name: "Feint"}}
-	if s := e.ProcessSnapshot(d, 1); len(s.AllyPreviews) != 1 || !s.AllyPreviews[0].Repeat {
+	snapshot := e.ProcessSnapshot(d, 1)
+	if len(snapshot.AllyPreviews) != 1 || !snapshot.AllyPreviews[0].Repeat {
 		t.Fatal("partial hand hid repeat estimate")
+	}
+	if cards := snapshot.AllyPredictions[2]; len(cards) != 1 || cards[0].Card.Name != "Feint" {
+		t.Fatal("repeat estimate appeared as a card")
 	}
 	d.Participants[1].Hand = nil
 	d.Participants[2].Effects = []duel.Effect{{SourceList: "aura", EffectType: 23, AmountPct: 30}}

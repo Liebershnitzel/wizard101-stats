@@ -225,14 +225,15 @@ func predictCards(d *duel.Duel, casterP duel.Participant, cards []duel.Card, db 
 	return out
 }
 
-func (e *Engine) allyPreviews(d *duel.Duel, localGID uint64) []duel.AllyPreview {
+func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel.Prediction, []duel.AllyPreview) {
 	me, ok := selectCaster(d, localGID)
 	if !ok {
-		return nil
+		return nil, nil
 	}
+	hands := make(map[uint64][]duel.Prediction)
 	var out []duel.AllyPreview
 	for _, p := range d.Participants {
-		if !p.IsPlayer || p.GID == me.GID || p.TeamID != me.TeamID || p.HP <= 0 {
+		if !p.IsPlayer || p.GID == 0 || p.GID == me.GID || p.TeamID != me.TeamID || p.HP <= 0 {
 			continue
 		}
 		var cards []duel.Card
@@ -241,32 +242,35 @@ func (e *Engine) allyPreviews(d *duel.Duel, localGID uint64) []duel.AllyPreview 
 				cards = append(cards, card)
 			}
 		}
-		// A partial hand can show only a utility spell such as Feint.
-		// Fall back only when none of its cards yields an attack forecast.
+		if len(cards) > 0 {
+			hands[p.GID] = predictCards(d, p, cards, e.db, e.tracker)
+		}
 		start := len(out)
-		visible := len(cards)
-		if name := e.lastHits[p.GID]; name != "" {
-			cards = append(cards, duel.Card{Name: name})
+		for _, pred := range hands[p.GID] {
+			out = appendAttackPreview(out, p.GID, pred, false)
 		}
-		for i, card := range cards {
-			repeat := i == visible
-			if repeat && len(out) > start {
-				break
-			}
-			pred := predictCards(d, p, []duel.Card{card}, e.db, e.tracker)[0]
-			preview := duel.AllyPreview{CasterGID: p.GID, SpellName: pred.Card.Name, Repeat: repeat}
-			for _, t := range pred.Targets {
-				if !t.Supported || t.SpellType == "healing" || t.SpellType == "heal_over_time" {
-					continue
-				}
-				t.Forecast = nil
-				t.Steps = nil
-				preview.Targets = append(preview.Targets, t)
-			}
-			if len(preview.Targets) > 0 {
-				out = append(out, preview)
-			}
+		// A partial hand may contain only utility cards. Keep repeat estimates
+		// in the summary and never add them to the wizard's visible hand.
+		if name := e.lastHits[p.GID]; name != "" && len(out) == start {
+			repeat := predictCards(d, p, []duel.Card{{Name: name}}, e.db, e.tracker)
+			out = appendAttackPreview(out, p.GID, repeat[0], true)
 		}
+	}
+	return hands, out
+}
+
+func appendAttackPreview(out []duel.AllyPreview, gid uint64, pred duel.Prediction, repeat bool) []duel.AllyPreview {
+	preview := duel.AllyPreview{CasterGID: gid, SpellName: pred.Card.Name, Repeat: repeat}
+	for _, t := range pred.Targets {
+		if !t.Supported || t.SpellType == "healing" || t.SpellType == "heal_over_time" {
+			continue
+		}
+		t.Forecast = nil
+		t.Steps = nil
+		preview.Targets = append(preview.Targets, t)
+	}
+	if len(preview.Targets) > 0 {
+		return append(out, preview)
 	}
 	return out
 }

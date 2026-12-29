@@ -351,15 +351,17 @@ type TargetPredict struct {
 
 // Snapshot is what the server pushes.
 type Snapshot struct {
-	Draws           *DrawPreview   `json:"draws,omitempty"`
-	AllyPreviews    []AllyPreview  `json:"ally_previews,omitempty"`
-	LastAttack      *AttackPreview `json:"last_attack,omitempty"`
-	Duel            *Duel          `json:"duel,omitempty"`
-	LocalPlayerGID  uint64         `json:"local_player_gid,omitempty"`
-	PlayerStats     *Stats         `json:"player_stats,omitempty"`
-	PlayerStatsAddr uint64         `json:"player_stats_addr,omitempty"`
-	Predictions     []Prediction   `json:"predictions,omitempty"`
-	Err             string         `json:"err,omitempty"`
+	Draws        *DrawPreview  `json:"draws,omitempty"`
+	AllyPreviews []AllyPreview `json:"ally_previews,omitempty"`
+	// AllyPredictions contains only visible cards in hand order, keyed by wizard GID.
+	AllyPredictions map[uint64][]Prediction `json:"ally_predictions,omitempty"`
+	LastAttack      *AttackPreview          `json:"last_attack,omitempty"`
+	Duel            *Duel                   `json:"duel,omitempty"`
+	LocalPlayerGID  uint64                  `json:"local_player_gid,omitempty"`
+	PlayerStats     *Stats                  `json:"player_stats,omitempty"`
+	PlayerStatsAddr uint64                  `json:"player_stats_addr,omitempty"`
+	Predictions     []Prediction            `json:"predictions,omitempty"`
+	Err             string                  `json:"err,omitempty"`
 }
 
 // DrawPreview keeps observed arrivals separate from estimates for the next refill.

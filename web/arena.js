@@ -189,6 +189,8 @@ let lastPlayerStats = null;
 let lastUnitHP = new Map();
 let prevUnitHPPct = new Map();
 let lastHandKeys = new Set();
+let inspectedAlly = "";
+let localPin = null;
 let lastFeedSeq = 0;
 let feedCollapsed = false;
 let lastRoundPhaseKey = "";
@@ -387,12 +389,15 @@ function liveContext() {
   const bySeat = (a, b) => (a.sub_circle || 0) - (b.sub_circle || 0);
   const enemies = d.participants.filter(p => p.team_id !== myTeam).sort(bySeat);
   const allies = d.participants.filter(p => p.team_id === myTeam).sort(bySeat);
-  const preds = Array.isArray(liveSnap.predictions) ? liveSnap.predictions : [];
-  const rawHand = (player.hand && player.hand.length) ? player.hand : preds.map(p => p.card);
+  const caster = allies.find(p => p.is_player && String(p.gid) === inspectedAlly) || player;
+  const preds = (caster === player ? liveSnap.predictions : liveSnap.ally_predictions?.[caster.gid]) || [];
+  const rawHand = caster === player
+    ? (player.hand?.length ? player.hand : preds.map(p => p.card))
+    : (caster.hand || []).filter(card => !card.cloaked);
   const dbSpells = liveSnap.combatdb?.spells || {};
   const copies = new Map();
   const cards = rawHand.map((card, idx) => {
-    const identity = `live:${card.template_id || card.name}:${card.enchant_id || 0}`;
+    const identity = `live:${caster.gid}:${card.template_id || card.name}:${card.enchant_id || 0}`;
     const copy = copies.get(identity) || 0;
     copies.set(identity, copy + 1);
     const matches = p => p?.card && (card.template_id ? p.card.template_id === card.template_id : p.card.name === card.name)
@@ -432,7 +437,7 @@ function liveContext() {
       creatureArt: nativeIcon || creatureArtPath(card.name),
     };
   });
-  return { d, player, allies, enemies, preds, cards };
+  return { d, player, caster, allies, enemies, preds, cards };
 }
 
 function formatCardCostShort(card) {
@@ -807,9 +812,43 @@ function renderDraws(draws) {
   }
 }
 
+function renderHandOwners(ctx) {
+  const group = $("hand-owners");
+  const others = ctx?.allies.filter(p => p.is_player && p.gid && p !== ctx.player) || [];
+  group.hidden = !others.length;
+  const viewingAlly = ctx && ctx.caster !== ctx.player;
+  $("hand-label").textContent = viewingAlly ? "Visible cards only" : "Your hand";
+  $("analysis-title").textContent = viewingAlly ? `Spell analysis · ${displayUnitName(ctx.caster)}` : "Spell analysis";
+  renderDraws(viewingAlly ? null : liveSnap?.draws);
+  if (!viewingAlly && inspectedAlly) {
+    inspectedAlly = "";
+    pinnedCardKey = localPin;
+    previewCardKey = null;
+    lastHandKeys.clear();
+  }
+  if (!others.length) return;
+  const options = [ctx.player, ...others].map(p => {
+    const local = p === ctx.player;
+    const hand = p.hand || [];
+    const visible = hand.filter(c => !c.cloaked).length;
+    const cloaked = hand.length - visible;
+    const status = hand.length ? `${visible} visible${cloaked ? ` · ${cloaked} cloaked` : ""}` : "No hand data";
+    const label = local ? "My hand" : `${displayUnitName(p)} · ${status}`;
+    return `<button data-owner="${local ? "" : escapeHTML(String(p.gid))}">${schoolBadge(p.school_id)}${escapeHTML(label)}</button>`;
+  }).join("");
+  if (group.dataset.options !== options) {
+    group.innerHTML = options;
+    group.dataset.options = options;
+  }
+  for (const button of group.children) {
+    button.setAttribute("aria-pressed", button.dataset.owner === inspectedAlly);
+  }
+}
+
 function renderBattle() {
   updateTopbar();
-  renderDraws(liveSnap?.draws);
+  const ctx = isLiveMode() ? liveContext() : null;
+  renderHandOwners(ctx);
   const enemiesEl = $("enemies");
   const hitLabelsEl = $("hit-labels");
   const targetSel = $("target");
@@ -860,8 +899,7 @@ function renderBattle() {
   if (orderEl) orderEl.hidden = false;
 
   if (isLiveMode()) {
-    const ctx = liveContext();
-    const { player, enemies, allies, cards } = ctx;
+    const { player, caster, enemies, allies, cards } = ctx;
     const casterImg = document.querySelector(".actor.caster img");
     if (casterImg) casterImg.src = wizardArt(player.school_id);
     $("player").innerHTML = plateHTML(player, true);
@@ -907,11 +945,13 @@ function renderBattle() {
 
     // Render hand cards (animate newly drawn cards only) with instant live math pills.
     if (!cards.some(c => c.key === pinnedCardKey)) pinnedCardKey = card?.key ?? null;
-    const ready = cards.filter(c => !missingPips(player, c)).length;
-    $("count").textContent = cards.length ? `${ready} of ${cards.length} ready` : "0 cards";
+    const ready = cards.filter(c => !missingPips(caster, c)).length;
+    $("count").textContent = cards.length ? `${ready} of ${cards.length} ready` : "";
+    const empty = caster === player ? "In battle — no cards decoded in hand yet."
+      : caster.hand?.length ? "Only cloaked cards are visible." : "The client hasn't revealed any cards for this wizard.";
     const nextHandKeys = new Set(cards.map(c => c.key));
     $("spells").innerHTML = cards.length ? cards.map((c, idx) => {
-      const short = missingPips(player, c);
+      const short = missingPips(caster, c);
       const dealCls = lastHandKeys.size > 0 && !lastHandKeys.has(c.key) ? " deal-in" : "";
       if (c.artPath) {
         const badge = c.enchanted ? `<span class="card-badge">${escapeHTML(c.raw.enchant_name || "Ench")}</span>` : "";
@@ -928,7 +968,7 @@ function renderBattle() {
       }
       return `<button class="spell synth-card ${short ? "unready" : ""}${dealCls}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
         aria-label="${escapeHTML(c.name)}">${synthCardInner(c, ctx)}</button>`;
-    }).join("") : `<div class="hand-empty">In battle &mdash; no cards decoded in hand yet.</div>`;
+    }).join("") : `<div class="hand-empty">${empty}</div>`;
     lastHandKeys = nextHandKeys;
     reportClient("duel", `round=${liveSnap.duel.round} parts=${liveSnap.duel.participants.length} hand=${cards.length}`);
   } else {
@@ -1216,7 +1256,8 @@ function enemyOutlook(ctx, target) {
 }
 
 function renderLiveAnalysis(card, ctx) {
-  const { player, enemies, allies } = ctx;
+  const { caster: player, enemies, allies } = ctx;
+  const casterName = player === ctx.player ? "You" : escapeHTML(displayUnitName(player));
   const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
   const pool = isHeal ? allies : enemies;
   const targetSel = $("target");
@@ -1274,7 +1315,7 @@ function renderLiveAnalysis(card, ctx) {
     if (!myMods && !tgtMods && !tgtDots && !globalMods) return "";
     return `<div class="active-mods-box">
       ${globalMods ? `<div class="mods-group"><span class="mods-label">Global bubble</span>${globalMods}</div>` : ""}
-      ${myMods ? `<div class="mods-group"><span class="mods-label">On you</span>${myMods}</div>` : ""}
+      ${myMods ? `<div class="mods-group"><span class="mods-label">On ${player === ctx.player ? "you" : casterName}</span>${myMods}</div>` : ""}
       ${(tgtMods || tgtDots) ? `<div class="mods-group"><span class="mods-label">On ${escapeHTML(targetP ? displayUnitName(targetP) : "target")}</span>${tgtMods}${tgtDots}</div>` : ""}
     </div>`;
   })();
@@ -1286,7 +1327,7 @@ function renderLiveAnalysis(card, ctx) {
         Ward: "Applies a trap or shield ward.",
         Jinx: "Applies a trap or debuff to the target.",
         Aura: "Applies a multi-round personal aura.",
-        Enchantment: "Enhances another card in your hand.",
+        Enchantment: "Enhances another card in the caster’s hand.",
         Global: "Changes the battlefield global bubble.",
         Steal: "Manipulates or steals hanging effects.",
         Manipulation: "Modifies pips, wards, or turn state.",
@@ -1387,7 +1428,7 @@ function renderLiveAnalysis(card, ctx) {
     const renderRows = list => list.map(r => `<div class="calc-row">${r.map(c => `<span>${c}</span>`).join("")}</div>`).join("");
     const hitCount = tBel?.observation_ids?.length || 0;
     $("results").innerHTML = `${activeModsHTML}<div class="stats">
-      <div class="calc-row small"><span>Combatants</span><span>You</span><span>${escapeHTML(targetP ? displayUnitName(targetP) : "Target")}</span></div>
+      <div class="calc-row small"><span>Combatants</span><span>${casterName}</span><span>${escapeHTML(targetP ? displayUnitName(targetP) : "Target")}</span></div>
       ${renderRows(combatantRows)}
       <div class="stats-group">Inferred target stats</div>
       ${renderRows(inferredRows)}
@@ -1431,12 +1472,12 @@ function updatePreview() {
     const ctx = liveContext();
     if (card) renderLiveAnalysis(card, ctx);
     else {
-      $("inspect").textContent = "Waiting for cards";
+      $("inspect").textContent = ctx.caster === ctx.player ? "Waiting for cards" : "No visible cards";
       $("forecast").replaceChildren();
       const enemy = ctx.enemies.find(p => beliefKey(p) === selectedTargetId);
       $("target").value = selectedTargetId;
-      $("results").innerHTML = enemyOutlook(ctx, enemy) + effectMarkup(ctx.player.effects, Infinity)
-        + activeDotMarkup(ctx.player.active_dots) + effectMarkup(enemy?.effects, Infinity) + activeDotMarkup(enemy?.active_dots);
+      $("results").innerHTML = enemyOutlook(ctx, enemy) + effectMarkup(ctx.caster.effects, Infinity)
+        + activeDotMarkup(ctx.caster.active_dots) + effectMarkup(enemy?.effects, Infinity) + activeDotMarkup(enemy?.active_dots);
       for (const label of document.querySelectorAll(".hit-label")) label.hidden = true;
     }
     showResolvedHits(ctx);
@@ -1625,7 +1666,7 @@ function inspectSpell() {
   const card = activeCard();
   if (!card) return;
   if (isLiveMode()) {
-    const { player, enemies, allies } = liveContext();
+    const { caster: player, enemies, allies } = liveContext();
     const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
     const pool = isHeal ? allies : enemies;
     const art = card.artPath
@@ -2156,7 +2197,10 @@ function applySnapshot(snap) {
   }
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
     liveSnap = snap;
-    if (lastDuelID !== snap.duel.duel_id) {
+    if (lastDuelID !== snap.duel.duel_id || lastLocalGID !== snap.local_player_gid) {
+      inspectedAlly = "";
+      localPin = pinnedCardKey = previewCardKey = null;
+      lastHandKeys.clear();
       duelNames.clear();
       duelUnits.clear();
       lastUnitHP.clear();
@@ -2232,6 +2276,16 @@ $("order").onclick = event => {
   if (!id) return;
   if (document.querySelector(`.hit-label[data-target="${CSS.escape(id)}"]`)) selectedTargetId = id;
   setTab("stats");
+};
+$("hand-owners").onclick = event => {
+  const owner = event.target.closest("[data-owner]")?.dataset.owner;
+  if (owner == null || owner === inspectedAlly) return;
+  if (!inspectedAlly) localPin = pinnedCardKey;
+  inspectedAlly = owner;
+  pinnedCardKey = owner ? null : localPin;
+  previewCardKey = null;
+  lastHandKeys.clear();
+  renderBattle();
 };
 $("spells").onpointerover = event => {
   const id = event.target.closest("[data-card]")?.dataset.card;
