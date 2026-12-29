@@ -961,7 +961,7 @@ func (rd *Reader) ReadSpellListAt(objAddr uint64, listOff uint64, lay CardLayout
 		if v, err := proc.U32(rd.R, obj+lay.TemplateID); err == nil {
 			c.SpellTemplateID = v
 		}
-		if v, err := proc.U8(rd.R, obj+lay.PipCost); err == nil {
+		if v, err := proc.U8(rd.R, obj+lay.PipCost); err == nil && v <= 14 {
 			c.PipCost = int(v)
 		}
 		if v, err := proc.U8(rd.R, obj+lay.Cloaked); err == nil {

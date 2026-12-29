@@ -449,22 +449,48 @@ function pipMarkup(pips, archmastery) {
   return html;
 }
 
+function effectChipMeta(e) {
+  const kind = String(e.kind || "").toLowerCase();
+  const src = String(e.source_list || "").toLowerCase();
+  const val = Math.round(e.amount_flat || e.amount_pct || 0);
+  const unit = e.amount_flat ? "" : "%";
+  const sign = val > 0 ? "+" : val < 0 ? "&minus;" : "";
+  const mag = `${sign}${Math.abs(val)}${unit}`;
+  const sch = e.damage_type ? schoolName(e.damage_type) : "";
+  const schPrefix = sch && sch !== "Any" && sch !== "Balance" ? `${sch} ` : "";
+
+  if (kind === "prism") {
+    return { cls: "mod-prism", icon: "reticle", text: `${schPrefix}Prism`, title: e.name || `${schPrefix}Prism` };
+  }
+  if (kind === "absorb") {
+    return { cls: "mod-absorb", icon: "shield", text: `Absorb ${int(Math.abs(e.amount_flat || val))}`, title: e.name || "Absorb" };
+  }
+  if (src === "aura" || kind === "aura" || kind === "aura-modifier") {
+    return { cls: "mod-aura", icon: "spark", text: `${val ? mag + " " : ""}Aura`, title: e.name || "Aura" };
+  }
+  if (kind === "charm" || kind === "charm-related") {
+    if (val < 0) {
+      return { cls: "mod-weak", icon: "down", text: `${mag} Weak`, title: `${e.name || "Weakness"} (${val}%)` };
+    }
+    return { cls: "mod-blade", icon: "sword", text: `${mag} ${schPrefix}Blade`, title: `${e.name || "Blade"} (+${val}%)` };
+  }
+  if (kind === "ward" || kind === "ward-related") {
+    if (val < 0) {
+      return { cls: "mod-shield", icon: "shield", text: `${mag} ${schPrefix}Shield`, title: `${e.name || "Shield"} (${val}%)` };
+    }
+    return { cls: "mod-trap", icon: "reticle", text: `${mag} ${schPrefix}Trap`, title: `${e.name || "Trap"} (+${val}%)` };
+  }
+  return { cls: val < 0 ? "mod-weak" : "mod-blade", icon: val < 0 ? "down" : "sword", text: `${mag}`, title: e.name || kind };
+}
+
 function effectMarkup(effects) {
   if (!Array.isArray(effects) || !effects.length) return "";
-  return effects
-    .filter(e => e.kind !== "overtime" && e.kind !== "overtime-related")
-    .slice(0, 4).map(e => {
-    const kind = String(e.kind || "").toLowerCase();
-    if (kind === "prism") {
-      return `<span class="effect" title="${escapeHTML(e.name || "Prism")}">${icon("reticle")}prism</span>`;
-    }
-    const val = Math.round(e.amount_flat || e.amount_pct || 0);
-    const unit = e.amount_flat ? "" : "%";
-    const symbol = kind === "ward" ? "shield" : (val < 0 ? "down" : "sword");
-    const cls = val < 0 ? "down" : "up";
-    return `<span class="effect ${cls}" title="${escapeHTML(e.name || e.kind)} ${val > 0 ? "+" : ""}${val}${unit}">
-      ${icon(symbol)}${val > 0 ? "+" : val < 0 ? "&minus;" : ""}${Math.abs(val)}${unit}</span>`;
-  }).join("");
+  const visible = effects.filter(e => e.kind !== "overtime" && e.kind !== "overtime-related");
+  if (!visible.length) return "";
+  return `<div class="mod-strip">${visible.slice(0, 6).map(e => {
+    const m = effectChipMeta(e);
+    return `<span class="mod-chip ${m.cls}" title="${escapeHTML(m.title)}">${icon(m.icon)}<span>${m.text}</span></span>`;
+  }).join("")}${visible.length > 6 ? `<span class="mod-chip mod-more">+${visible.length - 6}</span>` : ""}</div>`;
 }
 
 function activeDotMarkup(dots) {
@@ -524,7 +550,8 @@ function plateHTML(p, isLive) {
   const hpPct = p.max_hp ? Math.max(0, Math.min(100, 100 * p.hp / p.max_hp)) : 0;
   return `<span class="unit-name">${schoolBadge(sch)}<strong>${escapeHTML(p.name || beliefKey(p))}</strong><small>${role}</small></span>
     <span class="health"><i style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
-    <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effectMarkup(p.effects)}</span>
+    <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span></span>
+    ${effectMarkup(p.effects)}
     ${activeDotMarkup(p.active_dots)}
     ${inf ? `<span class="inferred-line" title="Auto-inferred: ${escapeHTML(inf)}">Inferred: ${escapeHTML(inf)}</span>` : ""}`;
 }
@@ -856,11 +883,22 @@ function renderLiveAnalysis(card, ctx) {
   $("inspect").innerHTML = `${thumb}<span><strong>${escapeHTML(card.name)}</strong>
     <small>${schoolBadge(card.school)}${escapeHTML(card.school)} <b>&middot;</b> ${card.cost} pip${card.cost === 1 ? "" : "s"}${famTxt}</small></span>${icon("magnifier")}`;
 
+  const activeModsHTML = (() => {
+    const myMods = effectMarkup(player.effects);
+    const tgtMods = targetP ? effectMarkup(targetP.effects) : "";
+    const tgtDots = targetP ? activeDotMarkup(targetP.active_dots) : "";
+    if (!myMods && !tgtMods && !tgtDots) return "";
+    return `<div class="active-mods-box">
+      ${myMods ? `<div class="mods-group"><span class="mods-label">Your charms</span>${myMods}</div>` : ""}
+      ${(tgtMods || tgtDots) ? `<div class="mods-group"><span class="mods-label">On ${escapeHTML(targetP?.name || "target")}</span>${tgtMods}${tgtDots}</div>` : ""}
+    </div>`;
+  })();
+
   if (!tp || !tp.supported) {
     const reason = tp?.unsupported_reason || "This spell's mechanics aren't modeled yet.";
     $("forecast").innerHTML = `<p class="stamp">${escapeHTML(FAMILY_LABEL[tp?.spell_type || card.spellType] || "Unsupported")}</p>
       <div class="unsupported-box">${escapeHTML(reason)}</div>`;
-    $("results").innerHTML = `<p class="footnote">Exact forecast isn't available for this spell yet.</p>`;
+    $("results").innerHTML = `${activeModsHTML}<p class="footnote">Exact forecast isn't available for this spell yet.</p>`;
     return;
   }
 
@@ -917,7 +955,7 @@ function renderLiveAnalysis(card, ctx) {
     body += row("If critical", `&times;${trimNumber(tp.critical_multiplier || 2)}`, range([tp.crit_min, tp.crit_max]));
     body += familyRowsHTML(f, row);
     body += liveBranchesHTML(f);
-    $("results").innerHTML = body;
+    $("results").innerHTML = activeModsHTML + body;
   } else {
     const pStats = player.stats || {};
     const tBel = targetP ? findBelief(liveSnap, targetP) : null;
