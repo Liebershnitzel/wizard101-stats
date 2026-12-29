@@ -214,6 +214,8 @@ var bindPropDefs = func() map[uint32]bindPropDef {
 	for _, d := range defs {
 		m[propertyHash(d.Name, d.Type)] = d
 	}
+	// Compact string on ObjectTemplate pointing to GUI/NpcPortraits.
+	m[0x8976bb77] = pd("portraitPath", "std::string")
 	return m
 }()
 

@@ -12,6 +12,7 @@ import (
 	"wizoracle/internal/combatlog"
 	"wizoracle/internal/debuglog"
 	"wizoracle/internal/duel"
+	"wizoracle/internal/gamedata"
 	"wizoracle/internal/infer"
 	"wizoracle/internal/spelldb"
 	practice "wizoracle/web"
@@ -33,6 +34,9 @@ type Server struct {
 	spells        *spelldb.DB
 	spellPath     string
 	spellSearched []string
+	art           *gamedata.Art
+	schools       map[string]string
+	pips          map[string]string
 
 	stateMu   sync.RWMutex
 	tracker   *infer.Tracker
@@ -189,6 +193,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/infer/fixture", s.handleInferFixture)
 	mux.HandleFunc("/api/infer/reset", s.handleInferReset)
 	mux.HandleFunc("/api/combatdb/status", s.handleCombatDBStatus)
+	mux.HandleFunc("/api/icon", s.handleIcon)
 	// Exact patterns win over the /api/spells/ prefix in ServeMux regardless
 	// of registration order; the prefix itself carries id-based detail.
 	mux.HandleFunc("/api/spells", s.handleSpellSearch)

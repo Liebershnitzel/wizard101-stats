@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"wizoracle/internal/combatdb"
-	"wizoracle/internal/combatlog"
 	"wizoracle/internal/debuglog"
 	"wizoracle/internal/gamedata"
 	"wizoracle/internal/spelldb"
@@ -83,6 +82,7 @@ func LoadSpellDB(s *Server, explicit string) (db *spelldb.DB, path string, err e
 		}
 	}
 	db = spelldb.New(raw)
+	s.loadArt()
 	s.SetSpellDB(db, path, searched)
 	return db, path, nil
 }
@@ -93,6 +93,7 @@ func LoadSpellDB(s *Server, explicit string) (db *spelldb.DB, path string, err e
 // live snapshot enrichment.  It carries the honest damage projection metadata
 // but never the full effect tree.
 type spellSummary struct {
+	IconURL         string             `json:"icon_url,omitempty"`
 	Modifiers       []liveModifier     `json:"modifiers,omitempty"`
 	ID              string             `json:"id"`
 	Name            string             `json:"name"`
@@ -114,8 +115,8 @@ type liveModifier struct {
 	School string `json:"damage_school,omitempty"`
 }
 
-func liveSummary(sp *combatdb.Spell) spellSummary {
-	row := summarizeSpell(sp)
+func (s *Server) liveSummary(db *spelldb.DB, sp *combatdb.Spell) spellSummary {
+	row := s.summarizeSpell(db, sp)
 	for _, effect := range sp.Effects {
 		if effect != nil && strings.HasPrefix(effect.Type, "kModify") {
 			row.Modifiers = append(row.Modifiers, liveModifier{effect.Type, effect.Param, effect.DamageSchool})
@@ -161,9 +162,10 @@ func summarizeDamage(sp *combatdb.Spell, input spelldb.ForecastInput) *damageSum
 	return out
 }
 
-func summarizeSpell(sp *combatdb.Spell) spellSummary {
+func (s *Server) summarizeSpell(db *spelldb.DB, sp *combatdb.Spell) spellSummary {
 	input := spelldb.MapForecastInput(sp)
 	return spellSummary{
+		IconURL:         s.spellIcon(db, sp),
 		ID:              sp.ID,
 		Name:            sp.Name,
 		School:          sp.School,
@@ -345,10 +347,10 @@ type spellDetail struct {
 	Fusion        *fusionDetail         `json:"fusion,omitempty"`
 }
 
-func buildSpellDetail(db *spelldb.DB, sp *combatdb.Spell) spellDetail {
+func (s *Server) buildSpellDetail(db *spelldb.DB, sp *combatdb.Spell) spellDetail {
 	return spellDetail{
 		Spell:         sp,
-		Summary:       summarizeSpell(sp),
+		Summary:       s.summarizeSpell(db, sp),
 		ForecastInput: spelldb.MapForecastInput(sp),
 		Tier:          buildTierDetail(db, sp),
 		Fusion:        buildFusionDetail(db, sp),
@@ -468,7 +470,7 @@ func (s *Server) handleSpellSearch(w http.ResponseWriter, r *http.Request) {
 	rows, total := db.Search(q)
 	out := make([]spellSummary, 0, len(rows))
 	for _, sp := range rows {
-		out = append(out, summarizeSpell(sp))
+		out = append(out, s.summarizeSpell(db, sp))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"loaded":  true,
@@ -506,7 +508,7 @@ func (s *Server) handleSpellDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no spell with id or unique name "+strconv.Quote(id))
 		return
 	}
-	writeJSON(w, http.StatusOK, buildSpellDetail(db, sp))
+	writeJSON(w, http.StatusOK, s.buildSpellDetail(db, sp))
 }
 
 type lookupRequest struct {
@@ -560,7 +562,7 @@ func (s *Server) handleSpellLookup(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if sp := db.LookupName(key); sp != nil {
-			detail := buildSpellDetail(db, sp)
+			detail := s.buildSpellDetail(db, sp)
 			results[key] = &lookupEntry{Match: "exact_name", Detail: &detail}
 		} else {
 			results[key] = &lookupEntry{Match: "none"}
@@ -573,7 +575,7 @@ func (s *Server) handleSpellLookup(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if sp := db.SpellByID(key); sp != nil {
-			detail := buildSpellDetail(db, sp)
+			detail := s.buildSpellDetail(db, sp)
 			ids[key] = &lookupEntry{Match: "id", Detail: &detail}
 		} else {
 			ids[key] = &lookupEntry{Match: "none"}
@@ -694,11 +696,25 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 		names := map[string]bool{}
 		tids := map[uint32]bool{}
 		collectCard := func(card map[string]any) {
+			if card["cloaked"] == true {
+				return
+			}
+			if enchant, ok := card["enchant_name"].(string); ok && enchant != "" {
+				names[enchant] = true
+			}
 			if name, ok := card["name"].(string); ok && strings.TrimSpace(name) != "" {
 				names[name] = true
 			}
-			if tid, err := strconv.ParseUint(fmt.Sprint(card["template_id"]), 10, 32); err == nil && tid > 0 {
-				tids[uint32(tid)] = true
+			tid := templateID(card["template_id"])
+			if tid == 0 {
+				tid = templateID(card["spell_id"])
+			}
+			if tid != 0 {
+				tids[tid] = true
+				if icon := s.spellIcon(db, db.SpellByTemplateID(tid)); icon != "" {
+					card["icon_url"] = icon
+					changed = true
+				}
 			}
 		}
 		collect := func(hand any) {
@@ -724,10 +740,11 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 			}
 		}
 		if duelDoc, ok := doc["duel"].(map[string]any); ok {
-			// Preserve the costs of observed attacks after their effects expire.
+			collect(duelDoc["globals"])
+			// Preserve costs and icons for the current duel's event history.
 			duelID := fmt.Sprint(duelDoc["duel_id"])
 			for _, event := range events {
-				if event.Kind == combatlog.EventEffectAdded && event.SpellName != "" &&
+				if event.SpellName != "" &&
 					strconv.FormatUint(event.DuelID, 10) == duelID {
 					names[event.SpellName] = true
 				}
@@ -739,25 +756,37 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 						continue
 					}
 					collect(participant["hand"])
+					collect(participant["effects"])
 					collect(participant["active_dots"])
+					if s.art != nil && participant["is_player"] != true {
+						portrait := s.art.Enemy(templateID(participant["template_id"]))
+						if portrait.Name != "" {
+							participant["name"] = portrait.Name
+							changed = true
+						}
+						if portrait.URL != "" {
+							participant["portrait_url"] = portrait.URL
+							changed = true
+						}
+					}
 				}
 			}
 		}
 		matched := map[string]spellSummary{}
 		for name := range names {
 			if sp := db.LookupName(name); sp != nil {
-				matched[name] = liveSummary(sp)
+				matched[name] = s.liveSummary(db, sp)
 			}
 		}
 		for tid := range tids {
 			if sp := db.SpellByTemplateID(tid); sp != nil {
 				if _, dup := matched[sp.Name]; !dup {
-					matched[sp.Name] = liveSummary(sp)
+					matched[sp.Name] = s.liveSummary(db, sp)
 				}
 			}
 		}
-		if len(matched) > 0 {
-			doc["combatdb"] = map[string]any{"spells": matched}
+		if len(matched) > 0 || (s.art != nil && doc["duel"] != nil) {
+			doc["combatdb"] = map[string]any{"spells": matched, "school_icons": s.schools, "pip_icons": s.pips}
 			changed = true
 		}
 	}

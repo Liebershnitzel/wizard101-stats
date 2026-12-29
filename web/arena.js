@@ -59,77 +59,6 @@ const CREATURE_ART = new Set([
   "steel-golem", "storm-shark", "stormzilla", "thunder-snake", "treant", "triton", "unicorn",
   "vampire", "wraith",
 ]);
-const ENEMY_KEYWORDS = [
-  ["nightshade", "art/nightshade.webp"],
-  ["field guard", "art/guard.webp"],
-  ["krok pharaoh", "art/creatures/krok-pharaoh.webp"],
-  ["pharaoh", "art/creatures/krok-pharaoh.webp"],
-  ["krokomummy", "art/creatures/krokomummy.webp"],
-  ["mummy", "art/creatures/krokomummy.webp"],
-  ["krok", "art/creatures/krok.webp"],
-  ["sea monster king", "art/creatures/sea-monster-king.webp"],
-  ["sea monster", "art/creatures/sea-monster-scientist.webp"],
-  ["frost giant", "art/creatures/frost-giant.webp"],
-  ["storm shark", "art/creatures/storm-shark.webp"],
-  ["stormzilla", "art/creatures/stormzilla.webp"],
-  ["thunder snake", "art/creatures/thunder-snake.webp"],
-  ["lightning bat", "art/creatures/lightning-bat.webp"],
-  ["blood bat", "art/creatures/blood-bat.webp"],
-  ["fire cat", "art/creatures/fire-cat.webp"],
-  ["ice serpent", "art/creatures/ice-serpent.webp"],
-  ["steel golem", "art/creatures/steel-golem.webp"],
-  ["golem", "art/creatures/steel-golem.webp"],
-  ["green man", "art/creatures/green-man.webp"],
-  ["cat thug", "art/creatures/cat-thug.webp"],
-  ["crab", "art/creatures/crab-rock-star.webp"],
-  ["emperor", "art/creatures/mooshu-emperor.webp"],
-  ["roderick", "art/creatures/captain-roderick.webp"],
-  ["jacques", "art/creatures/jacques-the-scratcher.webp"],
-  ["catherine", "art/creatures/catherine-the-cook.webp"],
-  ["cromshell", "art/creatures/thomas-cromshell.webp"],
-  ["cyclops", "art/creatures/cyclops-red.webp"],
-  ["banshee", "art/creatures/banshee.webp"],
-  ["ghoul", "art/creatures/ghoul.webp"],
-  ["vampire", "art/creatures/vampire.webp"],
-  ["wraith", "art/creatures/wraith.webp"],
-  ["scarecrow", "art/creatures/scarecrow.webp"],
-  ["hydra", "art/creatures/hydra.webp"],
-  ["triton", "art/creatures/triton.webp"],
-  ["treant", "art/creatures/treant.webp"],
-  ["goblin", "art/creatures/goblin.webp"],
-  ["boar", "art/creatures/boar.webp"],
-  ["ghost", "art/creatures/ghost.webp"],
-  ["leprechaun", "art/creatures/leprechaun.webp"],
-  ["heckhound", "art/creatures/heckhound.webp"],
-  ["humongofrog", "art/creatures/humongofrog.webp"],
-  ["frog", "art/creatures/humongofrog.webp"],
-  ["seraph", "art/creatures/seraph.webp"],
-  ["dryad", "art/creatures/dryad.webp"],
-  ["fairy", "art/creatures/fairy.webp"],
-  ["pixie", "art/creatures/pixie.webp"],
-  ["sprite", "art/creatures/sprite.webp"],
-  ["unicorn", "art/creatures/unicorn.webp"],
-  ["firewing", "art/creatures/firewing.webp"],
-  ["titan", "art/creatures/stormzilla.webp"],
-];
-const SCHOOL_BOSS_ART = {
-  fire: "art/creatures/firewing.webp",
-  ice: "art/creatures/frost-giant.webp",
-  storm: "art/creatures/stormzilla.webp",
-  myth: "art/creatures/cyclops-red.webp",
-  life: "art/creatures/treant.webp",
-  death: "art/nightshade.webp",
-  balance: "art/creatures/krok-pharaoh.webp",
-};
-const SCHOOL_MOB_ART = {
-  fire: "art/creatures/heckhound.webp",
-  ice: "art/creatures/ice-serpent.webp",
-  storm: "art/creatures/triton.webp",
-  myth: "art/creatures/goblin.webp",
-  life: "art/creatures/green-man.webp",
-  death: "art/creatures/ghoul.webp",
-  balance: "art/creatures/krok.webp",
-};
 const FAMILY_LABEL = {
   direct_damage: "",
   healing: "Heal",
@@ -155,6 +84,8 @@ const slugify = text => String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, 
 const schoolBadge = school => {
   const s = schoolName(school);
   const key = s.toLowerCase();
+  const image = liveSnap?.combatdb?.school_icons?.[key];
+  if (image) return `<img src="${escapeHTML(image)}" alt="${escapeHTML(s)}">`;
   if (SCHOOL_ART.has(key)) return `<img src="art/${key}.webp" alt="${escapeHTML(s)}">`;
   if (SCHOOL_SVG.has(key)) {
     return `<span class="school-crest sc-${key}" aria-label="${escapeHTML(s)}">${icon(`sch-${key}`)}</span>`;
@@ -197,21 +128,32 @@ const wizardHeadArt = school => {
   const key = schoolName(school).toLowerCase();
   return SCHOOL_ART.has(key) ? `art/wizards/${key}-head.webp` : "art/wizard-head.webp";
 };
-const enemyArtFor = (enemy, idx) => {
-  const lower = String(enemy?.name || "").toLowerCase();
-  for (const [kw, path] of ENEMY_KEYWORDS) {
-    if (lower.includes(kw)) return path;
+function portraitMarkup(unit) {
+  const src = unit.is_player ? wizardHeadArt(unit.school_id) : unit.portrait_url;
+  return src ? `<img src="${escapeHTML(src)}" data-school="${escapeHTML(schoolName(unit.school_id))}" alt="">` : schoolBadge(unit.school_id);
+}
+
+// The launcher can replace an archive while the dashboard is open.
+document.addEventListener("error", event => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.getAttribute("src")?.startsWith("/api/icon?")) return;
+  const school = img.dataset.school || img.alt;
+  if (school && SCHOOL_ART.has(school.toLowerCase())) {
+    img.src = `art/${school.toLowerCase()}.webp`;
+  } else if (img.classList.contains("native-pip")) {
+    const pip = document.createElement("i");
+    pip.className = img.dataset.fallback;
+    pip.title = img.title;
+    img.replaceWith(pip);
+  } else {
+    img.remove();
   }
-  const sch = schoolName(enemy?.school_id ?? enemy?.school).toLowerCase();
-  if (enemy?.is_boss || idx === 0) return SCHOOL_BOSS_ART[sch] || "art/nightshade.webp";
-  return SCHOOL_MOB_ART[sch] || "art/guard.webp";
-};
-const enemyHeadArtFor = (enemy, idx) => {
-  const art = enemyArtFor(enemy, idx);
-  if (art === "art/nightshade.webp") return "art/nightshade-head.webp";
-  if (art === "art/guard.webp") return "art/guard-head.webp";
-  return art;
-};
+}, true);
+
+function spellIcon(name, fallback = "", exactURL = "") {
+  const src = exactURL || liveSnap?.combatdb?.spells?.[name]?.icon_url;
+  return src ? `<img class="spell-icon" src="${escapeHTML(src)}" title="${escapeHTML(name)}" alt="">` : fallback;
+}
 
 // Standalone fallback battle when no live duel snapshot has been pushed yet.
 // Single overall-battle view — no manual round-stepping or stat editing.
@@ -376,9 +318,13 @@ const isHexName = s => /^0x[0-9a-f]+$/i.test(String(s || "").trim());
 function displayUnitName(p, list = null) {
   if (!p) return "Combatant";
   const raw = String(p.name || "").trim();
-  if (raw && !isHexName(raw)) return raw;
   const localGid = liveSnap?.local_player_gid || 0;
   const all = Array.isArray(list) ? list : (liveSnap?.duel?.participants || lastKnownParticipants || []);
+  if (raw && !isHexName(raw)) {
+    const twins = all.filter(unit => unit.team_id === p.team_id && unit.name === p.name);
+    const index = twins.findIndex(unit => unit.gid === p.gid);
+    return twins.length > 1 && index >= 0 ? `${raw} ${index + 1}` : raw;
+  }
   const localP = (localGid ? all.find(u => u.gid === localGid) : null) || all.find(u => u.is_player);
   if (localP && p.gid === localP.gid) return "You";
   const sch = p.school_id ? schoolName(p.school_id) : "";
@@ -451,6 +397,7 @@ function liveContext() {
     const t0 = pred && pred.targets && pred.targets[0];
     const spellType = (t0 && t0.supported === false ? (t0.spell_type || "complex") : (card.spell_type || (t0 && t0.spell_type) || ""));
     const dbInfo = card.name ? dbSpells[card.name] || null : null;
+    const nativeIcon = card.icon_url || dbInfo?.icon_url;
     const typeName = dbInfo?.type_name || "";
     const schoolPips = dbInfo?.cost?.school_pips || null;
     const xPip = Boolean(dbInfo?.cost?.x_pip);
@@ -477,8 +424,8 @@ function liveContext() {
       enchanted: Boolean(card.enchant_id),
       spellType,
       supported: t0 ? t0.supported !== false : true,
-      artPath: cardArtPath(card.name),
-      creatureArt: creatureArtPath(card.name),
+      artPath: nativeIcon ? "" : cardArtPath(card.name),
+      creatureArt: nativeIcon || creatureArtPath(card.name),
     };
   });
   return { d, player, allies, enemies, preds, cards };
@@ -542,17 +489,19 @@ function pipMarkup(pips, archmastery) {
   const n = Math.min(pips.normal || 0, 7);
   const pw = Math.min(pips.power || 0, 7);
   const sh = Math.min(pips.shadow || 0, 3);
-  let html = "";
-  for (let i = 0; i < pw; i++) html += '<i class="pip power"></i>';
-  for (let i = 0; i < n; i++) html += '<i class="pip"></i>';
-  if (pips.school) {
-    for (const [sch, count] of Object.entries(pips.school)) {
-      for (let i = 0; i < Math.min(count || 0, 3); i++) {
-        html += `<i class="pip school sch-${escapeHTML(sch.toLowerCase())}" title="${escapeHTML(schoolName(sch))} pip"></i>`;
-      }
-    }
+  function renderPips(kind, count, css = kind) {
+    const src = liveSnap?.combatdb?.pip_icons?.[kind];
+    const label = escapeHTML(schoolName(kind) + " pip");
+    const one = src ? `<img class="pip native-pip" data-fallback="pip ${escapeHTML(css)}" src="${escapeHTML(src)}" alt="${label}" title="${label}">`
+      : `<i class="pip ${escapeHTML(css)}" title="${label}"></i>`;
+    return one.repeat(Math.max(0, count));
   }
-  for (let i = 0; i < sh; i++) html += '<i class="pip shadow" title="Shadow pip"></i>';
+  let html = renderPips("power", pw) + renderPips("normal", n);
+  for (const [school, count] of Object.entries(pips.school || {})) {
+    const key = school.toLowerCase();
+    html += renderPips(key, Math.min(count || 0, 7), "school sch-" + key);
+  }
+  html += renderPips("shadow", sh);
   if (!html) {
     for (let i = 0; i < 7; i++) html += '<i class="pip empty"></i>';
   }
@@ -625,7 +574,8 @@ function effectMarkup(effects, maxChips = 10, highlightSchool = "") {
     const m = effectChipMeta(e);
     const dim = highlightSchool && !effectMatchesSchool(e, highlightSchool) ? " mod-dim" : "";
     const prot = e.protected ? `<i class="mod-lock" title="Protected">P</i>` : "";
-    return `<span class="mod-chip ${m.cls}${dim}" title="${escapeHTML(m.title)}">${icon(m.icon)}<span>${escapeHTML(m.text)}</span>${prot}</span>`;
+    const image = e.cloaked ? icon(m.icon) : spellIcon(e.name, icon(m.icon), e.icon_url);
+    return `<span class="mod-chip ${m.cls}${dim}" title="${escapeHTML(m.title)}">${image}<span>${escapeHTML(m.text)}</span>${prot}</span>`;
   }).join("")}${visible.length > maxChips ? `<span class="mod-chip mod-more">+${visible.length - maxChips}</span>` : ""}</div>`;
 }
 
@@ -649,7 +599,7 @@ function activeDotMarkup(dots) {
         ? `Lethal (${int(dot.total_remaining)} total)`
         : `${int(dot.remaining_hp)} HP left after DoT`;
     return `<span class="dot-badge ${cls}" tabindex="0">
-      <span class="dot-pill">${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.total_remaining)} &middot; ${dot.rounds_left}t${koTag}</span>
+      <span class="dot-pill">${spellIcon(dot.name)}${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.total_remaining)} &middot; ${dot.rounds_left}t${koTag}</span>
       <span class="dot-tip" role="tooltip">
         <span class="dot-tip-head"><strong>${escapeHTML(dot.name)}</strong><span>${dot.rounds_left} round${dot.rounds_left === 1 ? "" : "s"} left</span></span>
         <span class="dot-tip-total">Total remaining: <b>${sign}${int(dot.total_remaining)}</b></span>
@@ -744,12 +694,13 @@ function synthCardInner(card, ctx = null) {
   const roleSym = cardRoleIcon(card);
   const roleBadge = roleSym ? `<span class="sc-role-badge" aria-hidden="true">${icon(roleSym)}</span>` : "";
   const artInner = card.creatureArt
-    ? `<img class="sc-creature" src="${card.creatureArt}" alt=""><span class="sc-school-corner">${schoolBadge(card.school)}</span>`
+    ? `<img class="sc-creature" src="${escapeHTML(card.creatureArt)}" alt=""><span class="sc-school-corner">${schoolBadge(card.school)}</span>`
     : schoolBadge(card.school);
   return `<span class="sc-title" title="${escapeHTML(card.name)}">${escapeHTML(cleanCardTitle(card.name))}</span>
     <span class="sc-art sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}">
       <span class="sc-pips">${escapeHTML(formatCardCostShort(card))}</span>
       ${artInner}
+      ${card.enchanted ? spellIcon(card.raw.enchant_name) : ""}
       ${roleBadge}
       ${fam ? `<span class="sc-fam">${escapeHTML(fam)}</span>` : ""}
     </span>
@@ -855,16 +806,17 @@ function renderBattle() {
     if (casterImg) casterImg.src = wizardArt(player.school_id);
     $("player").innerHTML = plateHTML(player, true);
     const shownEnemies = enemies.slice(0, 4);
-    const slotClasses = ["first", "second", "third", "fourth"];
-    const actorClasses = ["boss", "minion", "enemy-3", "enemy-4"];
     enemiesEl.innerHTML = shownEnemies.map((e, i) => {
-      const id = beliefKey(e);
-      const art = enemyArtFor(e, i);
+      const id = escapeHTML(beliefKey(e));
       const eName = displayUnitName(e);
-      return `<button class="actor ${actorClasses[i]}" data-target="${escapeHTML(id)}" aria-label="Target ${escapeHTML(eName)}">
-          <img src="${art}" alt="">
-        </button>
-        <button class="plate enemy ${slotClasses[i]}" data-target="${escapeHTML(id)}">${plateHTML(e, true)}</button>`;
+      return `<div class="enemy-slot" data-slot="${i}">
+        <button class="plate enemy" data-target="${id}">${plateHTML(e, true)}</button>
+        <div class="portrait-space">
+          <button class="actor live-portrait" data-target="${id}" aria-label="Target ${escapeHTML(eName)}">
+            ${portraitMarkup(e)}
+          </button>
+        </div>
+      </div>`;
     }).join("");
     hitLabelsEl.innerHTML = shownEnemies.map((e, i) =>
       `<button class="hit-label" data-slot="${i}" data-target="${escapeHTML(beliefKey(e))}"></button>`).join("");
@@ -873,11 +825,10 @@ function renderBattle() {
     const orderUnits = firstTeam === shownEnemies[0]?.team_id ? [...shownEnemies, ...allies] : [...allies, ...shownEnemies];
     const orderText = firstTeam == null ? "Unknown" : firstTeam === player.team_id ? "Allies first" : "Enemies first";
     $("order").innerHTML = `<div><small>Turn order</small><strong>${orderText}</strong></div>
-      <div class="turn-sequence">${orderUnits.map((u, i) => {
-        const img = u.is_player ? wizardHeadArt(u.school_id) : enemyHeadArtFor(u, shownEnemies.indexOf(u));
+      <div class="turn-sequence">${orderUnits.map(u => {
         const uName = displayUnitName(u);
         return `<button class="turn ${firstTeam === u.team_id ? "active" : ""}" data-turn="${escapeHTML(beliefKey(u))}" title="${escapeHTML(uName)}">
-          <img src="${img}" alt="${escapeHTML(uName)}"></button>`;
+          ${portraitMarkup(u)}</button>`;
       }).join(icon("arrow"))}</div>`;
 
     // Sync target selection (include allies for healing cards).
@@ -1099,7 +1050,7 @@ function enemyOutlook(ctx, target) {
     const next = incoming.reduce((sum, dot) => sum + dot.next_tick_damage, 0);
     lines.push(`Next ticks on you · est. −${int(next)} HP (${incoming.map(dot => dot.name).join(", ")})`);
   }
-  return `<div class="outlook"><strong>${escapeHTML(displayUnitName(enemy))}</strong>
+  return `<div class="outlook"><strong>${portraitMarkup(enemy)}${escapeHTML(displayUnitName(enemy))}</strong>
     ${lines.map(line => `<span>${escapeHTML(line)}</span>`).join("")}</div>`;
 }
 
@@ -1141,11 +1092,13 @@ function renderLiveAnalysis(card, ctx) {
   const thumb = card.artPath
     ? `<span class="thumb"><img src="${card.artPath}" alt=""></span>`
     : card.creatureArt
-      ? `<span class="thumb synth-thumb"><img class="sc-creature" src="${card.creatureArt}" alt=""></span>`
+      ? `<span class="thumb synth-thumb"><img class="sc-creature" src="${escapeHTML(card.creatureArt)}" alt=""></span>`
       : `<span class="thumb synth-thumb">${schoolBadge(card.school)}</span>`;
   const famLabel = card.isUtility ? card.typeName : (FAMILY_LABEL[card.spellType] || card.typeName || "");
   const famTxt = famLabel ? ` <b>&middot;</b> ${escapeHTML(famLabel)}` : "";
-  const enchant = card.raw.enchant_name ? ` + ${escapeHTML(card.raw.enchant_name)}` : "";
+  const enchant = card.raw.enchant_name
+    ? ` <span class="enchantment">+ ${spellIcon(card.raw.enchant_name)}${escapeHTML(card.raw.enchant_name)}</span>`
+    : "";
   $("inspect").innerHTML = `${thumb}<span><strong>${escapeHTML(card.name)}${enchant}</strong>
     <small>${schoolBadge(card.school)}${escapeHTML(card.school)} <b>&middot;</b> ${escapeHTML(formatCardCostLong(card))}${famTxt}</small></span>${icon("magnifier")}`;
 
@@ -1448,7 +1401,7 @@ async function openLog() {
     const targetName = reveal ? "—" : resolveTargetName(ev.target_gid, ev.target_name);
     const source = reveal ? ` · ${escapeHTML(resolveTargetName(ev.caster_gid, ev.caster_name))} revealed during execution` : "";
     return `<tr>
-      <td><b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}${source}</small></td>
+      <td>${spellIcon(ev.spell_name)}<b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}${source}</small></td>
       <td>${escapeHTML(targetName)}</td>
       <td>${ev.observed_amount ? int(ev.observed_amount) : "&mdash;"}</td>
       <td>${pred}</td>
@@ -1634,7 +1587,6 @@ function renderStatsPage() {
   const pct = v => percentText(pctFromStat(v, scale));
   const schoolName = SCHOOL_IDS[unit.school_id] || "Wizard";
   const level = unit.mob_level || Math.round(st.reference_level || 0);
-  const portrait = unit.is_player ? wizardHeadArt(unit.school_id) : enemyHeadArtFor(unit, 0);
   if (sub) {
     sub.textContent = isLiveMode()
       ? `Live duel · Round ${liveSnap.duel.round}`
@@ -1704,7 +1656,7 @@ function renderStatsPage() {
 
   body.innerHTML = `
     <div class="wiz-hero">
-      <div class="wiz-portrait"><img src="${portrait}" alt="${escapeHTML(unit.name || "Wizard")}"></div>
+      <div class="wiz-portrait">${portraitMarkup(unit)}</div>
       <div class="wiz-meta">
         <h3>${escapeHTML(displayUnitName(unit, list))}</h3>
         <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
@@ -1746,7 +1698,8 @@ function renderGlobalBanner(d) {
   el.hidden = false;
   el.innerHTML = `<span class="global-tag">Global</span>${globals.map(g => {
     const m = effectChipMeta(g);
-    return `<span class="mod-chip mod-aura" title="${escapeHTML(m.title)}">${icon("spark")}<span>${m.text}</span></span>`;
+    const image = g.cloaked ? icon("spark") : spellIcon(g.name, icon("spark"), g.icon_url);
+    return `<span class="mod-chip mod-aura" title="${escapeHTML(m.title)}">${image}<span>${escapeHTML(m.text)}</span></span>`;
   }).join("")}`;
 }
 
@@ -1760,7 +1713,7 @@ function renderAlliesStrip(allies, player) {
     const hpPct = a.max_hp ? Math.max(0, Math.min(100, 100 * a.hp / a.max_hp)) : 0;
     const sch = schoolName(a.school_id);
     return `<div class="ally-card">
-      <div class="ally-head">${schoolBadge(sch)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)}/${int(a.max_hp)}</span></div>
+      <div class="ally-head">${a.portrait_url ? portraitMarkup(a) : schoolBadge(sch)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)}/${int(a.max_hp)}</span></div>
       <span class="health ally-hp"><i class="hp-fill" style="width:${hpPct}%"></i></span>
       ${effectMarkup(a.effects, 5)}
     </div>`;
@@ -1878,7 +1831,7 @@ function renderLiveFeed(events, ctx) {
     const isNew = ev.seq > lastFeedSeq && lastFeedSeq > 0 ? " feed-new" : "";
     return `<div class="feed-row ${fmt.cls}${isNew}">
       <span class="feed-round">R${ev.round}</span>
-      <span class="feed-body">${fmt.text}${fmt.sub ? `<small>${escapeHTML(fmt.sub)}</small>` : ""}</span>
+      <span class="feed-body">${spellIcon(ev.spell_name)}${fmt.text}${fmt.sub ? `<small>${escapeHTML(fmt.sub)}</small>` : ""}</span>
     </div>`;
   }).join("") : `<div class="feed-empty">Watching live battle events&hellip;</div>`;
   lastFeedSeq = Math.max(lastFeedSeq, newestSeq);
