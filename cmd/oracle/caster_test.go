@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+
 	"wizoracle/internal/duel"
 )
 
@@ -18,12 +19,34 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 		}
 	}
 	check(20)
-	d.Participants[0].Hand[1].Cloaked = false
-	check(20)
 	d.Participants[1].Hand = nil
 	check(20)
 	d.PhaseName = "Execution"
 	check(20)
 	d.DuelID++
 	check(10)
+}
+
+func TestProvisionalHandYieldsToMatchingWizard(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, GameStatsAddr: 100},
+		{GID: 20, IsPlayer: true, Hand: cards},
+	}}
+	// The ally loads first, then both hands appear, then the ally disappears.
+	selector.choose(d, &duel.Stats{}, 100)
+	d.Participants[0].Hand = cards
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 10 {
+		t.Fatal("first visible hand overrode matching stats when both hands loaded")
+	}
+	d.Participants[1].Hand = nil
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 10 {
+		t.Fatal("matching hand and stats failed to identify wizard")
+	}
+	d.Participants[0].Hand = nil
+	d.Participants[1].Hand = cards
+	if got := selector.choose(d, nil, 0); got != 10 {
+		t.Fatal("discard switched away from confirmed wizard")
+	}
 }

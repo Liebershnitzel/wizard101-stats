@@ -3,7 +3,7 @@ package main
 import "wizoracle/internal/duel"
 
 // A stats scan can select a teammate's block, especially when joining mid-fight.
-// Keep the owner of the only multi-card planning hand through casts and discards.
+// Treat a hand-only choice as provisional until stats and hand agree.
 type wizardSelector struct {
 	duelID    uint64
 	confirmed uint64
@@ -14,14 +14,15 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 	if s.duelID != d.DuelID {
 		*s = wizardSelector{duelID: d.DuelID}
 	}
-	var candidate, best uint64
+	var candidate, best, prior uint64
+	bestStats := 0
 	bestScore, hands := -1, 0
 	for _, p := range d.Participants {
 		if !p.IsPlayer || p.GID == 0 {
 			continue
 		}
-		if p.GID == s.confirmed {
-			return p.GID
+		if p.GID == s.previous {
+			prior = p.GID
 		}
 		visible := 0
 		for _, c := range p.Hand {
@@ -33,7 +34,8 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 			hands++
 			candidate = p.GID
 		}
-		score := statMatch(p, stats, statsAddr)
+		match := statMatch(p, stats, statsAddr)
+		score := match
 		if visible > 0 {
 			score += 15
 		}
@@ -42,12 +44,21 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		}
 		if score > bestScore {
 			bestScore = score
+			bestStats = match
 			best = p.GID
 		}
 	}
-	if hands == 1 && d.PhaseName == "Planning" {
-		s.confirmed = candidate
+	switch {
+	case prior != 0 && prior == s.confirmed:
+		return prior
+	case d.PhaseName == "Planning" && hands == 1:
+		if candidate == best && bestStats >= 60 {
+			s.confirmed = candidate
+		}
 		best = candidate
+	case prior != 0 && hands == 0:
+		// Casts and discards can temporarily hide every multi-card hand.
+		best = prior
 	}
 	s.previous = best
 	return best
