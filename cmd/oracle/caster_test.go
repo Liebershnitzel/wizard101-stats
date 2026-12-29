@@ -21,6 +21,11 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(20)
 	d.Participants[1].Hand = nil
 	check(20)
+	both := d.Participants
+	d.Participants = both[:1]
+	check(0)
+	d.Participants = both
+	check(20)
 	d.PhaseName = "Execution"
 	check(20)
 	d.DuelID++

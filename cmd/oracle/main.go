@@ -687,6 +687,14 @@ func runLive() {
 			caster := *casterGID
 			if caster == 0 {
 				caster = localWizard.choose(d, ps, playerStatsAddr)
+				if caster == 0 && localWizard.previous != 0 {
+					if time.Since(lastRefresh) < time.Second {
+						time.Sleep(*poll - time.Since(started))
+						continue
+					}
+					localWizard = wizardSelector{}
+					caster = localWizard.choose(d, ps, playerStatsAddr)
+				}
 			}
 			results := clientLog.Read(d)
 			// Compare the full decoded state before forecast expansion. A card

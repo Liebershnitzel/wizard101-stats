@@ -56,9 +56,10 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 			s.confirmed = candidate
 		}
 		best = candidate
-	case prior != 0 && hands == 0:
-		// Casts and discards can temporarily hide every multi-card hand.
-		best = prior
+	case hands == 0 && s.previous != 0:
+		// A partial poll can omit the local participant entirely. Skip it
+		// rather than temporarily relabeling a teammate as the local wizard.
+		return prior
 	}
 	s.previous = best
 	return best
