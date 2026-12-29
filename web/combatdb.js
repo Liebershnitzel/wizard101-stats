@@ -138,7 +138,7 @@ export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, i
         const res = await fetch("/api/spells?" + params, { signal });
         if (res.status === 503) {
           count.textContent = "Database offline";
-          detail.textContent = "Load a combat database when starting Oracle to browse cards.";
+          detail.textContent = "For a custom Wizard101 installation, set WIZARD101_ROOT_WAD to the full path of Root.wad and restart.";
           return;
         }
         if (!res.ok) throw new Error("Search failed");

@@ -61,6 +61,17 @@ func TestEvaluateActiveOverTimes_FeintAndStackedTraps(t *testing.T) {
 	}
 }
 
+func TestActiveDotRemainderOnFinalTick(t *testing.T) {
+	d := &duel.Duel{Participants: []duel.Participant{{HP: 3000, Effects: []duel.Effect{
+		{Kind: "overtime", EffectType: 76, AmountPct: 1814, RoundsLeft: 3},
+	}}}}
+	EvaluateActiveOverTimes(d, nil)
+	dot := d.Participants[0].ActiveDOTs[0]
+	if dot.NextTickDamage != 604 || dot.Ticks[2].Damage != 606 || dot.TotalRemaining != 1814 {
+		t.Fatalf("unexpected schedule: %+v", dot)
+	}
+}
+
 func TestConcurrentTicksShareWardsInRoundOrder(t *testing.T) {
 	d := &duel.Duel{Participants: []duel.Participant{{HP: 1000, Effects: []duel.Effect{
 		{Kind: "overtime", ParamPerRound: 100, RoundsLeft: 2},

@@ -43,15 +43,23 @@ definitions, creature identifiers and extraction diagnostics.
 
 ### Generating the database
 
+On first launch, Oracle and Arena look for an existing database. If one is
+missing, they build it from the installed Wizard101 game files and save it
+to the user cache (`%LOCALAPPDATA%\wizoracle\combatdb.json.gz` on Windows).
+Both apps reuse that file. For a custom installation, set
+`WIZARD101_ROOT_WAD` to the full path of `Root.wad` before launching.
+
+To generate an export manually, run the following command.
+
 ```sh
 # from wiz-oracle/ — needs the game's Root.wad (read-only access)
 go run ./cmd/buildcombatdb -out .cache/combatdb.json.gz -report .cache/combatdb-report.json
 ```
 
-`Root.wad` is auto-detected at the standard KingsIsle install path; override
-with `-wad <path>` or `WIZARD101_ROOT_WAD`. A cold build takes minutes and
-writes an extraction cache (default `.cache/combatdb-cache.json.gz`, override
-with `-cache`); rebuilding with a warm cache is fast. The report JSON records
+`Root.wad` is auto-detected at the standard KingsIsle install path. Override
+with `-wad <path>` or `WIZARD101_ROOT_WAD`. The manual builder writes an
+extraction cache (default `.cache/combatdb-cache.json.gz`, override
+with `-cache`) to speed up rebuilds. The report JSON records
 per-member extraction status — expect zero errors and a handful of warnings
 for non-standard record encodings. The output is deterministic for a given
 game build (~2.4 MB gzip, ~18k spells on the current client).
@@ -64,9 +72,10 @@ Both binaries take the same resolution order:
 2. `WIZORACLE_COMBATDB` environment variable
 3. `./combatdb.json.gz`, `./combatdb.json`, `./.cache/combatdb.json.gz`,
    then the same names next to the executable and in the user cache dir
+4. Generate the database from the installed game's `Root.wad` if available.
 
 Plain JSON or gzip are both accepted (sniffed by content, not extension).
-When no database is found the server starts normally with the classic
+When neither a database nor the game files are available the server starts normally with the classic
 practice data — `/api/combatdb/status` reports `loaded: false` and the paths
 that were searched.
 

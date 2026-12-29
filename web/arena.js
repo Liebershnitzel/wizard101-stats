@@ -427,10 +427,6 @@ function beliefSummary(belief) {
   return parts.join(" · ");
 }
 
-function liveCardKey(card, idx) {
-  return `live:${card.template_id || card.name}:${card.enchant_id || 0}:${idx}`;
-}
-
 function liveContext() {
   const d = liveSnap.duel;
   const localGid = liveSnap.local_player_gid || 0;
@@ -444,7 +440,11 @@ function liveContext() {
   const preds = Array.isArray(liveSnap.predictions) ? liveSnap.predictions : [];
   const rawHand = (player.hand && player.hand.length) ? player.hand : preds.map(p => p.card);
   const dbSpells = liveSnap.combatdb?.spells || {};
+  const copies = new Map();
   const cards = rawHand.map((card, idx) => {
+    const identity = `live:${card.template_id || card.name}:${card.enchant_id || 0}`;
+    const copy = copies.get(identity) || 0;
+    copies.set(identity, copy + 1);
     const matches = p => p?.card && (card.template_id ? p.card.template_id === card.template_id : p.card.name === card.name)
       && (p.card.enchant_id || 0) === (card.enchant_id || 0);
     const pred = matches(preds[idx]) ? preds[idx] : preds.find(matches);
@@ -460,7 +460,7 @@ function liveContext() {
       /^(charm|ward|jinx|aura|enchantment|global|manipulation|polymorph|shadow_creature)$/i.test(typeName)
     );
     return {
-      key: liveCardKey(card, idx),
+      key: `${identity}:${copy}`,
       raw: card,
       pred,
       dbInfo,
@@ -1303,7 +1303,10 @@ function updatePreview() {
     else {
       $("inspect").textContent = "Waiting for cards";
       $("forecast").replaceChildren();
-      $("results").innerHTML = enemyOutlook(ctx) + effectMarkup(ctx.player.effects, Infinity) + activeDotMarkup(ctx.player.active_dots);
+      const enemy = ctx.enemies.find(p => beliefKey(p) === selectedTargetId);
+      $("target").value = selectedTargetId;
+      $("results").innerHTML = enemyOutlook(ctx, enemy) + effectMarkup(ctx.player.effects, Infinity)
+        + activeDotMarkup(ctx.player.active_dots) + effectMarkup(enemy?.effects, Infinity) + activeDotMarkup(enemy?.active_dots);
       for (const label of document.querySelectorAll(".hit-label")) label.hidden = true;
     }
     for (const c of ctx.cards) {
