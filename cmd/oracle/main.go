@@ -553,7 +553,7 @@ func runLive() {
 						scanAttempt = 0
 						continue
 					}
-					publishStatus("locate_miss", fmt.Sprintf("Waiting for live duel (scan #%d)", scanAttempt))
+					publishStatus("locate_miss", "Waiting for live duel")
 					time.Sleep(2 * time.Second)
 					continue
 				}
