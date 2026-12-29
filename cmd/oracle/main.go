@@ -48,7 +48,7 @@ var (
 	demo      = flag.Bool("demo", false, "serve the unified Duel Oracle UI with synthetic PvE battle, auto-inferred stats, spell families, and battle log")
 	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
-	poll      = flag.Duration("poll", 400*time.Millisecond, "state poll interval")
+	poll      = flag.Duration("poll", 200*time.Millisecond, "state poll interval")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
 	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
@@ -483,7 +483,7 @@ func runLive() {
 			}
 		}()
 
-		readPlayerStats := func() *duel.Stats {
+		readPlayerStats := func(allowScan bool) *duel.Stats {
 			if pr == nil || rd == nil {
 				return nil
 			}
@@ -493,7 +493,7 @@ func runLive() {
 				}
 				playerStatsAddr = 0
 			}
-			if time.Since(lastStatsScan) < 10*time.Second {
+			if !allowScan || time.Since(lastStatsScan) < 10*time.Second {
 				return nil
 			}
 			lastStatsScan = time.Now()
@@ -505,7 +505,7 @@ func runLive() {
 		}
 
 		publishStatus := func(event, msg string) {
-			ps := readPlayerStats()
+			ps := readPlayerStats(true)
 			srv.Publish(&duel.Snapshot{
 				PlayerStats:     ps,
 				PlayerStatsAddr: playerStatsAddr,
@@ -625,7 +625,9 @@ func runLive() {
 				continue
 			}
 
-			ps := readPlayerStats()
+			// During an active duel, never block the poll loop with a full-heap
+			// LocatePlayerStats scan; only read the already-known address.
+			ps := readPlayerStats(false)
 			caster := *casterGID
 			if caster == 0 {
 				// In multi-player duels, multiple participants have IsPlayer=true.
@@ -669,8 +671,13 @@ func runLive() {
 				snap.PlayerStats = ps
 				snap.PlayerStatsAddr = playerStatsAddr
 			}
-			sig := fmt.Sprintf("ok|addr=%#x|id=%#x|r=%d|ph=%d(%s)|parts=%d|caster=%#x|preds=%d",
-				addr, d.DuelID, d.Round, d.Phase, d.PhaseName, len(d.Participants), caster, len(snap.Predictions))
+			var partSig strings.Builder
+			for _, p := range d.Participants {
+				fmt.Fprintf(&partSig, "|%x:%d:%d,%d,%d:e%d:h%d",
+					p.GID, p.HP, p.Pips.Normal, p.Pips.Power, p.Pips.Shadow, len(p.Effects), len(p.Hand))
+			}
+			sig := fmt.Sprintf("ok|addr=%#x|id=%#x|r=%d|ph=%d(%s)|parts=%d|caster=%#x|preds=%d%s",
+				addr, d.DuelID, d.Round, d.Phase, d.PhaseName, len(d.Participants), caster, len(snap.Predictions), partSig.String())
 			if sig != lastSummarySig {
 				lastSummarySig = sig
 				debuglog.Info("live.poll", "poll #%d state changed: %s", pollCount, sig)
@@ -679,6 +686,19 @@ func runLive() {
 						idx, p.Addr, p.GID, p.TeamID, p.IsPlayer, p.IsMonster, p.IsMinion, p.SchoolID,
 						p.HP, p.MaxHP, p.Pips.Normal, p.Pips.Power, p.Pips.Shadow, len(p.Effects), len(p.Hand),
 						p.Stats.StatDamage, p.Stats.StatResist, p.Stats.StatPierce)
+					if len(p.Effects) == 0 && d.Round >= 2 {
+						var nonEmpty []string
+						for off := uint64(0x160); off <= 0x260; off += 8 {
+							h, e1 := proc.U64(pr, p.Addr+off)
+							c, e2 := proc.U64(pr, p.Addr+off+8)
+							if e1 == nil && e2 == nil && h > 0x10000 && h < 0x7ff000000000 && c > 0 && c <= 64 {
+								nonEmpty = append(nonEmpty, fmt.Sprintf("+0x%x(h=%#x,c=%d)", off, h, c))
+							}
+						}
+						if len(nonEmpty) > 0 {
+							debuglog.Debug("duel.effects.probe", "part[%d] @%#x non-empty list-like slots: %s", idx, p.Addr, strings.Join(nonEmpty, " "))
+						}
+					}
 					if p.GID == caster && len(p.Hand) > 0 {
 						var ids []string
 						for _, c := range p.Hand {

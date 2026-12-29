@@ -161,19 +161,31 @@ const schoolBadge = school => {
   const glyph = SCHOOL_GLYPH[key] || "?";
   return `<span class="school-crest sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}" aria-label="${escapeHTML(s)}">${glyph}</span>`;
 };
+const cleanCardTitle = name => String(name || "")
+  .replace(/^FUSE\s*-\s*/i, "")
+  .replace(/^Pet\s*-\s*/i, "")
+  .replace(/\s*-\s*T\d+(?:\s*-\s*[A-Z0-9]+)?$/i, "")
+  .replace(/\s*-\s*Amulet.*$/i, "")
+  .replace(/\s*-\s*Shadow$/i, "")
+  .replace(/\s*\([^)]*\)\s*/g, " ")
+  .trim() || String(name || "");
 const cardArtPath = name => {
-  const clean = String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
-  let slug = slugify(clean);
-  slug = CARD_ALIASES[slug] || slug;
-  if (CLASSIC_CARD_ART.has(slug)) return `art/${slug}.jpg`;
-  if (KIT_CARD_ART.has(slug)) return `art/cards/${slug}.webp`;
+  const candidates = [String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim(), cleanCardTitle(name)];
+  for (const c of candidates) {
+    let slug = slugify(c);
+    slug = CARD_ALIASES[slug] || slug;
+    if (CLASSIC_CARD_ART.has(slug)) return `art/${slug}.jpg`;
+    if (KIT_CARD_ART.has(slug)) return `art/cards/${slug}.webp`;
+  }
   return "";
 };
 const creatureArtPath = name => {
-  const clean = String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim();
-  let slug = slugify(clean);
-  slug = CARD_ALIASES[slug] || slug;
-  if (CREATURE_ART.has(slug)) return `art/creatures/${slug}.webp`;
+  const candidates = [String(name || "").replace(/\s*\([^)]*\)\s*/g, " ").trim(), cleanCardTitle(name)];
+  for (const c of candidates) {
+    let slug = slugify(c);
+    slug = CARD_ALIASES[slug] || slug;
+    if (CREATURE_ART.has(slug)) return `art/creatures/${slug}.webp`;
+  }
   return "";
 };
 const wizardArt = school => {
@@ -348,6 +360,34 @@ function hydrateStandaloneSpells() {
 
 const isLiveMode = () => Boolean(liveSnap && liveSnap.duel && Array.isArray(liveSnap.duel.participants) && liveSnap.duel.participants.length > 0);
 const beliefKey = p => p.gid ? `0x${p.gid.toString(16)}` : (p.name || "");
+const isHexName = s => /^0x[0-9a-f]+$/i.test(String(s || "").trim());
+
+function displayUnitName(p, list = null) {
+  if (!p) return "Combatant";
+  const raw = String(p.name || "").trim();
+  if (raw && !isHexName(raw)) return raw;
+  const localGid = liveSnap?.local_player_gid || 0;
+  const all = Array.isArray(list) ? list : (liveSnap?.duel?.participants || lastKnownParticipants || []);
+  const localP = (localGid ? all.find(u => u.gid === localGid) : null) || all.find(u => u.is_player);
+  if (localP && p.gid === localP.gid) return "You";
+  const sch = p.school_id ? schoolName(p.school_id) : "";
+  const prefix = sch && sch !== "Any" ? `${sch} ` : "";
+  const sameTeam = localP ? p.team_id === localP.team_id : p.is_player;
+  if (sameTeam) {
+    const allies = all.filter(u => localP && u.team_id === localP.team_id && u.gid !== localP.gid);
+    const idx = allies.findIndex(u => u.gid === p.gid);
+    return `${prefix}Ally${allies.length > 1 && idx >= 0 ? ` ${idx + 1}` : ""}`.trim();
+  }
+  const role = p.is_boss || (p.max_hp || 0) >= 5000 ? "Boss" : p.is_minion ? "Minion" : "Enemy";
+  const enemies = all.filter(u => !localP || u.team_id !== localP.team_id);
+  const sameBase = enemies.filter(u => {
+    const us = u.school_id ? schoolName(u.school_id) : "";
+    const ur = u.is_boss || (u.max_hp || 0) >= 5000 ? "Boss" : u.is_minion ? "Minion" : "Enemy";
+    return us === sch && ur === role;
+  });
+  const idx = sameBase.findIndex(u => u.gid === p.gid);
+  return `${prefix}${role}${sameBase.length > 1 && idx >= 0 ? ` ${idx + 1}` : ""}`.trim();
+}
 
 function findBelief(snap, participant) {
   if (!snap || !Array.isArray(snap.beliefs)) return null;
@@ -613,7 +653,8 @@ function plateHTML(p, isLive) {
   const hpPct = p.max_hp ? Math.max(0, Math.min(100, 100 * p.hp / p.max_hp)) : 0;
   const key = beliefKey(p);
   const ghostPct = prevUnitHPPct.has(key) ? Math.max(hpPct, prevUnitHPPct.get(key)) : hpPct;
-  return `<span class="unit-name">${schoolBadge(sch)}<strong>${escapeHTML(p.name || beliefKey(p))}</strong><small>${role}</small></span>
+  const labelName = displayUnitName(p);
+  return `<span class="unit-name">${schoolBadge(sch)}<strong>${escapeHTML(labelName)}</strong><small>${role}</small></span>
     <span class="health"><i class="hp-ghost" style="width:${ghostPct}%"></i><i class="hp-fill" style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
     <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span></span>
     ${effectMarkup(p.effects, 10)}
@@ -621,21 +662,65 @@ function plateHTML(p, isLive) {
     ${inf ? `<span class="inferred-line" title="Auto-inferred: ${escapeHTML(inf)}">Inferred: ${escapeHTML(inf)}</span>` : ""}`;
 }
 
-function synthCardInner(card) {
+function cardRoleIcon(card) {
+  const n = String(card.name || "").toLowerCase();
+  const tn = String(card.typeName || "").toLowerCase();
+  const st = String(card.spellType || "").toLowerCase();
+  if (n.includes("prism")) return "role-prism";
+  if (tn === "enchantment") return "role-enchant";
+  if (tn === "aura" || tn === "global") return "spark";
+  if (tn === "charm") return "sword";
+  if (tn === "jinx" || n.includes("trap") || n.includes("feint")) return "reticle";
+  if (tn === "ward" || n.includes("shield")) return "shield";
+  if (st === "damage_over_time" || st === "heal_over_time") return "role-dot";
+  if (tn === "aoe") return "role-aoe";
+  if (st === "healing") return "spark";
+  return "";
+}
+
+function cardTargetForecast(card, ctx) {
+  if (!card?.pred?.targets?.length || !ctx) return null;
+  const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
+  const pool = isHeal ? ctx.allies : ctx.enemies;
+  const targetP = pool.find(p => beliefKey(p) === selectedTargetId) || pool[0];
+  if (!targetP) return null;
+  const tp = card.pred.targets.find(t => t.gid === targetP.gid);
+  return tp && tp.supported ? { tp, isHeal } : null;
+}
+
+function synthCardInner(card, ctx = null) {
   const key = card.school.toLowerCase();
   const fam = card.isUtility ? card.typeName : (FAMILY_LABEL[card.spellType] || card.typeName || "");
-  const valText = card.high > 0 ? range([card.low, card.high]) : (fam || "—");
-  const sub = card.enchanted ? "Enchanted" : (card.accuracy ? `${Math.round(card.accuracy)}% acc` : card.school);
+  const tf = cardTargetForecast(card, ctx);
+  let valText = card.high > 0 ? range([card.low, card.high]) : (fam || card.school);
+  let footCls = "";
+  let sub = card.enchanted ? "Enchanted" : (card.accuracy ? `${Math.round(card.accuracy)}% acc` : card.school);
+  if (tf) {
+    const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
+    valText = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]);
+    if (ko) {
+      footCls = " lethal";
+      sub = "Lethal KO";
+    } else if (tf.isHeal) {
+      footCls = " heal";
+      sub = "Heal";
+    } else {
+      sub = card.enchanted ? "Ench · Live" : "Live dmg";
+    }
+  }
+  const roleSym = cardRoleIcon(card);
+  const roleBadge = roleSym ? `<span class="sc-role-badge" aria-hidden="true">${icon(roleSym)}</span>` : "";
   const artInner = card.creatureArt
     ? `<img class="sc-creature" src="${card.creatureArt}" alt=""><span class="sc-school-corner">${schoolBadge(card.school)}</span>`
     : schoolBadge(card.school);
-  return `<span class="sc-title">${escapeHTML(card.name)}</span>
+  return `<span class="sc-title" title="${escapeHTML(card.name)}">${escapeHTML(cleanCardTitle(card.name))}</span>
     <span class="sc-art sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}">
       <span class="sc-pips">${escapeHTML(formatCardCostShort(card))}</span>
       ${artInner}
+      ${roleBadge}
       ${fam ? `<span class="sc-fam">${escapeHTML(fam)}</span>` : ""}
     </span>
-    <span class="sc-foot">${valText}<small>${escapeHTML(sub)}</small></span>`;
+    <span class="sc-foot${footCls}">${valText}<small>${escapeHTML(sub)}</small></span>`;
 }
 
 function activeCard() {
@@ -657,7 +742,7 @@ function updateTopbar() {
   if (isLiveMode()) {
     const { d, enemies } = liveContext();
     const lead = enemies.find(e => e.is_boss) || enemies[0];
-    titleEl.textContent = lead?.name || "Active Duel";
+    titleEl.textContent = lead ? displayUnitName(lead) : "Active Duel";
     const parts = [];
     if (d.is_pvp) parts.push("PvP");
     if (d.phase_name) parts.push(d.phase_name);
@@ -729,7 +814,8 @@ function renderBattle() {
   if (orderEl) orderEl.hidden = false;
 
   if (isLiveMode()) {
-    const { player, enemies, allies, cards } = liveContext();
+    const ctx = liveContext();
+    const { player, enemies, allies, cards } = ctx;
     const casterImg = document.querySelector(".actor.caster img");
     if (casterImg) casterImg.src = wizardArt(player.school_id);
     $("player").innerHTML = plateHTML(player, true);
@@ -739,7 +825,8 @@ function renderBattle() {
     enemiesEl.innerHTML = shownEnemies.map((e, i) => {
       const id = beliefKey(e);
       const art = enemyArtFor(e, i);
-      return `<button class="actor ${actorClasses[i]}" data-target="${escapeHTML(id)}" aria-label="Target ${escapeHTML(e.name || id)}">
+      const eName = displayUnitName(e);
+      return `<button class="actor ${actorClasses[i]}" data-target="${escapeHTML(id)}" aria-label="Target ${escapeHTML(eName)}">
           <img src="${art}" alt="">
         </button>
         <button class="plate enemy ${slotClasses[i]}" data-target="${escapeHTML(id)}">${plateHTML(e, true)}</button>`;
@@ -752,15 +839,16 @@ function renderBattle() {
     $("order").innerHTML = `<div><small>Turn order</small><strong>${player.is_player ? "Your side" : "Battle"}</strong></div>
       <div class="turn-sequence">${orderUnits.map((u, i) => {
         const img = u.is_player ? wizardHeadArt(u.school_id) : enemyHeadArtFor(u, i - 1);
-        return `<button class="turn ${i === 0 ? "active" : ""}" data-turn="${escapeHTML(beliefKey(u))}" title="${i + 1}. ${escapeHTML(u.name || beliefKey(u))}">
-          <img src="${img}" alt="${escapeHTML(u.name || "")}"></button>`;
+        const uName = displayUnitName(u);
+        return `<button class="turn ${i === 0 ? "active" : ""}" data-turn="${escapeHTML(beliefKey(u))}" title="${i + 1}. ${escapeHTML(uName)}">
+          <img src="${img}" alt="${escapeHTML(uName)}"></button>`;
       }).join(icon("arrow"))}</div>`;
 
     // Sync target selection (include allies for healing cards).
     const card = activeCard();
     const isHeal = card && (card.spellType === "healing" || card.spellType === "heal_over_time");
     const targetPool = isHeal ? allies : shownEnemies;
-    const targetOpts = targetPool.map(p => ({ id: beliefKey(p), name: p.name || beliefKey(p) }));
+    const targetOpts = targetPool.map(p => ({ id: beliefKey(p), name: displayUnitName(p) }));
     targetSel.innerHTML = targetOpts.map(o => `<option value="${escapeHTML(o.id)}">${escapeHTML(o.name)}</option>`).join("");
     if (!targetOpts.some(o => o.id === selectedTargetId)) selectedTargetId = targetOpts[0]?.id || "";
     targetSel.value = selectedTargetId;
@@ -770,7 +858,7 @@ function renderBattle() {
     renderAlliesStrip(allies, player);
     renderLiveFeed(liveSnap.combat_log, { player, enemies, allies });
 
-    // Render hand cards (animate newly drawn cards only).
+    // Render hand cards (animate newly drawn cards only) with instant live math pills.
     if (!cards.some(c => c.key === pinnedCardKey) && cards.length) pinnedCardKey = cards[0].key;
     const ready = cards.filter(c => livePipTotal(player, c.school) >= c.cost).length;
     $("count").textContent = cards.length ? `${ready} of ${cards.length} ready` : "0 cards";
@@ -780,11 +868,19 @@ function renderBattle() {
       const dealCls = lastHandKeys.size > 0 && !lastHandKeys.has(c.key) ? " deal-in" : "";
       if (c.artPath) {
         const badge = c.enchanted ? `<span class="card-badge">Ench</span>` : "";
+        const tf = cardTargetForecast(c, ctx);
+        let livePill = "";
+        if (tf) {
+          const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
+          const pCls = ko ? " lethal" : tf.isHeal ? " heal" : "";
+          const txt = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : (ko ? `KO · ${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]));
+          livePill = `<span class="card-live-dmg${pCls}">${txt}</span>`;
+        }
         return `<button class="spell ${short ? "unready" : ""}${dealCls}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-          aria-label="${escapeHTML(c.name)}">${badge}<img src="${c.artPath}" alt="${escapeHTML(c.name)}"></button>`;
+          aria-label="${escapeHTML(c.name)}">${badge}<img src="${c.artPath}" alt="${escapeHTML(c.name)}">${livePill}</button>`;
       }
       return `<button class="spell synth-card ${short ? "unready" : ""}${dealCls}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-        aria-label="${escapeHTML(c.name)}">${synthCardInner(c)}</button>`;
+        aria-label="${escapeHTML(c.name)}">${synthCardInner(c, ctx)}</button>`;
     }).join("") : `<div class="hand-empty">In battle &mdash; no cards decoded in hand yet.</div>`;
     lastHandKeys = nextHandKeys;
     reportClient("duel", `round=${liveSnap.duel.round} parts=${liveSnap.duel.participants.length} hand=${cards.length}`);
@@ -866,15 +962,14 @@ function cleanStepNote(note) {
 }
 
 function resolveTargetName(idOrGid, fallbackName) {
-  if (fallbackName) return fallbackName;
-  const participants = liveSnap?.duel?.participants;
+  if (fallbackName && !isHexName(fallbackName)) return fallbackName;
+  const participants = liveSnap?.duel?.participants || lastKnownParticipants;
   if (Array.isArray(participants)) {
     const key = typeof idOrGid === "number" ? `0x${idOrGid.toString(16)}` : String(idOrGid || "");
     const found = participants.find(p => beliefKey(p) === key || (p.gid && p.gid === idOrGid) || p.name === key);
-    if (found?.name) return found.name;
+    if (found) return displayUnitName(found, participants);
   }
-  if (typeof idOrGid === "number") return `0x${idOrGid.toString(16)}`;
-  return String(idOrGid || "Target");
+  return "Enemy";
 }
 
 function liveBranchesHTML(f) {
@@ -925,7 +1020,7 @@ function renderLiveAnalysis(card, ctx) {
   const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
   const pool = isHeal ? allies : enemies;
   const targetSel = $("target");
-  const wantOpts = pool.map(p => ({ id: beliefKey(p), name: p.name || beliefKey(p) }));
+  const wantOpts = pool.map(p => ({ id: beliefKey(p), name: displayUnitName(p) }));
   if ([...targetSel.options].map(o => o.value).join("|") !== wantOpts.map(o => o.id).join("|")) {
     targetSel.innerHTML = wantOpts.map(o => `<option value="${escapeHTML(o.id)}">${escapeHTML(o.name)}</option>`).join("");
   }
@@ -936,16 +1031,17 @@ function renderLiveAnalysis(card, ctx) {
   const tp = card.pred && targetP ? card.pred.targets.find(t => t.gid === targetP.gid) : null;
   const short = Math.max(0, card.cost - livePipTotal(player, card.school));
 
-  // Floating enemy hit labels.
+  // Floating enemy hit labels (never stamp "Unsup" over the boss's head).
   for (const label of document.querySelectorAll(".hit-label")) {
     const eId = label.dataset.target;
     const eP = enemies.find(e => beliefKey(e) === eId);
     const eTp = !isHeal && card.pred && eP ? card.pred.targets.find(t => t.gid === eP.gid) : null;
     if (!eTp || !eTp.supported) {
-      label.className = "hit-label neutral";
-      label.innerHTML = eTp ? `<em>${escapeHTML(FAMILY_LABEL[eTp.spell_type] || "Unsup")}</em>` : "";
+      label.hidden = true;
+      label.innerHTML = "";
       continue;
     }
+    label.hidden = false;
     const ko = eTp.kill_on_hit_probability || 0;
     const badge = short ? "Pips short" : (ko >= 0.999999 ? "Lethal" : ko > 0 ? "Possible KO" : "Survives");
     label.className = "hit-label " + (badge === "Lethal" ? "lethal" : ko > 0 ? "" : "neutral");
@@ -973,12 +1069,12 @@ function renderLiveAnalysis(card, ctx) {
     return `<div class="active-mods-box">
       ${globalMods ? `<div class="mods-group"><span class="mods-label">Global bubble</span>${globalMods}</div>` : ""}
       ${myMods ? `<div class="mods-group"><span class="mods-label">Your charms &amp; auras</span>${myMods}</div>` : ""}
-      ${(tgtMods || tgtDots) ? `<div class="mods-group"><span class="mods-label">On ${escapeHTML(targetP?.name || "target")}</span>${tgtMods}${tgtDots}</div>` : ""}
+      ${(tgtMods || tgtDots) ? `<div class="mods-group"><span class="mods-label">On ${escapeHTML(targetP ? displayUnitName(targetP) : "target")}</span>${tgtMods}${tgtDots}</div>` : ""}
     </div>`;
   })();
 
   if (!tp || !tp.supported) {
-    if (card.isUtility) {
+    if (card.isUtility || card.dbInfo) {
       const roleMap = {
         Charm: "Applies a blade or weakness charm.",
         Ward: "Applies a trap or shield ward.",
@@ -989,11 +1085,11 @@ function renderLiveAnalysis(card, ctx) {
         Steal: "Manipulates or steals hanging effects.",
         Manipulation: "Modifies pips, wards, or turn state.",
       };
-      const desc = roleMap[card.typeName] || `${card.typeName} utility spell.`;
-      $("forecast").innerHTML = `<p class="stamp">${escapeHTML(card.typeName || "Utility")}</p>
-        <div class="utility-box"><strong>${escapeHTML(card.name)}</strong><span>${escapeHTML(desc)}</span></div>
+      const desc = roleMap[card.typeName] || "Conditional or multi-stage spell — exact range depends on battle condition.";
+      $("forecast").innerHTML = `<p class="stamp">${escapeHTML(card.typeName || "Spell")}</p>
+        <div class="utility-box"><strong>${escapeHTML(cleanCardTitle(card.name))}</strong><span>${escapeHTML(desc)}</span></div>
         ${short ? `<div class="notice">Need ${short} more pip${short > 1 ? "s" : ""}</div>` : ""}`;
-      $("results").innerHTML = `${activeModsHTML}<p class="footnote">Utility spell &mdash; hover a damage or heal card in your hand for exact damage math.</p>`;
+      $("results").innerHTML = `${activeModsHTML}<p class="footnote">Hover a direct damage, drain, or DoT card in your hand for exact damage math.</p>`;
       return;
     }
     const reason = tp?.unsupported_reason || "This spell's mechanics aren't modeled yet.";
@@ -1088,7 +1184,7 @@ function renderLiveAnalysis(card, ctx) {
     const renderRows = list => list.map(r => `<div class="calc-row">${r.map(c => `<span>${c}</span>`).join("")}</div>`).join("");
     const hitCount = tBel?.observation_ids?.length || 0;
     $("results").innerHTML = `<div class="stats">
-      <div class="calc-row small"><span>Combatants</span><span>You</span><span>${escapeHTML(targetP?.name || "Target")}</span></div>
+      <div class="calc-row small"><span>Combatants</span><span>You</span><span>${escapeHTML(targetP ? displayUnitName(targetP) : "Target")}</span></div>
       ${renderRows(combatantRows)}
       <div class="stats-group">Inferred target stats</div>
       ${renderRows(inferredRows)}
@@ -1111,7 +1207,31 @@ function updatePreview() {
   }
 
   if (isLiveMode()) {
-    if (card) renderLiveAnalysis(card, liveContext());
+    const ctx = liveContext();
+    if (card) renderLiveAnalysis(card, ctx);
+    for (const c of ctx.cards) {
+      const btn = $("spells").querySelector(`[data-card="${CSS.escape(c.key)}"]`);
+      if (!btn) continue;
+      if (c.artPath) {
+        const old = btn.querySelector(".card-live-dmg");
+        const tf = cardTargetForecast(c, ctx);
+        if (!tf) {
+          if (old) old.remove();
+        } else {
+          const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
+          const pCls = ko ? " lethal" : tf.isHeal ? " heal" : "";
+          const txt = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : (ko ? `KO · ${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]));
+          if (old) {
+            old.className = `card-live-dmg${pCls}`;
+            old.innerHTML = txt;
+          } else {
+            btn.insertAdjacentHTML("beforeend", `<span class="card-live-dmg${pCls}">${txt}</span>`);
+          }
+        }
+      } else {
+        btn.innerHTML = synthCardInner(c, ctx);
+      }
+    }
     return;
   }
 
@@ -1278,8 +1398,9 @@ function inspectSpell() {
       : `<div class="spell synth-card">${synthCardInner(card)}</div>`;
     const rows = pool.map(p => {
       const tp = card.pred?.targets?.find(t => t.gid === p.gid);
-      if (!tp || !tp.supported) return `<p>${escapeHTML(p.name || beliefKey(p))}<br><b>Unsupported</b></p>`;
-      return `<p>${escapeHTML(p.name || beliefKey(p))}<br><b>${range([tp.min, tp.max])}</b> <small style="color:var(--muted)">(crit ${range([tp.crit_min, tp.crit_max])})</small></p>`;
+      const pName = displayUnitName(p);
+      if (!tp || !tp.supported) return `<p>${escapeHTML(pName)}<br><b>${escapeHTML(card.typeName || "Utility")}</b></p>`;
+      return `<p>${escapeHTML(pName)}<br><b>${range([tp.min, tp.max])}</b> <small style="color:var(--muted)">(crit ${range([tp.crit_min, tp.crit_max])})</small></p>`;
     }).join("");
     show(card.name, `<div class="inspect">${art}<div>
       <p><b>${escapeHTML(card.school)}${FAMILY_LABEL[card.spellType] ? ` &middot; ${FAMILY_LABEL[card.spellType]}` : ""}</b></p>
@@ -1397,7 +1518,7 @@ function renderStatsPage() {
     pickerWrap.hidden = list.length <= 1;
     picker.innerHTML = list.map(p => {
       const role = p.is_player ? "You" : p.is_boss ? "Boss" : p.is_minion ? "Minion" : p.is_monster ? "Enemy" : "Ally";
-      const label = `${p.name || ("0x" + (p.gid || 0).toString(16))} (${role})`;
+      const label = `${displayUnitName(p, list)} (${role})`;
       return `<option value="${escapeHTML(unitKey(p))}">${escapeHTML(label)}</option>`;
     }).join("");
     picker.value = selectedStatsGID;
@@ -1480,7 +1601,7 @@ function renderStatsPage() {
     <div class="wiz-hero">
       <div class="wiz-portrait"><img src="${portrait}" alt="${escapeHTML(unit.name || "Wizard")}"></div>
       <div class="wiz-meta">
-        <h3>${escapeHTML(unit.name || ("0x" + (unit.gid || 0).toString(16)))}</h3>
+        <h3>${escapeHTML(displayUnitName(unit, list))}</h3>
         <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
       </div>
       <div class="wiz-hp">
@@ -1534,7 +1655,7 @@ function renderAlliesStrip(allies, player) {
     const hpPct = a.max_hp ? Math.max(0, Math.min(100, 100 * a.hp / a.max_hp)) : 0;
     const sch = schoolName(a.school_id);
     return `<div class="ally-card">
-      <div class="ally-head">${schoolBadge(sch)}<strong>${escapeHTML(a.name || beliefKey(a))}</strong><span>${int(a.hp)}/${int(a.max_hp)}</span></div>
+      <div class="ally-head">${schoolBadge(sch)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)}/${int(a.max_hp)}</span></div>
       <span class="health ally-hp"><i class="hp-fill" style="width:${hpPct}%"></i></span>
       ${effectMarkup(a.effects, 5)}
     </div>`;
@@ -1611,6 +1732,17 @@ function formatFeedEvent(ev, ctx) {
       return { cls: "feed-phase", text: `Round ${ev.round} started`, sub: ev.phase || "" };
     case "phase_change":
       return { cls: "feed-phase", text: `Round ${ev.round} &middot; ${escapeHTML(ev.phase || "Phase")}`, sub: "" };
+    case "other": {
+      if (notes.some(n => /enchanted in hand/i.test(n))) {
+        const withNote = notes.find(n => /^with /i.test(n)) || "";
+        return {
+          cls: "feed-eff",
+          text: `<b>${escapeHTML(who(ev.caster_gid, ev.caster_name))}</b> enchanted <em>${escapeHTML(cleanCardTitle(ev.spell_name || "card"))}</em>${withNote ? ` ${escapeHTML(withNote)}` : ""}`,
+          sub: "",
+        };
+      }
+      return null;
+    }
     default:
       return null;
   }

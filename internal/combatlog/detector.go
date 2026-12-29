@@ -145,7 +145,7 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 		curByGID[p.GID] = p
 	}
 
-	// Detect hand-card removals and pip drops across participants.
+	// Detect hand-card removals, additions (for enchant detection), and pip drops.
 	type spentCard struct {
 		caster duel.Participant
 		card   duel.Card
@@ -153,6 +153,7 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 	}
 	var spent []spentCard
 	pipSpenders := map[uint64]int{}
+	samePlanning := cur.Round == prev.Round && cur.PhaseName == "Planning" && prev.PhaseName == "Planning"
 	for _, p := range prev.Participants {
 		cp, ok := curByGID[p.GID]
 		if !ok {
@@ -164,8 +165,55 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 			pipSpenders[p.GID] = prevPips - curPips
 		}
 		removed := diffCards(p.Hand, cp.Hand)
-		for _, c := range removed {
-			spent = append(spent, spentCard{caster: p, card: c})
+		added := diffCards(cp.Hand, p.Hand)
+
+		// Detect in-hand enchanting: an unenchanted card is replaced by the same
+		// TemplateID with EnchantID != 0 (usually alongside a Sun enchant card).
+		enchantedTIDs := map[uint64]duel.Card{}
+		for _, ac := range added {
+			if ac.TemplateID != 0 && ac.EnchantID != 0 {
+				enchantedTIDs[ac.TemplateID] = ac
+			}
+		}
+		if len(enchantedTIDs) > 0 {
+			var enchName string
+			for _, rc := range removed {
+				if _, isTarget := enchantedTIDs[rc.TemplateID]; !isTarget && rc.EnchantID == 0 {
+					if rc.Name != "" {
+						enchName = rc.Name
+					}
+				}
+			}
+			for _, ac := range enchantedTIDs {
+				notes := []string{"enchanted in hand"}
+				if enchName != "" {
+					notes = append(notes, "with "+enchName)
+				}
+				d.appendLocked(Event{
+					DuelID:          cur.DuelID,
+					Round:           cur.Round,
+					Phase:           cur.PhaseName,
+					Kind:            EventOther,
+					Source:          SourceSnapshotDiff,
+					Confidence:      "high",
+					CasterGID:       p.GID,
+					CasterName:      p.Name,
+					SpellTemplateID: ac.TemplateID,
+					SpellName:       ac.Name,
+					School:          ac.School,
+					Notes:           notes,
+				})
+			}
+			// Suppress false "cast" events for the target card + enchant card.
+			continue
+		}
+
+		// During the same Planning phase (same round), cards leaving hand
+		// without entering Execution are discards, not casts.
+		if !samePlanning {
+			for _, c := range removed {
+				spent = append(spent, spentCard{caster: p, card: c})
+			}
 		}
 		if len(removed) == 0 && prevPips > curPips {
 			d.appendLocked(Event{

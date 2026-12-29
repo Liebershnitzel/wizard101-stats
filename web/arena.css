@@ -1838,15 +1838,84 @@ dialog.wide { width: min(760px, 95vw); }
 .health .hp-ghost {
   position: absolute;
   inset: 0 auto 0 0;
+  height: 100%;
   background: linear-gradient(90deg, #ff9966cc, #ff4f4fcc);
   transition: width .75s cubic-bezier(.22, 1, .36, 1);
   z-index: 0;
 }
 .health .hp-fill {
-  position: relative;
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
   z-index: 1;
 }
-.health b { z-index: 2; }
+.health b {
+  position: relative;
+  z-index: 2;
+  white-space: nowrap;
+}
+
+/* Rich school-themed synthetic card surfaces & live hand preview pill */
+.synth-card .sc-art.sc-death { background: radial-gradient(circle at 50% 42%, #4a2a4d, #191326 78%); }
+.synth-card .sc-art.sc-fire { background: radial-gradient(circle at 50% 42%, #7d2f1a, #2c1012 78%); }
+.synth-card .sc-art.sc-ice { background: radial-gradient(circle at 50% 42%, #24577d, #11223a 78%); }
+.synth-card .sc-art.sc-storm { background: radial-gradient(circle at 50% 42%, #4e2b85, #1b1136 78%); }
+.synth-card .sc-art.sc-myth { background: radial-gradient(circle at 50% 42%, #7c5c1c, #241e12 78%); }
+.synth-card .sc-art.sc-life { background: radial-gradient(circle at 50% 42%, #1e6b3f, #0f291c 78%); }
+.synth-card .sc-art.sc-balance { background: radial-gradient(circle at 50% 42%, #7d6134, #281e12 78%); }
+.synth-card .sc-art.sc-star { background: radial-gradient(circle at 50% 42%, #393b88, #141634 78%); }
+.synth-card .sc-art.sc-sun { background: radial-gradient(circle at 50% 42%, #9a7420, #34240d 78%); }
+.synth-card .sc-art.sc-moon { background: radial-gradient(circle at 50% 42%, #2b506e, #111f30 78%); }
+.synth-card .sc-art.sc-shadow { background: radial-gradient(circle at 50% 42%, #4c2368, #120b1f 78%); }
+.synth-card .sc-role-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #101228d8;
+  border: 1px solid #e6c27888;
+  color: #ffe8a3;
+  display: grid;
+  place-items: center;
+}
+.synth-card .sc-role-badge .icon { width: 12px; height: 12px; }
+.card-live-dmg {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #10122be8;
+  border: 1px solid #f2cc78bb;
+  color: #ffe8a3;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #040415cc;
+  pointer-events: none;
+}
+.card-live-dmg.lethal {
+  background: #7a182cf2;
+  border-color: #ff9c80;
+  color: #fff2cc;
+}
+.card-live-dmg.heal {
+  background: #133b29f0;
+  border-color: #72e6a4;
+  color: #c8fce0;
+}
+.synth-card .sc-foot.lethal {
+  background: linear-gradient(180deg, #ffcf9e, #e5936a);
+  color: #460e19;
+}
+.synth-card .sc-foot.heal {
+  background: linear-gradient(180deg, #c9f7dc, #86d8aa);
+  color: #0e3823;
+}
 
 /* Utility card panel (replaces scary unsupported error for Blades/Traps/Auras/Enchants) */
 .utility-box {
