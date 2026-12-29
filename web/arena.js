@@ -1,5 +1,6 @@
 import {
   adaptEngineForecast, applyHydration, combatRequest, forecast, forecastKey, isEngineForecast, pipValue, spells,
+  plannedBlade, projectedAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
 
@@ -191,6 +192,7 @@ let prevUnitHPPct = new Map();
 let lastHandKeys = new Set();
 let inspectedAlly = "";
 let localPin = null;
+let bladePin = null;
 let lastFeedSeq = 0;
 let feedCollapsed = false;
 let lastRoundPhaseKey = "";
@@ -390,6 +392,7 @@ function liveContext() {
   const enemies = d.participants.filter(p => p.team_id !== myTeam).sort(bySeat);
   const allies = d.participants.filter(p => p.team_id === myTeam).sort(bySeat);
   const caster = allies.find(p => p.is_player && String(p.gid) === inspectedAlly) || player;
+  const blade = plannedBlade(liveSnap, player, bladePin);
   const preds = (caster === player ? liveSnap.predictions : liveSnap.ally_predictions?.[caster.gid]) || [];
   const rawHand = caster === player
     ? (player.hand?.length ? player.hand : preds.map(p => p.card))
@@ -402,7 +405,9 @@ function liveContext() {
     copies.set(identity, copy + 1);
     const matches = p => p?.card && (card.template_id ? p.card.template_id === card.template_id : p.card.name === card.name)
       && (p.card.enchant_id || 0) === (card.enchant_id || 0);
-    const pred = matches(preds[idx]) ? preds[idx] : preds.find(matches);
+    const base = matches(preds[idx]) ? preds[idx] : preds.find(matches);
+    const projected = projectedAttack(blade, caster.gid, idx);
+    const pred = projected && base ? { ...base, targets: projected.targets } : base;
     const t0 = pred && pred.targets && pred.targets[0];
     const spellType = (t0 && t0.supported === false ? (t0.spell_type || "complex") : (card.spell_type || (t0 && t0.spell_type) || ""));
     const dbInfo = card.name ? dbSpells[card.name] || null : null;
@@ -417,6 +422,8 @@ function liveContext() {
     );
     return {
       key: `${identity}:${copy}`,
+      copy,
+      projectedBlade: projected && blade.name,
       raw: card,
       pred,
       dbInfo,
@@ -437,7 +444,7 @@ function liveContext() {
       creatureArt: nativeIcon || creatureArtPath(card.name),
     };
   });
-  return { d, player, caster, allies, enemies, preds, cards };
+  return { d, player, caster, allies, enemies, preds, cards, blade };
 }
 
 function formatCardCostShort(card) {
@@ -849,6 +856,7 @@ function renderBattle() {
   updateTopbar();
   const ctx = isLiveMode() ? liveContext() : null;
   renderHandOwners(ctx);
+  renderAllyDetail(ctx);
   const enemiesEl = $("enemies");
   const hitLabelsEl = $("hit-labels");
   const targetSel = $("target");
@@ -940,7 +948,7 @@ function renderBattle() {
 
     // Render global bubble banner, allies strip, and live battle feed.
     renderGlobalBanner(liveSnap.duel);
-    renderAlliesStrip(allies, player);
+    renderAlliesStrip(allies, player, ctx.blade);
     renderLiveFeed(liveSnap.combat_log, { player, enemies, allies });
 
     // Render hand cards (animate newly drawn cards only) with instant live math pills.
@@ -1075,9 +1083,13 @@ function hitExplanation(ev) {
   return stages.length > 1 ? `${hp} · ${path}` : hp;
 }
 
-function lastCastHTML(unit) {
-  const cast = liveSnap.combat_log?.findLast(ev => ev.duel_id === lastDuelID &&
+function lastCast(unit) {
+  return liveSnap.combat_log?.findLast(ev => ev.duel_id === lastDuelID &&
     ev.caster_gid === unit.gid && ev.kind === "cast" && ev.spell_name && ev.source === "client_log");
+}
+
+function lastCastHTML(unit) {
+  const cast = lastCast(unit);
   if (!cast) return "";
   return `<span class="last-cast">R${cast.round} · Cast ${spellIcon(cast.spell_name)}${escapeHTML(cast.spell_name)}</span>`;
 }
@@ -1104,7 +1116,9 @@ function renderRecap(snap) {
     const mine = gid === local;
     const byCaster = hits.filter(ev => ev.caster_gid === gid);
     const recent = byCaster.at(-1);
-    const attack = mine && last && (!recent || last.round >= recent.round) ? last : null;
+    const saved = mine ? last : snap.bladed_attacks?.[gid];
+    const attack = saved && (!recent || saved.round > recent.round ||
+      (saved.round === recent.round && (mine || saved.card.name === recent.spell_name))) ? saved : null;
     if (!recent && !attack) continue;
     const round = attack?.round ?? recent.round;
     const spell = attack?.card.name || recent?.spell_name || "Attack";
@@ -1113,6 +1127,7 @@ function renderRecap(snap) {
     const caster = mine ? "You" : resolveTargetName(gid);
     const title = attack?.card.enchant_name ? spell + " + " + attack.card.enchant_name : spell;
     rows.push(`<div class="attack"><strong>${spellIcon(spell, "", attack?.card.icon_url)}${escapeHTML(caster)} · ${escapeHTML(title)} <small>R${round}</small></strong>
+      ${attack?.blade_name ? `<div class="blade-note">Estimate with ${escapeHTML(attack.blade_name)}${attack.base_card ? " · base attack" : ""}</div>` : ""}
       ${targets.map(target => {
         const tp = attack?.targets.find(t => t.gid === target);
         const targetHits = results.filter(ev => ev.target_gid === target);
@@ -1336,7 +1351,9 @@ function renderLiveAnalysis(card, ctx) {
       $("forecast").innerHTML = `<p class="stamp">${escapeHTML(card.typeName || "Spell")}</p>
         <div class="utility-box"><strong>${escapeHTML(cleanCardTitle(card.name))}</strong><span>${escapeHTML(desc)}</span></div>
         ${short ? `<div class="notice">Need ${escapeHTML(short)}</div>` : ""}`;
-      $("results").innerHTML = `${activeModsHTML}<p class="footnote">Select a damage or healing card to see its forecast.</p>`;
+      const option = player === ctx.player && liveSnap.blade_options?.find(b => b.hand_index === ctx.cards.findIndex(c => c.key === card.key));
+      const hint = option && !short ? "Pin this blade and click a teammate to preview their hit this round." : "Select a damage or healing card to see its forecast.";
+      $("results").innerHTML = `${activeModsHTML}<p class="footnote">${hint}</p>`;
       return;
     }
     const reason = tp?.unsupported_reason || "This spell's mechanics aren't modeled yet.";
@@ -1365,6 +1382,7 @@ function renderLiveAnalysis(card, ctx) {
   const sourceLine = metaParts.join(" &middot; ");
 
   $("forecast").innerHTML = `<p class="stamp">${stamp}</p>
+    ${card.projectedBlade ? `<div class="blade-note">Preview with ${escapeHTML(card.projectedBlade)} this round</div>` : ""}
     ${outcomeMarkup(tp)}
     ${pulseTable(f)}
     <div class="verdict"><strong class="${isHeal || !koHit ? "life" : ""}">${verdict}</strong>
@@ -1441,14 +1459,16 @@ function renderLiveAnalysis(card, ctx) {
 
 function showResolvedHits(ctx) {
   const last = liveSnap.last_attack;
-  const current = last?.round === ctx.d.round && ctx.d.phase_name === "Execution";
+  const executing = ctx.d.phase_name === "Execution";
+  const saved = liveSnap.bladed_attacks?.[ctx.caster.gid] || last;
+  const current = executing && saved?.round === ctx.d.round && saved.caster_gid === ctx.caster.gid;
   for (const label of document.querySelectorAll(".hit-label")) {
     const enemy = ctx.enemies.find(p => beliefKey(p) === label.dataset.target);
-    if (!enemy || (!current && enemy.hp > 0)) continue;
+    if (!enemy || (!executing && enemy.hp > 0)) continue;
     const hits = (liveSnap.combat_log || []).filter(ev => ev.source === "client_log" && ev.duel_id === ctx.d.duel_id &&
       ev.kind === "damage" && ev.target_gid === enemy.gid && ev.round === ctx.d.round);
-    const prior = current && last.caster_gid === ctx.caster.gid && last.targets.find(t => t.gid === enemy.gid);
-    if (!hits.length && !prior) continue;
+    const prior = current && saved.targets.find(t => t.gid === enemy.gid);
+    if (!prior && (!hits.length || (enemy.hp > 0 && ctx.caster !== ctx.player && !hits.some(ev => ev.caster_gid === ctx.caster.gid)))) continue;
     label.hidden = false;
     label.className = "hit-label";
     label.innerHTML = hits.length ? hits.map(ev =>
@@ -1924,30 +1944,82 @@ function renderGlobalBanner(d) {
   }).join("")}`;
 }
 
-function allyForecastHTML(ally) {
+function allyForecastHTML(ally, blade) {
   const forecasts = (liveSnap.ally_previews || []).filter(pr => pr.caster_gid === ally.gid);
   return forecasts.map(pr => {
-    const targets = pr.targets.filter(t => duelUnits.get(t.gid)?.hp > 0);
+    const projected = projectedAttack(blade, ally.gid, pr.hand_index, pr.repeat);
+    const targets = (projected || pr).targets.filter(t => t.supported !== false && duelUnits.get(t.gid)?.hp > 0);
     if (!targets.length) return "";
     const label = pr.repeat ? "Repeat estimate · base card" : "Visible card";
     return `<div class="ally-estimate"><strong>${escapeHTML(pr.spell_name)}</strong> · ${label}
+      ${projected ? `<div class="blade-note">${escapeHTML(blade.name)} first · Preview</div>` : ""}
       ${targets.map(t => {
-        const crit = critChance(t) > 0 ? ` · Crit ${range([t.crit_min, t.crit_max])} (${probabilityText(critChance(t))})` : "";
-        return `<div>${escapeHTML(resolveTargetName(t.gid))} · Normal ${range([t.min, t.max])}${crit}</div>`;
+        const before = projected && pr.targets.find(base => base.gid === t.gid);
+        const amount = (lo, hi) => (before ? `${range([before[lo], before[hi]])} → ` : "") + range([t[lo], t[hi]]);
+        const crit = critChance(t) > 0 ? ` · Crit ${amount("crit_min", "crit_max")} (${probabilityText(critChance(t))})` : "";
+        return `<div>${escapeHTML(resolveTargetName(t.gid))} · Normal ${amount("min", "max")}${crit}</div>`;
       }).join("")}</div>`;
   }).join("");
 }
 
-function renderAlliesStrip(allies, player) {
+function renderAllyDetail(ctx) {
+  const panel = $("ally-detail");
+  const ally = ctx && ctx.caster !== ctx.player ? ctx.caster : null;
+  const blade = ctx?.blade;
+  panel.hidden = !ally && !blade;
+  if (panel.hidden) return;
+  const events = ally ? (liveSnap.combat_log || []).filter(ev => ev.duel_id === lastDuelID &&
+    ev.source === "client_log" && (ev.caster_gid === ally.gid || ev.target_gid === ally.gid) &&
+    ["damage", "heal", "blade_applied", "cast"].includes(ev.kind)).slice(-4).reverse() : [];
+  const recipients = blade && ctx.allies.filter(p => blade.previews.some(pr => pr.caster_gid === p.gid));
+  const target = recipients?.map(p => displayUnitName(p)).join(", ");
+  const html = `${blade && (target || !bladePin.recipient) ? `<div class="blade-plan">
+    <strong>${escapeHTML(blade.name)} · This round</strong>
+    <span>${target ? `Preview → ${escapeHTML(target)}` : "Click a teammate to preview their hit"}</span>
+    <button class="text-button" data-clear-blade>Clear preview</button></div>` : ""}
+    ${ally ? `<div class="ally-summary"><div>
+      <strong>${escapeHTML(displayUnitName(ally))} · ${escapeHTML(schoolName(ally.school_id))}</strong>
+      <span>Seat ${(ally.sub_circle || 0) % 4 + 1} · ${int(ally.hp)} / ${int(ally.max_hp)} HP</span>
+      ${lastCastHTML(ally)}
+      <button class="text-button" data-ally-stats>Full stats</button>
+    </div><div>${allyForecastHTML(ally, blade)}</div>
+    <div>${events.map(ev => {
+      const line = formatFeedEvent(ev, ctx);
+      return `<div>R${ev.round} · ${line.text}</div>`;
+    }).join("")}</div></div>` : ""}`;
+  if (panel.dataset.rendered !== html) {
+    panel.innerHTML = html;
+    panel.dataset.rendered = html;
+  }
+}
+
+function partyActor(ally) {
+  const cast = lastCast(ally);
+  const name = escapeHTML(displayUnitName(ally));
+  const title = cast ? `${name} · R${cast.round} · ${escapeHTML(cast.spell_name)}` : name;
+  const badge = cast ? `<span class="cast-card">
+    <small>R${cast.round}</small>
+    ${spellIcon(cast.spell_name, icon("cards"))}
+    <span>${escapeHTML(cast.spell_name)}</span>
+  </span>` : "";
+  return `<button class="party-actor" data-ally="${ally.gid}" title="${title}"
+    aria-label="Inspect ${title}" aria-pressed="${String(ally.gid) === inspectedAlly}">
+    ${badge}<img class="wizard ${ally.hp > 0 ? "" : "defeated"}" src="${wizardArt(ally.school_id)}" alt="${name}">
+  </button>`;
+}
+
+function renderAlliesStrip(allies, player, blade) {
   const el = $("allies-strip");
   if (!el) return;
   const others = (allies || []).filter(a => a.gid !== player.gid);
   const actors = $("party-actors");
   const wizards = others.filter(a => a.is_player);
   actors.hidden = !wizards.length;
-  actors.innerHTML = wizards.map(a =>
-    `<img class="${a.hp > 0 ? "" : "defeated"}" src="${wizardArt(a.school_id)}" alt="${escapeHTML(displayUnitName(a))}">`
-  ).join("");
+  const figures = wizards.map(partyActor).join("");
+  if (actors.dataset.rendered !== figures) {
+    actors.innerHTML = figures;
+    actors.dataset.rendered = figures;
+  }
   if (!others.length) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
   const scrollLeft = el.scrollLeft;
@@ -1955,16 +2027,17 @@ function renderAlliesStrip(allies, player) {
   el.innerHTML = others.slice(0, 3).map(a => {
     const hpPct = a.max_hp ? Math.max(0, Math.min(100, 100 * a.hp / a.max_hp)) : 0;
     const image = a.is_player ? `<img src="${wizardArt(a.school_id)}" alt="${escapeHTML(schoolName(a.school_id))} wizard">` : portraitMarkup(a);
-    return `<div class="ally-card" data-unit="${escapeHTML(beliefKey(a))}">
+    const control = a.is_player ? `role="button" tabindex="0" data-ally="${a.gid}" aria-pressed="${String(a.gid) === inspectedAlly}"` : "";
+    return `<div class="ally-card" data-unit="${escapeHTML(beliefKey(a))}" ${control}>
       <div class="ally-character">${image}</div>
       <div class="ally-body">
         <div class="ally-head">${schoolBadge(a.school_id)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)} / ${int(a.max_hp)} HP</span></div>
         <span class="health ally-hp"><i class="hp-fill" style="width:${hpPct}%"></i></span>
         ${lastCastHTML(a)}
+        ${allyForecastHTML(a, blade)}
         <span class="pips">${pipMarkup(a.pips || {}, a.archmastery)}</span>
         ${effectMarkup(a.effects, Infinity)}
         ${activeDotMarkup(a.active_dots)}
-        ${allyForecastHTML(a)}
       </div>
     </div>`;
   }).join("");
@@ -2047,6 +2120,11 @@ function formatFeedEvent(ev, ctx) {
         sub: "",
       };
     }
+    case "blade_applied":
+      return {
+        cls: "feed-eff",
+        text: `${escapeHTML(who(ev.caster_gid))} · ${escapeHTML(ev.spell_name)} → <b>${escapeHTML(who(ev.target_gid))} +${int(ev.observed_amount)}%</b>`,
+      };
     case "effect_added": {
       const tgt = who(ev.target_gid, ev.target_name);
       return {
@@ -2199,6 +2277,7 @@ function applySnapshot(snap) {
     liveSnap = snap;
     if (lastDuelID !== snap.duel.duel_id || lastLocalGID !== snap.local_player_gid) {
       inspectedAlly = "";
+      bladePin = null;
       localPin = pinnedCardKey = previewCardKey = null;
       lastHandKeys.clear();
       duelNames.clear();
@@ -2208,6 +2287,7 @@ function applySnapshot(snap) {
     }
     lastDuelID = snap.duel.duel_id;
     lastLocalGID = snap.local_player_gid;
+    if (bladePin && !liveContext().blade) bladePin = null;
     lastKnownParticipants = snap.duel.participants;
     for (const p of lastKnownParticipants) {
       if (p.gid) duelUnits.set(p.gid, p);
@@ -2221,6 +2301,7 @@ function applySnapshot(snap) {
   } else if (snap.err) {
     const wasLive = liveSnap !== null;
     liveSnap = null;
+    bladePin = null;
     renderRecap(snap);
     lastUnitHP.clear();
     prevUnitHPPct.clear();
@@ -2274,18 +2355,41 @@ $("target").onchange = event => { selectedTargetId = event.target.value; updateP
 $("order").onclick = event => {
   const id = event.target.closest("[data-turn]")?.dataset.turn;
   if (!id) return;
+  if (isLiveMode()) {
+    const ctx = liveContext();
+    const ally = ctx.allies.find(a => a.is_player && a !== ctx.player && beliefKey(a) === id);
+    if (ally) return inspectHand(String(ally.gid));
+  }
   if (document.querySelector(`.hit-label[data-target="${CSS.escape(id)}"]`)) selectedTargetId = id;
   setTab("stats");
 };
-$("hand-owners").onclick = event => {
-  const owner = event.target.closest("[data-owner]")?.dataset.owner;
+function inspectHand(owner) {
   if (owner == null || owner === inspectedAlly) return;
+  if (owner && bladePin) bladePin.recipient = owner;
   if (!inspectedAlly) localPin = pinnedCardKey;
   inspectedAlly = owner;
   pinnedCardKey = owner ? null : localPin;
   previewCardKey = null;
   lastHandKeys.clear();
   renderBattle();
+}
+$("hand-owners").onclick = event => inspectHand(event.target.closest("[data-owner]")?.dataset.owner);
+for (const id of ["party-actors", "allies-strip"]) {
+  $(id).onclick = event => inspectHand(event.target.closest("[data-ally]")?.dataset.ally);
+}
+$("allies-strip").onkeydown = event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  event.preventDefault();
+  inspectHand(event.target.closest("[data-ally]")?.dataset.ally);
+};
+$("ally-detail").onclick = event => {
+  if (event.target.closest("[data-clear-blade]")) {
+    bladePin = null;
+    renderBattle();
+  } else if (event.target.closest("[data-ally-stats]")) {
+    selectedStatsGID = inspectedAlly;
+    setPage("stats");
+  }
 };
 $("spells").onpointerover = event => {
   const id = event.target.closest("[data-card]")?.dataset.card;
@@ -2298,13 +2402,29 @@ $("spells").onpointerleave = () => {
   previewCardKey = null;
   updatePreview();
 };
-$("spells").onclick = event => {
-  const id = event.target.closest("[data-card]")?.dataset.card;
+function pinCard(id) {
   if (!id) return;
   pinnedCardKey = id;
   previewCardKey = null;
+  if (isLiveMode() && !inspectedAlly) {
+    const { player, cards, allies, d } = liveContext();
+    const index = cards.findIndex(c => c.key === id);
+    const card = cards[index];
+    const option = liveSnap.blade_options?.find(b => b.hand_index === index);
+    const wasPinned = bladePin;
+    bladePin = null;
+    if (card && option && !missingPips(player, card)) {
+      const others = allies.filter(a => a.is_player && a !== player && a.hp > 0);
+      bladePin = {
+        template: card.raw.template_id, enchant: card.raw.enchant_id || 0, copy: card.copy,
+        round: d.round, recipient: others.length === 1 ? String(others[0].gid) : "",
+      };
+    }
+    if (bladePin || wasPinned) return renderBattle();
+  }
   updatePreview();
-};
+}
+$("spells").onclick = event => pinCard(event.target.closest("[data-card]")?.dataset.card);
 for (const tab of ["math", "stats"]) {
   const btn = $(`${tab}-tab`);
   btn.onclick = () => setTab(tab);
@@ -2335,10 +2455,8 @@ document.addEventListener("keydown", event => {
     const idx = Number(event.key) - 1;
     const btn = $("spells").children[idx];
     if (btn) {
-      pinnedCardKey = btn.dataset.card;
-      previewCardKey = null;
       btn.scrollIntoView({ block: "nearest", inline: "nearest" });
-      updatePreview();
+      pinCard(btn.dataset.card);
     }
   } else if (event.key === "[" || event.key === "]") {
     const sel = $("target");

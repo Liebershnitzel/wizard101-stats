@@ -22,6 +22,7 @@ const (
 	EventBlock         EventKind = "block"
 	EventAbsorb        EventKind = "absorb"
 	EventCast          EventKind = "cast"
+	EventBladeApplied  EventKind = "blade_applied"
 	EventCardRevealed  EventKind = "card_revealed"
 	EventEffectAdded   EventKind = "effect_added"
 	EventEffectRemoved EventKind = "effect_removed"

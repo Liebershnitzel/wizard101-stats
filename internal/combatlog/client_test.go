@@ -7,6 +7,21 @@ import (
 	"wizoracle/internal/duel"
 )
 
+func TestBladeRequiresConfirmedCastAndRecipient(t *testing.T) {
+	d := &duel.Duel{DuelID: 7, Round: 3, Participants: []duel.Participant{{GID: 1, SubCircle: 4}, {GID: 2, SubCircle: 5}}}
+	log := ClientLog{}
+	log.parse(d, "[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:7 Round:3 Caster:4 Spell:Fireblade")
+	line := "[STAT] CombatDetails CombatParticipant::AddHangingEffect. Target:5 Effect:kModifyOutgoingDamage Charm:Yes Param:35"
+	if _, ok := log.parse(d, line); ok {
+		t.Fatal("unconfirmed cast")
+	}
+	log.parse(d, "[DBGM] CORE_SEER {IsSim:0} Participant (sc 4) cast spell Fireblade")
+	ev, ok := log.parse(d, line)
+	if !ok || ev.Kind != EventBladeApplied || ev.CasterGID != 1 || ev.TargetGID != 2 || ev.ObservedAmount != 35 {
+		t.Fatalf("bad blade event %+v", ev)
+	}
+}
+
 func TestResolverStagesFollowEachPartyTarget(t *testing.T) {
 	d := &duel.Duel{DuelID: 123, Round: 2, Participants: []duel.Participant{
 		{GID: 10, SubCircle: 4}, {GID: 11, SubCircle: 5}, {GID: 99, SubCircle: 1}, {GID: 88, SubCircle: 2},

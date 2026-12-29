@@ -557,9 +557,7 @@ func runLive() {
 			if lastLive != nil {
 				status.LastAttack = lastLive.LastAttack
 				status.LocalPlayerGID = lastLive.LocalPlayerGID
-				for _, ev := range clientLog.Read(lastLive.Duel) {
-					srv.CombatLog().AppendEvent(ev)
-				}
+				status.BladedAttacks = eng.FinishTurn(lastLive.LocalPlayerGID, clientLog.Read(lastLive.Duel))
 			}
 			srv.Publish(status)
 			if msg != lastSummarySig {

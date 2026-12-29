@@ -135,7 +135,18 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 	if a.round == 0 {
 		return Event{}, false
 	}
+	ev := Event{DuelID: d.DuelID, Round: a.round, Phase: "Execution", Source: SourceClientLog, Confidence: "high", CasterGID: a.caster, SpellName: a.spell}
 	if channel == "CombatDetails" && a.confirmed {
+		if strings.HasPrefix(msg, "CombatParticipant::AddHangingEffect.") {
+			var seat, percent int
+			_, err := fmt.Sscanf(msg, "CombatParticipant::AddHangingEffect. Target:%d Effect:kModifyOutgoingDamage Charm:Yes Param:%d", &seat, &percent)
+			if err == nil && percent > 0 {
+				ev.TargetGID = participantID(d, func(p duel.Participant) bool { return p.SubCircle == seat })
+				ev.Kind = EventBladeApplied
+				ev.ObservedAmount = float64(percent)
+				return ev, ev.TargetGID != 0
+			}
+		}
 		c.observeEffect(d, msg)
 		return Event{}, false
 	}
@@ -174,7 +185,6 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 	if channel != "CORE_SEER" {
 		return Event{}, false
 	}
-	ev := Event{DuelID: d.DuelID, Round: a.round, Phase: "Execution", Source: SourceClientLog, Confidence: "high", CasterGID: a.caster, SpellName: a.spell}
 	switch {
 	case strings.Contains(msg, "Combat Results Received"), strings.HasPrefix(msg, "{IsSim:1}"):
 		*a = clientAction{}

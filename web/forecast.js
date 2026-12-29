@@ -871,6 +871,24 @@ export function combatRequest(spell, wizard, enemy) {
   };
 }
 
+// Keep a local pin tied to the same card copy across hand reordering.
+// The server only sends alternatives that change a later wizard's hit.
+export function plannedBlade(snap, player, pin) {
+  if (!pin || snap.duel.round !== pin.round || snap.duel.phase_name !== "Planning") return null;
+  const matches = (player.hand || []).map((card, index) => ({ card, index }))
+    .filter(({ card }) => card.template_id === pin.template && (card.enchant_id || 0) === pin.enchant);
+  const selected = matches[pin.copy];
+  if (!selected || selected.card.cloaked) return null;
+  const option = snap.blade_options?.find(b => b.hand_index === selected.index);
+  if (!option) return null;
+  const previews = option.previews.filter(p => option.team || String(p.caster_gid) === pin.recipient);
+  return { name: selected.card.name, team: option.team, previews };
+}
+
+export function projectedAttack(blade, gid, index, repeat = false) {
+  return blade?.previews.find(p => p.caster_gid === gid && p.hand_index === index && p.repeat === repeat);
+}
+
 // stableKey recursively sorts object keys. It makes cache identity depend on
 // the complete forecast input rather than object construction order.
 export function stableKey(value) {

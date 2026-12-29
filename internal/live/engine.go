@@ -20,6 +20,7 @@ type Engine struct {
 	log         *combatlog.Detector
 	lastPreds   []duel.Prediction
 	preview     attackHistory
+	blades      bladeHistory
 	draws       drawHistory
 	bubble      []duel.Effect
 	bubbleRound int
@@ -72,6 +73,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	if d.DuelID != e.preview.duelID || e.lastHits == nil {
 		e.lastPreds = nil
 		e.preview = attackHistory{duelID: d.DuelID}
+		e.blades = bladeHistory{}
 		e.draws = drawHistory{}
 		e.bubble = nil
 		e.lastHits = make(map[uint64]string)
@@ -81,6 +83,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	EvaluateActiveOverTimes(d, e.tracker)
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
 	e.preview.capture(d, casterGID, results)
+	e.observeBlades(casterGID, results)
 	for _, result := range results {
 		if result.DuelID != d.DuelID {
 			continue
@@ -165,10 +168,12 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.preview.caster = casterGID
 	}
 	e.lastPreds = preds
-	allyPredictions, previews := e.allyForecasts(d, casterGID)
+	allyPredictions, previews, blades := e.allyForecasts(d, casterGID)
 	return &duel.Snapshot{
 		Duel: d, Predictions: preds, LastAttack: e.preview.last,
 		AllyPredictions: allyPredictions,
+		BladeOptions:    blades,
+		BladedAttacks:   e.blades.attacks,
 		AllyPreviews:    previews,
 		Draws:           e.draws.observe(d, casterGID, e.db),
 	}

@@ -2,7 +2,32 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyHydration, combatRequest, forecast, forecastCombat, forecastKey, hydrateSpell, pipValue, spells,
+  plannedBlade, projectedAttack,
 } from "./forecast.js";
+
+test("blade preview follows the pinned copy, recipient, attack slot and round", () => {
+  const gid = 9007199254740993n;
+  const player = { hand: [{ template_id: 8 }, { template_id: 8, enchant_id: 5 }] };
+  const pin = { round: 3, template: 8, enchant: 5, copy: 0, recipient: String(gid) };
+  const hit = { caster_gid: gid, hand_index: 1, repeat: false };
+  const other = { ...hit, caster_gid: gid - 1n };
+  const option = { hand_index: 1, previews: [hit, other] };
+  const snap = { duel: { round: 3, phase_name: "Planning" }, blade_options: [option] };
+  const b = plannedBlade(snap, player, pin);
+  assert.deepEqual(b.previews, [hit]);
+  assert.equal(projectedAttack(b, gid, 1), hit);
+  assert.equal(projectedAttack(b, gid, 0), undefined);
+  assert.equal(projectedAttack(b, gid, 1, true), undefined);
+  player.hand.reverse();
+  assert.equal(plannedBlade(snap, player, pin), null);
+  option.hand_index = 0;
+  option.team = true;
+  assert.deepEqual(plannedBlade(snap, player, pin).previews, [hit, other]);
+  snap.duel.phase_name = "Execution";
+  assert.equal(plannedBlade(snap, player, pin), null);
+  snap.duel = { round: 4, phase_name: "Planning" };
+  assert.equal(plannedBlade(snap, player, pin), null);
+});
 
 const wizard = {
   school: "Fire", normal: 3, power: 2, damage: 32, pierce: 10, accuracy: 15,
@@ -350,4 +375,3 @@ test("JS mirrors drains ignoring absorbs, card vs damage school, caster prism, p
   near(weaved.accuracy, 100, 1e-9); // 80 + 15 + 5 = 100%
   near(weaved.critical_multiplier, 1.5, 1e-9); // crit 300 vs Ice block 100
 });
-
