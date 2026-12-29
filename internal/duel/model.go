@@ -170,6 +170,7 @@ type Effect struct {
 	AmountPct     float64 `json:"amount_pct"` // signed: +buff / -debuff
 	AmountFlat    float64 `json:"amount_flat"`
 	DamageType    int     `json:"damage_type"`
+	ConvertTo     int     `json:"convert_to,omitempty"`
 	SpellID       uint64  `json:"spell_id"`
 	Cloaked       bool    `json:"cloaked"`
 	RoundsLeft    int     `json:"rounds_left,omitempty"`
@@ -208,6 +209,7 @@ type ArchmasteryState struct {
 
 // Card is one card in hand.
 type Card struct {
+	EnchantName  string  `json:"enchant_name,omitempty"`
 	TemplateID   uint64  `json:"template_id"`
 	EnchantID    uint64  `json:"enchant_id,omitempty"`
 	Name         string  `json:"name,omitempty"`
@@ -295,6 +297,7 @@ type Duel struct {
 	Round              int           `json:"round"`
 	Phase              int           `json:"phase"`
 	PhaseName          string        `json:"phase_name,omitempty"`
+	FirstTeam          *int          `json:"first_team,omitempty"`
 	IsPVP              bool          `json:"is_pvp"`
 	IsRaid             bool          `json:"is_raid"`
 	PlanningTimer      float64       `json:"planning_timer"`

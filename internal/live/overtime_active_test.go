@@ -61,6 +61,36 @@ func TestEvaluateActiveOverTimes_FeintAndStackedTraps(t *testing.T) {
 	}
 }
 
+func TestConcurrentTicksShareWardsInRoundOrder(t *testing.T) {
+	d := &duel.Duel{Participants: []duel.Participant{{HP: 1000, Effects: []duel.Effect{
+		{Kind: "overtime", ParamPerRound: 100, RoundsLeft: 2},
+		{Kind: "overtime", ParamPerRound: 200, RoundsLeft: 1},
+		{Kind: "ward", Name: "Trap", AmountPct: 50},
+		{Kind: "ward", Name: "Trap", AmountPct: 50},
+	}}}}
+	EvaluateActiveOverTimes(d, nil)
+	dots := d.Participants[0].ActiveDOTs
+	if len(dots) != 2 || dots[0].TotalRemaining != 250 || dots[1].NextTickDamage != 300 {
+		t.Fatalf("ward order: %+v", dots)
+	}
+}
+
+func TestLiveTickCountdownPierceAndFlatResist(t *testing.T) {
+	d := &duel.Duel{Participants: []duel.Participant{
+		{TeamID: 1, Stats: duel.Stats{PierceAllPct: .18, UnitScale: "decimal_fraction"}},
+		{HP: 8208, Stats: duel.Stats{ResistAllPct: .34, ResistFlatAll: 26, UnitScale: "decimal_fraction"},
+			Effects: []duel.Effect{
+				{Kind: "overtime", EffectType: 76, Name: "Poison", DamageType: 6, AmountPct: 2, ParamPerRound: 388, RoundsLeft: 3},
+				{Kind: "overtime", EffectType: 76, Name: "Rain of Fire", DamageType: 1, AmountPct: 1814, RoundsLeft: 3},
+			}},
+	}}
+	EvaluateActiveOverTimes(d, nil)
+	dots := d.Participants[1].ActiveDOTs
+	if len(dots) != 2 || dots[0].RoundsLeft != 2 || dots[1].RoundsLeft != 3 || dots[0].NextTickDamage+dots[1].NextTickDamage != 789 {
+		t.Fatalf("unexpected active ticks: %+v", dots)
+	}
+}
+
 func TestEvaluateActiveOverTimes_ShieldAndResist(t *testing.T) {
 	d := &duel.Duel{
 		Round: 2,

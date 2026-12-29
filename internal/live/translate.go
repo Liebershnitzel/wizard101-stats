@@ -238,6 +238,7 @@ func buildSchoolMap(vec duel.FloatVector, allVal float64, unitScale string, isPc
 type convertedEffects struct {
 	effects      []combat.Effect
 	auraDmg      float64
+	auraBySchool map[combat.School]float64
 	auraPierce   float64
 	auraAccuracy float64
 	auraHealOut  float64
@@ -282,13 +283,26 @@ func convertEffects(src []duel.Effect, forTarget bool) convertedEffects {
 						School: school, Order: order, Variant: variantForEffect(e),
 					})
 				}
-			case 28: // kModifyOutgoingDamage
-				if !forTarget && e.AmountPct != 0 {
-					res.auraDmg += e.AmountPct
+			case 28, 23: // outgoing and incoming damage modifiers
+				if forTarget != (e.EffectType == 23) || e.AmountPct == 0 {
+					continue
 				}
-			case 23: // kModifyIncomingDamage (Fortify=-15 -> AuraResist=+15)
-				if forTarget && e.AmountPct != 0 {
-					res.auraDmg += -e.AmountPct
+				kind, amount := combat.Charm, e.AmountPct
+				if forTarget {
+					kind, amount = combat.Ward, -e.AmountPct // aura resist uses the opposite sign
+				}
+				if isHangingSource(e) {
+					res.effects = append(res.effects, combat.Effect{
+						Name: e.Name, Kind: kind, Amount: e.AmountPct, School: school,
+						Order: order, Variant: variantForEffect(e),
+					})
+				} else if school == "" {
+					res.auraDmg += amount
+				} else {
+					if res.auraBySchool == nil {
+						res.auraBySchool = make(map[combat.School]float64)
+					}
+					res.auraBySchool[school] += amount
 				}
 			case 138: // kModifyIncomingDamageOverTime
 				if forTarget && e.AmountPct != 0 {
@@ -359,13 +373,13 @@ func convertEffects(src []duel.Effect, forTarget bool) convertedEffects {
 			case 30: // kModifyOutgoingDamageType
 				if !forTarget {
 					res.effects = append(res.effects, combat.Effect{
-						Name: e.Name, Kind: combat.Prism, School: school, Order: order,
+						Name: e.Name, Kind: combat.Prism, School: school, Order: order, ConvertTo: SchoolFromID(e.ConvertTo),
 					})
 				}
 			case 26: // kModifyIncomingDamageType
 				if forTarget {
 					res.effects = append(res.effects, combat.Effect{
-						Name: e.Name, Kind: combat.Prism, School: school, Order: order,
+						Name: e.Name, Kind: combat.Prism, School: school, Order: order, ConvertTo: SchoolFromID(e.ConvertTo),
 					})
 				}
 			case 38: // kAbsorbDamage
@@ -443,10 +457,11 @@ func convertEffects(src []duel.Effect, forTarget bool) convertedEffects {
 		case "prism":
 			if forTarget {
 				res.effects = append(res.effects, combat.Effect{
-					Name:   e.Name,
-					Kind:   combat.Prism,
-					School: school,
-					Order:  order,
+					Name:      e.Name,
+					Kind:      combat.Prism,
+					ConvertTo: SchoolFromID(e.ConvertTo),
+					School:    school,
+					Order:     order,
 				})
 			}
 		case "absorb":
@@ -473,7 +488,7 @@ func convertEffects(src []duel.Effect, forTarget bool) convertedEffects {
 
 func variantForEffect(e duel.Effect) string {
 	if e.SpellID != 0 {
-		return fmt.Sprintf("spell:%d", e.SpellID)
+		return fmt.Sprintf("spell:%d:enchant:%d", e.SpellID, e.EnchantID)
 	}
 	return ""
 }
@@ -551,6 +566,7 @@ func CasterFromParticipant(p duel.Participant, _ *duel.Duel) combat.Caster {
 	ce := convertEffects(p.Effects, false)
 	c.Effects = ce.effects
 	c.Aura = ce.auraDmg
+	c.AuraBySchool = ce.auraBySchool
 	c.AuraPierce = ce.auraPierce
 	c.AuraAccuracy = ce.auraAccuracy
 	c.AuraHealOut = ce.auraHealOut
@@ -611,6 +627,7 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 	te := convertEffects(p.Effects, true)
 	t.Effects = te.effects
 	t.AuraResist = te.auraDmg
+	t.AuraResistBySchool = te.auraBySchool
 	t.AuraHealIn = te.auraHealIn
 	t.BlockBonus = te.blockBonus
 
@@ -694,6 +711,11 @@ func EnrichDuel(d *duel.Duel, db *spelldb.DB) {
 		}
 		for j := range p.Hand {
 			c := &p.Hand[j]
+			if c.EnchantID != 0 {
+				if enchant := db.SpellByTemplateID(uint32(c.EnchantID)); enchant != nil {
+					c.EnchantName = enchant.Name
+				}
+			}
 			sp := db.SpellByTemplateID(uint32(c.TemplateID))
 			if sp == nil && strings.TrimSpace(c.Name) != "" {
 				sp = db.LookupName(c.Name)
@@ -735,9 +757,6 @@ func EnrichDuel(d *duel.Duel, db *spelldb.DB) {
 				if sp := db.SpellByTemplateID(uint32(e.SpellID)); sp != nil {
 					if sp.Name != "" && (e.Name == "" || strings.HasPrefix(e.Name, "k")) {
 						e.Name = sp.Name
-					}
-					if e.DamageType == 0 && sp.School != "" {
-						e.DamageType = SchoolIDFromName(combat.School(sp.School))
 					}
 				}
 			}

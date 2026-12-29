@@ -232,6 +232,48 @@ func TestReadHangingEffectsEndToEnd(t *testing.T) {
 	}
 }
 
+type liveMemory struct{ *proc.MemReader }
+
+func (liveMemory) Bounds() (uint64, uint64) {
+	return 0x7ff612000000, 0x7ff617000000
+}
+
+func TestInlineEffectsAndRuntimeCard(t *testing.T) {
+	b := newMem(testBase, 0x8000)
+	rd := &Reader{R: liveMemory{b.m}}
+	lay := DefaultEffectLayout()
+	part := testBase + 0x200
+	head, newer, older := testBase+0x800, testBase+0x1000, testBase+0x1400
+	b.u64(part+0x1b8, head)
+	b.u64(part+0x1c0, 2)
+	b.u64(head, newer)
+	b.u64(newer, older)
+	b.u64(older, head)
+	for _, node := range []uint64{newer, older} {
+		b.u64(node+0x10, 0x7ff614000000)
+	}
+	writeEffect(b, newer+0x10, lay, map[uint64]uint32{
+		lay.EffectType: 26, lay.EffectParam: 2330892, lay.DamageType: 78318724, lay.SpellTemplate: 101,
+	})
+	writeEffect(b, older+0x10, lay, map[uint64]uint32{
+		lay.EffectType: 28, lay.EffectParam: 45, lay.SpellTemplate: 102,
+	})
+	effects, meta := rd.ReadHangingEffects(part, 0x1b8, lay)
+	if len(effects) != 2 || effects[0].AmountPct != 45 || effects[1].DamageType != 6 || effects[1].ConvertTo != 5 || effects[1].AmountPct != 0 {
+		t.Fatalf("inline effects: %+v (%+v)", effects, meta)
+	}
+
+	hand, spell := testBase+0x3000, testBase+0x4000
+	card := DefaultCardLayout()
+	buildList(b, hand+spellListHead, []uint64{spell})
+	b.u32(spell+card.TemplateID, 1788506505)
+	b.u32(spell+card.Enchantment, 2141733)
+	cards, meta := rd.ReadSpellList(hand, card)
+	if len(cards) != 1 || cards[0].TemplateID != 1788506505 || cards[0].Enchantment != 2141733 {
+		t.Fatalf("runtime spell: %+v (%+v)", cards, meta)
+	}
+}
+
 func TestReadSpellListDeckEntries(t *testing.T) {
 	b := newMem(testBase, 0x8000)
 	lay := DefaultCardLayout()

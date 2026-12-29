@@ -10,7 +10,7 @@
 //     interleaved slot-lea misassignment at window edges and truncated
 //     lookback windows.
 //  2. runtime decoders (methods on *Reader) for hanging-effect objects
-//     (shared_ptr<SpellEffect> list nodes), the hand/deck spell-list
+//     (inline or shared SpellEffect list nodes), the hand/deck spell-list
 //     container, and card objects — all validated defensively.
 //  3. AuditObjects: the evidence report tying every layout decision to a
 //     binary citation (function VA, instruction VA, string VA).
@@ -43,14 +43,14 @@
 //	wrapper 0x1420b2a10 (participant builder sites 0x14209afaa/d7/004).  That
 //	wrapper calls 0x1420b39d0, which loads the type_info object for
 //	`.?AVSpellEffect@@` (lea rcx,[0x1433d8058] = TypeDescriptor+8) and hashes
-//	the decorated name — the type system's canonical type-key.  Therefore all
-//	three lists are std::list<shared_ptr<SpellEffect>>; aura-ness is list
-//	placement + effect-type value, not object type.
+//	the decorated name. This identifies the element class. The live decoder
+//	checks each list's payload to distinguish inline and shared objects.
 package duel
 
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -650,6 +650,10 @@ const (
 // ctrl+8 use count).  Validation: head must be pointer-like, count bounded,
 // forward iteration must return to the sentinel within maxEntries steps.
 func (rd *Reader) readSharedPtrList(containerVA uint64, maxEntries int) ([]uint64, error) {
+	return rd.readList(containerVA, maxEntries, false)
+}
+
+func (rd *Reader) readList(containerVA uint64, maxEntries int, allowInlineEffects bool) ([]uint64, error) {
 	head, err := proc.U64(rd.R, containerVA)
 	if err != nil {
 		return nil, fmt.Errorf("list head unreadable: %w", err)
@@ -672,6 +676,8 @@ func (rd *Reader) readSharedPtrList(containerVA uint64, maxEntries int) ([]uint6
 	// The sentinel itself carries no payload — advance first, then read.
 	var out []uint64
 	node := head
+	lo, hi := rd.R.Bounds()
+	inline := false
 	for i := uint64(0); i < count && i < uint64(maxEntries); i++ {
 		next, err := proc.U64(rd.R, node)
 		if err != nil || next < 0x10000 {
@@ -681,13 +687,27 @@ func (rd *Reader) readSharedPtrList(containerVA uint64, maxEntries int) ([]uint6
 			break // wrapped to sentinel: fewer elements than count claims
 		}
 		node = next
-		// object pointer is the first qword of the shared_ptr value at +0x10;
-		// reject code/DLL pointers (>= 0x7ff000000000) which indicate a vtable
-		// or non-heap sentinel rather than a live heap Spell/SpellEffect object.
+		// Hands store shared pointers. Live effect nodes instead hold a
+		// SpellEffect by value, starting with its client vtable at +0x10.
 		obj, err := proc.U64(rd.R, node+0x10)
-		if err == nil && obj > 0x10000 && obj < 0x7ff000000000 {
-			out = append(out, obj)
+		if err != nil {
+			return out, fmt.Errorf("node %d payload unreadable: %w", i, err)
 		}
+		isInline := allowInlineEffects && obj >= lo && obj < hi && lo >= 0x700000000000
+		if i > 0 && inline != isInline {
+			return nil, fmt.Errorf("inconsistent payload layout at node %d", i)
+		}
+		inline = isInline
+		if inline {
+			out = append(out, node+0x10)
+		} else if obj > 0x10000 && obj < 0x7ff000000000 {
+			out = append(out, obj)
+		} else if allowInlineEffects {
+			return out, fmt.Errorf("node %d has an unrecognized effect layout", i)
+		}
+	}
+	if inline {
+		slices.Reverse(out)
 	}
 	return out, nil
 }
@@ -827,6 +847,9 @@ func (rd *Reader) ReadEffectObject(addr uint64, lay EffectLayout) Effect {
 		// effect params are integer percent/flat magnitudes in this engine;
 		// sign carries buff/debuff polarity for modification effects.
 		switch int(et) {
+		case 26, 30:
+			// Prism parameters encode the destination school as a stringID.
+			e.ConvertTo = normalizeSchoolID(uint32(v))
 		case 38, 39, 120, 122: // kAbsorbDamage, kAbsorbHeal, kModifyIncomingDamageFlat, kModifyOutgoingDamageFlat
 			e.AmountFlat = float64(v)
 		default:
@@ -862,14 +885,12 @@ func (rd *Reader) ReadEffectObject(addr uint64, lay EffectLayout) Effect {
 
 // ReadHangingEffects decodes one participant hanging-effect container
 // (m_hangingEffects +0x1b8 / m_publicHangingEffects +0x1c8 / m_auraEffects
-// +0x1d8 — all the same element type, proven).  Element order is insertion
-// order: std::list append order, which is application order.  This ordering
-// fact is structural (push_back insertion into a list) and matches the combat
-// resolution rule that effects consume in application order.
+// +0x1d8). The live inline list puts new effects first. Normalize to
+// application order before assigning the forecast engine's order indices.
 func (rd *Reader) ReadHangingEffects(participantAddr uint64, memberOff uint64, lay EffectLayout) ([]Effect, DecodeMeta) {
 	meta := DecodeMeta{Confidence: "high"}
-	meta.evidence("container", "std::list<shared_ptr<SpellEffect>>; node+0x10 object per GetSpellCount thunk 0x141b58f70; element type per typeinfo-hash xref 0x1420b39ef->.?AVSpellEffect@@")
-	objs, err := rd.readSharedPtrList(participantAddr+memberOff, 256)
+	meta.evidence("container", "SpellEffect list, inline or shared pointer at node+0x10")
+	objs, err := rd.readList(participantAddr+memberOff, 256, true)
 	if err != nil {
 		meta.Confidence = "low"
 		meta.warn("effect list decode: %v", err)
@@ -988,8 +1009,11 @@ func (rd *Reader) ReadSpellListAt(objAddr uint64, listOff uint64, lay CardLayout
 			c.Confidence = "high"
 			c.Evidence = "template id nonzero and quantity in [1,100): consistent with deck-entry triple"
 		case c.SpellTemplateID != 0:
-			c.Confidence = "low"
-			c.Evidence = "deck-entry reading implausible; spell-view template id nonzero (element may be full Spell)"
+			c.TemplateID = c.SpellTemplateID
+			c.Quantity = 1
+			c.Enchantment, _ = proc.U32(rd.R, obj+lay.Enchantment)
+			c.Confidence = "medium"
+			c.Evidence = "runtime Spell template and enchantment"
 		default:
 			c.Confidence = "low"
 			c.Evidence = "neither reading validates"
@@ -1060,7 +1084,7 @@ func (rd *Reader) ReadParticipantEffects(participantAddr uint64, lay EffectLayou
 			out.Decode.Warnings = append(out.Decode.Warnings, m.Warnings...)
 		}
 	}
-	out.Decode.evidence("offsets", "participant builder fn 0x142099aa0 precisely decoded: hanging +0x1b8 public +0x1c8 aura +0x1d8 shadow +0x1f8, all list<shared_ptr<SpellEffect>> via wrapper 0x1420b2a10")
+	out.Decode.evidence("offsets", "participant SpellEffect lists: hanging, public, aura and shadow")
 	return out
 }
 

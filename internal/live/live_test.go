@@ -91,6 +91,43 @@ func makeTestSpellDB() *spelldb.DB {
 	return spelldb.New(raw)
 }
 
+func TestScarecrowAgainstLegionShieldAndMassFeint(t *testing.T) {
+	db := makeTestSpellDB()
+	crow := &combatdb.Spell{
+		ID: "Scarecrow", Name: "Scarecrow", TemplateID: 1006, School: "Death", Accuracy: 85,
+		Damage: &combatdb.DamageSummary{
+			Direct:     &combatdb.DamageEstimate{Min: 590, Max: 590, School: "Death", Confidence: "high", Method: "fixed"},
+			Components: []combatdb.DamageComponent{{EffectType: "kStealHealth", Amount: 590, School: "Death"}},
+		},
+		Effects: []*combatdb.Effect{{Type: "kStealHealth", Param: 590, HealModifier: 0.5}},
+	}
+	db.Database.Spells = append(db.Database.Spells, crow)
+	engine := NewEngine(spelldb.New(db.Database), nil, nil)
+	caster := duel.Participant{
+		GID: 1, IsPlayer: true, HP: 8457, SchoolID: 6,
+		Hand:    []duel.Card{{TemplateID: 1006, EnchantID: 2001}},
+		Stats:   duel.Stats{DamagePct: 128, DamageFlat: 27, Pierce: 26, CritRating: 651, UnitScale: "percent_points"},
+		Effects: []duel.Effect{{Kind: "charm", Name: "Deathblade - Amulet", DamageType: 6, AmountPct: 45}},
+	}
+	shielded := duel.Participant{
+		GID: 2, TeamID: 1, HP: 4905, MobLevel: 40, SchoolID: 6,
+		Stats:   duel.Stats{ResistPct: 40, BlockRating: 220, UnitScale: "percent_points"},
+		Effects: []duel.Effect{{Kind: "ward", Name: "Legion Shield", AmountPct: -45}},
+	}
+	feinted := shielded
+	feinted.GID = 3
+	feinted.Effects = append(feinted.Effects, duel.Effect{Kind: "ward", Name: "Mass Feint", AmountPct: 70, Order: 1})
+	d := &duel.Duel{Participants: []duel.Participant{caster, shielded, feinted}, ScalarDamage: 1, ScalarPierce: 1}
+	snap := engine.ProcessSnapshot(d, caster.GID)
+	if len(snap.Predictions) != 1 || len(snap.Predictions[0].Targets) != 2 || snap.Predictions[0].Card.EnchantName != "Epic" {
+		t.Fatalf("expected Epic Scarecrow against two targets: %+v", snap.Predictions)
+	}
+	targets := snap.Predictions[0].Targets
+	if targets[0].Min != 1448 || targets[0].CritMin != 2167 || targets[1].Min != 2462 || targets[1].CritMin != 3684 {
+		t.Fatalf("shielded %.0f/%.0f, feinted %.0f/%.0f", targets[0].Min, targets[0].CritMin, targets[1].Min, targets[1].CritMin)
+	}
+}
+
 func TestLiveEngineMultiRoundInferenceLoop(t *testing.T) {
 	db := makeTestSpellDB()
 	eng := NewEngine(db, nil, nil)
@@ -274,6 +311,24 @@ func TestLivePredictSpellFamiliesAndUnitScale(t *testing.T) {
 	}
 }
 
+func TestLiveDamageSourcesAndPrism(t *testing.T) {
+	p := duel.Participant{Effects: []duel.Effect{
+		{SourceList: "hanging", EffectType: 28, DamageType: 6, AmountPct: 35, SpellID: 5},
+		{SourceList: "hanging", EffectType: 28, DamageType: 6, AmountPct: 45, SpellID: 5, EnchantID: 9},
+		{SourceList: "aura", EffectType: 28, DamageType: 6, AmountPct: 25},
+		{SourceList: "aura", EffectType: 23, AmountPct: 10},
+		{SourceList: "hanging", EffectType: 26, DamageType: 6, ConvertTo: 5},
+	}}
+	c := CasterFromParticipant(p, nil)
+	if len(c.Effects) != 2 || c.Effects[0].Variant == c.Effects[1].Variant || c.Aura != 0 || c.AuraBySchool[combat.SchoolDeath] != 25 {
+		t.Fatalf("caster modifiers: %+v", c)
+	}
+	target, _, _ := TargetFromParticipant(p, combat.SchoolDeath, nil)
+	if target.AuraResist != -10 || len(target.Effects) != 1 || target.Effects[0].ConvertTo != combat.SchoolLife {
+		t.Fatalf("target modifiers: %+v", target)
+	}
+}
+
 func TestLiveRulesGlobalsAndEffectTypeTranslation(t *testing.T) {
 	// DamageLimit <= 10 -> DamageCurve.Limit
 	r1 := RulesFromDuel(&duel.Duel{DamageLimit: 2.77})
@@ -307,14 +362,14 @@ func TestLiveRulesGlobalsAndEffectTypeTranslation(t *testing.T) {
 	casterP := duel.Participant{
 		SchoolID: 1,
 		Effects: []duel.Effect{
-			{EffectType: 28, AmountPct: 30, SourceList: "aura"},               // Berserk/Frenzy
-			{EffectType: 31, AmountPct: 15, SourceList: "hanging"},            // Spear -> PierceCharm
-			{EffectType: 31, AmountPct: 10, SourceList: "aura"},               // Infallible -> AuraPierce
-			{EffectType: 40, AmountPct: -40, SourceList: "hanging"},           // Smoke Screen -> AccuracyCharm
-			{EffectType: 40, AmountPct: 15, SourceList: "aura"},               // AuraAccuracy
-			{EffectType: 29, AmountPct: 35, SourceList: "hanging"},            // Guiding Light -> HealCharm
-			{EffectType: 29, AmountPct: 20, SourceList: "aura"},               // AuraHealOut
-			{EffectType: 47, AmountPct: 20, SourceList: "aura"},               // Vengeance -> CriticalBonus
+			{EffectType: 28, AmountPct: 30, SourceList: "aura"},     // Berserk/Frenzy
+			{EffectType: 31, AmountPct: 15, SourceList: "hanging"},  // Spear -> PierceCharm
+			{EffectType: 31, AmountPct: 10, SourceList: "aura"},     // Infallible -> AuraPierce
+			{EffectType: 40, AmountPct: -40, SourceList: "hanging"}, // Smoke Screen -> AccuracyCharm
+			{EffectType: 40, AmountPct: 15, SourceList: "aura"},     // AuraAccuracy
+			{EffectType: 29, AmountPct: 35, SourceList: "hanging"},  // Guiding Light -> HealCharm
+			{EffectType: 29, AmountPct: 20, SourceList: "aura"},     // AuraHealOut
+			{EffectType: 47, AmountPct: 20, SourceList: "aura"},     // Vengeance -> CriticalBonus
 		},
 	}
 	c := CasterFromParticipant(casterP, d)
@@ -330,10 +385,10 @@ func TestLiveRulesGlobalsAndEffectTypeTranslation(t *testing.T) {
 	targetP := duel.Participant{
 		HP: 1000,
 		Effects: []duel.Effect{
-			{EffectType: 23, AmountPct: -15, SourceList: "aura"},    // Fortify
-			{EffectType: 25, AmountPct: 20, SourceList: "aura"},     // AuraHealIn
-			{EffectType: 48, AmountPct: 15, SourceList: "aura"},     // Conviction -> BlockBonus
-			{EffectType: 138, AmountPct: 35, SourceList: "hanging"}, // OT damage trap
+			{EffectType: 23, AmountPct: -15, SourceList: "aura"},     // Fortify
+			{EffectType: 25, AmountPct: 20, SourceList: "aura"},      // AuraHealIn
+			{EffectType: 48, AmountPct: 15, SourceList: "aura"},      // Conviction -> BlockBonus
+			{EffectType: 138, AmountPct: 35, SourceList: "hanging"},  // OT damage trap
 			{EffectType: 139, AmountPct: -50, SourceList: "hanging"}, // OT heal trap
 			{EffectType: 39, AmountFlat: 250, SourceList: "hanging"}, // Heal absorb
 		},
@@ -346,4 +401,3 @@ func TestLiveRulesGlobalsAndEffectTypeTranslation(t *testing.T) {
 		t.Fatalf("unexpected target effects: %+v", tg.Effects)
 	}
 }
-

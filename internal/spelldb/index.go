@@ -349,8 +349,8 @@ func (q SearchQuery) matches(sp *combatdb.Spell) bool {
 	return true
 }
 
-// Search runs one filtered scan.  Rows are returned in the database's own
-// deterministic path order; total is the full match count before paging.
+// Search promotes an exact name match before paging. Variants retain
+// deterministic database path order.
 func (d *DB) Search(q SearchQuery) (results []*combatdb.Spell, total int) {
 	if d == nil || d.Database == nil {
 		return nil, 0
@@ -364,8 +364,18 @@ func (d *DB) Search(q SearchQuery) (results []*combatdb.Spell, total int) {
 	if q.Offset < 0 {
 		q.Offset = 0
 	}
+	var exact *combatdb.Spell
+	if q.Text != "" {
+		exact = d.LookupName(q.Text)
+		if exact != nil && q.matches(exact) {
+			if q.Offset == 0 {
+				results = append(results, exact)
+			}
+			total++
+		}
+	}
 	for _, sp := range d.Database.Spells {
-		if sp == nil || !q.matches(sp) {
+		if sp == nil || sp == exact || !q.matches(sp) {
 			continue
 		}
 		if total >= q.Offset && len(results) < q.Limit {

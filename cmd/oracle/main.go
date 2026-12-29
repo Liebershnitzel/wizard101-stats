@@ -505,7 +505,7 @@ func runLive() {
 		}
 
 		publishStatus := func(event, msg string) {
-			ps := readPlayerStats(true)
+			ps := readPlayerStats(event == "locate_miss")
 			srv.Publish(&duel.Snapshot{
 				PlayerStats:     ps,
 				PlayerStatsAddr: playerStatsAddr,
@@ -568,7 +568,7 @@ func runLive() {
 					time.Sleep(3 * time.Second)
 					continue
 				}
-				publishStatus("attached", "Waiting for live duel")
+				publishStatus("attached", "Connected to Wizard101 · Locating battle")
 			}
 
 			// Step 3: locate an active duel object.
