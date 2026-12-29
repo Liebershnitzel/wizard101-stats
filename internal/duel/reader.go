@@ -89,6 +89,18 @@ func NewReader(r proc.Reader, sch *schema.Schema) (*Reader, error) {
 	}
 	logOffsets("Duel", rd.Duel, "m_duelID.m_full", "m_flatParticipantList", "m_combatResolver", "m_roundNum", "m_duelPhase", "m_bPVP", "m_bBattleground", "m_bRaid", "m_planningTimer", "m_scalarDamage", "m_scalarPierce", "m_damageLimit", "m_resistLimit")
 	logOffsets("CombatParticipant", rd.Participant, "m_ownerID.m_full", "m_templateID.m_full", "m_isPlayer", "m_teamID", "m_primaryMagicSchoolID", "m_pipCount", "m_playerHealth", "m_maxPlayerHealth", "m_maxHandSize", "m_pHand", "m_pGameStats", "m_hangingEffects", "m_statDamage", "m_statResist", "m_statPierce")
+	if sch != nil {
+		if dc, ok := sch.ClassForDesc(DuelDesc); ok {
+			fs := make([]schema.Field, 0, len(dc.Fields))
+			for _, f := range dc.Fields {
+				fs = append(fs, f)
+			}
+			sort.Slice(fs, func(i, j int) bool { return fs[i].Offset < fs[j].Offset })
+			for _, f := range fs {
+				debuglog.Locate("Duel schema: +%#04x %-32s kind=%-14s type=%-18s size=%#x", f.Offset, f.Name, f.Kind, f.TypeName, f.ValueSize)
+			}
+		}
+	}
 	if len(rd.Duel) == 0 || len(rd.Participant) == 0 {
 		return nil, errors.New("core duel layouts not in schema")
 	}

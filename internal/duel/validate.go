@@ -153,30 +153,42 @@ func (rd *Reader) ValidateDuelCandidate(obj uint64) CandidateReport {
 	}
 	pass("flags_valid", 5)
 
-	sd, e := proc.F32(rd.R, obj+rd.duelOff("m_scalarDamage", 0x258))
-	if e != nil || !saneFloat(sd, 0.05, 20.0, true) {
+	// Validate m_flatParticipantList early so real duels are never rejected by
+	// uncertain float encodings (e.g. integer m_planningTimer or -1 limits)
+	// before participants are even inspected.
+	items, n, err := rd.readPointerVector(obj+rd.duelOff("m_flatParticipantList", 0x50), 16)
+	if err != nil {
+		return reject("m_flatParticipantList: %v", err)
+	}
+	if n < 2 || n > 16 {
+		return reject("participant count=%d outside [2,16]", n)
+	}
+	rep.ParticipantCount = n
+	pass("participant_vector_valid", 15)
+
+	sd, sde := proc.F32(rd.R, obj+rd.duelOff("m_scalarDamage", 0x258))
+	if sde == nil && !saneFloat(sd, 0.05, 20.0, true) {
 		return reject("m_scalarDamage=%g implausible", sd)
 	}
-	sp, e := proc.F32(rd.R, obj+rd.duelOff("m_scalarPierce", 0x260))
-	if e != nil || !saneFloat(sp, 0.05, 20.0, true) {
-		return reject("m_scalarPierce=%g implausible", sp)
-	}
-	dl, e := proc.F32(rd.R, obj+rd.duelOff("m_damageLimit", 0x264))
-	if e != nil || !saneFloat(dl, 0, 10_000_000, true) {
-		return reject("m_damageLimit=%g implausible", dl)
-	}
-	rl, e := proc.F32(rd.R, obj+rd.duelOff("m_resistLimit", 0x270))
-	if e != nil || !saneFloat(rl, 0, 1000, true) {
-		return reject("m_resistLimit=%g implausible", rl)
-	}
-	pt, e := proc.F32(rd.R, obj+rd.duelOff("m_planningTimer", 0x90))
-	if e != nil || !saneFloat(pt, -5, 600, true) {
-		return reject("m_planningTimer=%g implausible", pt)
-	}
-	if sd == 1.0 {
+	if sde == nil && sd == 1.0 {
 		pass("scalar_damage_is_1", 10)
 	} else {
 		pass("scalars_sane", 4)
+	}
+
+	// Optional scalar/timer fields: reward sane floats but do not hard-reject
+	// (e.g. m_planningTimer may be uint32 or -1, limits may be negative/unset).
+	if sp, e := proc.F32(rd.R, obj+rd.duelOff("m_scalarPierce", 0x260)); e == nil && saneFloat(sp, 0.05, 20.0, true) {
+		pass("scalar_pierce_sane", 3)
+	}
+	if dl, e := proc.F32(rd.R, obj+rd.duelOff("m_damageLimit", 0x264)); e == nil && saneFloat(dl, 0, 10_000_000, true) {
+		pass("damage_limit_sane", 2)
+	}
+	if rl, e := proc.F32(rd.R, obj+rd.duelOff("m_resistLimit", 0x270)); e == nil && saneFloat(rl, 0, 1000, true) {
+		pass("resist_limit_sane", 2)
+	}
+	if pt, e := proc.F32(rd.R, obj+rd.duelOff("m_planningTimer", 0x90)); e == nil && saneFloat(pt, -5, 600, true) {
+		pass("planning_timer_sane", 2)
 	}
 
 	duelID, err := proc.U64(rd.R, obj+rd.duelOff("m_duelID.m_full", 0x48))
@@ -196,16 +208,6 @@ func (rd *Reader) ValidateDuelCandidate(obj uint64) CandidateReport {
 	if resolverPtr != 0 {
 		pass("combat_resolver_ptr", 8)
 	}
-
-	items, n, err := rd.readPointerVector(obj+rd.duelOff("m_flatParticipantList", 0x50), 16)
-	if err != nil {
-		return reject("m_flatParticipantList: %v", err)
-	}
-	if n < 2 || n > 16 {
-		return reject("participant count=%d outside [2,16]", n)
-	}
-	rep.ParticipantCount = n
-	pass("participant_vector_valid", 15)
 
 	seen := make(map[uint64]bool, n)
 	teams := make(map[int]bool)
@@ -426,10 +428,6 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 			if !isBoolByte(mem[i+pvpOff]) || !isBoolByte(mem[i+bgOff]) || !isBoolByte(mem[i+raidOff]) {
 				continue
 			}
-			sd := f32at(mem, i+sdOff)
-			if !saneFloat(sd, 0.05, 20.0, true) {
-				continue
-			}
 			prefilterHits++
 			obj := reg.Base + uint64(i)
 			rep := rd.ValidateDuelCandidate(obj)
@@ -439,7 +437,7 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 					bucket = strings.TrimSpace(bucket[:idx])
 				}
 				rejectHist[bucket]++
-				if rep.ParticipantCount >= 1 && nearMissLogged < 30 {
+				if rep.ParticipantCount >= 2 && !strings.Contains(rep.Rejection, "hp=0/0") && nearMissLogged < 40 {
 					nearMissLogged++
 					debuglog.Locate("NEAR-MISS obj=%#x round=%d phase=%d(%s) duelID=%#x parts=%d teams=%d player=%v checks=%v REJECT=%q",
 						rep.Addr, rep.Round, rep.Phase, rep.PhaseName, rep.DuelID, rep.ParticipantCount, rep.TeamCount, rep.HasPlayer, rep.Checks, rep.Rejection)
