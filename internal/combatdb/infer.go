@@ -14,6 +14,12 @@ import (
 // in the client executable.  Values produced through this correlation are
 // always exposed as inference; gamedata's curated decoder remains the source
 // of authoritative decoded fields.
+// StringID computes the KingsIsle 32-bit string hash used for spell template
+// IDs, school IDs, and class hashes at runtime.
+func StringID(s string) uint32 {
+	return stringID(s)
+}
+
 func stringID(s string) uint32 {
 	var state uint32
 	for i := 0; i < len(s); i++ {

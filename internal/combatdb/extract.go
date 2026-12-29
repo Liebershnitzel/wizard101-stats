@@ -178,6 +178,9 @@ func normalizeSpell(e gamedata.Entry, root *gamedata.BindObject) *Spell {
 	if sp.Name == "" {
 		sp.Name = strings.TrimSuffix(path.Base(e.Name), path.Ext(e.Name))
 	}
+	if sp.TemplateID == 0 && sp.Name != "" {
+		sp.TemplateID = StringID(sp.Name)
+	}
 	sp.Collections = spellCollections(e.Name, sp)
 	sp.Tier = parseTierInfo(sp.Name)
 

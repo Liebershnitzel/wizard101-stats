@@ -56,15 +56,33 @@ func New(db *combatdb.Database) *DB {
 				out.byTemplateID[sp.TemplateID] = sp
 			}
 		}
+		if sp.Name != "" {
+			// In Root.wad, SpellTemplate records typically omit an explicit
+			// m_templateID property; the Wizard101 client computes m_templateID
+			// at load time via KingsIsle's stringID(m_name) hash.
+			if nameID := combatdb.StringID(sp.Name); nameID != 0 && nameID != sp.TemplateID {
+				if existing, dup := out.byTemplateID[nameID]; !dup || rankMatch(sp) > rankMatch(existing) {
+					out.byTemplateID[nameID] = sp
+				}
+			}
+		}
 		key := normalizeName(sp.Name)
 		out.byName[key] = append(out.byName[key], sp)
 	}
 	for _, cr := range db.Creatures {
-		if cr == nil || cr.TemplateID == 0 {
+		if cr == nil {
 			continue
 		}
-		if _, dup := out.creatureByTemplateID[cr.TemplateID]; !dup {
-			out.creatureByTemplateID[cr.TemplateID] = cr
+		if cr.TemplateID != 0 {
+			if _, dup := out.creatureByTemplateID[cr.TemplateID]; !dup {
+				out.creatureByTemplateID[cr.TemplateID] = cr
+			}
+		} else if cr.Name != "" {
+			if nameID := combatdb.StringID(cr.Name); nameID != 0 {
+				if _, dup := out.creatureByTemplateID[nameID]; !dup {
+					out.creatureByTemplateID[nameID] = cr
+				}
+			}
 		}
 	}
 	for _, f := range db.Fusions {
@@ -108,6 +126,14 @@ func (d *DB) SpellByTemplateID(id uint32) *combatdb.Spell {
 		return nil
 	}
 	return d.byTemplateID[id]
+}
+
+// TemplateIDCount returns the number of distinct numeric template IDs indexed.
+func (d *DB) TemplateIDCount() int {
+	if d == nil {
+		return 0
+	}
+	return len(d.byTemplateID)
 }
 
 // CreatureByTemplateID returns the creature template matching id, if indexed.

@@ -61,6 +61,7 @@ func attachCombatDB(srv *server.Server) {
 	db, path, err := server.LoadSpellDB(srv, *combatDB)
 	switch {
 	case err != nil:
+		debuglog.Error("combatdb", "failed to load combatdb: %v", err)
 		// Same contract as cmd/arena: an explicitly requested database that
 		// fails to load is a usage error; auto-detection absence never is.
 		if *combatDB != "" {
@@ -69,9 +70,13 @@ func attachCombatDB(srv *server.Server) {
 		}
 		fmt.Printf("combatdb: %v (continuing without spell database)\n", err)
 	case db == nil:
+		debuglog.Warn("combatdb", "not found in default search paths; /api/spells* endpoints offline")
 		fmt.Println("combatdb: not found; /api/spells* endpoints offline")
 	default:
-		fmt.Printf("combatdb: %d spells loaded from %s\n", len(db.Database.Spells), path)
+		debuglog.Info("combatdb", "loaded %d spells (%d indexed by template_id) from %s",
+			len(db.Database.Spells), db.TemplateIDCount(), path)
+		fmt.Printf("combatdb: %d spells (%d template IDs) loaded from %s\n",
+			len(db.Database.Spells), db.TemplateIDCount(), path)
 	}
 }
 

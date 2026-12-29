@@ -408,6 +408,14 @@ func TestTemplateIDCreatureEnchantHealAndMultiHit(t *testing.T) {
 	if got := db.SpellByTemplateID(12345); got == nil || got.Name != "Satyr" {
 		t.Fatalf("SpellByTemplateID failed: %#v", got)
 	}
+	// Spells without an explicit TemplateID must still resolve by KingsIsle stringID(Name).
+	if got := db.SpellByTemplateID(combatdb.StringID("Epic")); got == nil || got.Name != "Epic" {
+		t.Fatalf("SpellByTemplateID(stringID(Epic)) failed: %#v", got)
+	}
+	if combatdb.StringID("Feint") != 90582150 || combatdb.StringID("Deer Knight") != 680437281 {
+		t.Fatalf("unexpected StringID hashes: Feint=%d DeerKnight=%d",
+			combatdb.StringID("Feint"), combatdb.StringID("Deer Knight"))
+	}
 	if cr := db.CreatureByTemplateID(99001); cr == nil || cr.Name != "Lord Nightshade" {
 		t.Fatalf("CreatureByTemplateID failed: %#v", cr)
 	}
