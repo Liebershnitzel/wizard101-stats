@@ -222,6 +222,8 @@ const standaloneBattle = {
     .map(id => spells.find(card => card.id === id)),
 };
 
+const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.location.protocol);
+
 let liveSnap = null;
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
 let lastClientLog = "";
@@ -250,7 +252,6 @@ function reportClient(event, detail) {
 // Standalone /api/forecast response cache.
 const engineCache = new Map();
 const enginePending = new Set();
-const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.location.protocol);
 const ENGINE_CACHE_LIMIT = 160;
 const ENGINE_RETRY_MS = 15000;
 let engineOffline = !engineTransport;

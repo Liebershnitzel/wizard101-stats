@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"wizoracle/internal/debuglog"
 	"wizoracle/internal/proc"
@@ -332,10 +333,18 @@ func f32at(mem []byte, off int) float32 {
 	return math.Float32frombits(u32at(mem, off))
 }
 
+func u64at(mem []byte, off int) uint64 {
+	if off < 0 || off+8 > len(mem) {
+		return 0
+	}
+	return uint64(u32at(mem, off)) | uint64(u32at(mem, off+4))<<32
+}
+
 // LocateDuelCandidates scans committed process regions with a cheap in-buffer
 // pre-filter and validates every surviving address via ValidateDuelCandidate,
 // returning up to maxResults sorted highest-score first.
 func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([]CandidateReport, error) {
+	t0 := time.Now()
 	if maxResults <= 0 {
 		maxResults = 32
 	}
@@ -344,16 +353,22 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 		debuglog.Error("duel.locate", "CommittedRegions failed: %v", err)
 		return nil, err
 	}
+	duelIDOff := int(rd.duelOff("m_duelID.m_full", 0x48))
+	listOff := int(rd.duelOff("m_flatParticipantList", 0x50))
 	roundOff := int(rd.duelOff("m_roundNum", 0xc0))
 	phaseOff := int(rd.duelOff("m_duelPhase", 0xc4))
 	pvpOff := int(rd.duelOff("m_bPVP", 0xb0))
+	bgOff := int(rd.duelOff("m_bBattleground", 0xb1))
+	raidOff := int(rd.duelOff("m_bRaid", 0xb2))
 	sdOff := int(rd.duelOff("m_scalarDamage", 0x258))
 	minSpan := phaseOff + 4
-	if sdOff+4 > minSpan {
-		minSpan = sdOff + 4
+	for _, end := range []int{duelIDOff + 8, listOff + 24, roundOff + 4, raidOff + 1, sdOff + 4} {
+		if end > minSpan {
+			minSpan = end
+		}
 	}
-	debuglog.Locate("=== LocateDuelCandidates start: regions=%d roundOff=+%#x phaseOff=+%#x pvpOff=+%#x sdOff=+%#x ===",
-		len(regs), roundOff, phaseOff, pvpOff, sdOff)
+	debuglog.Locate("=== LocateDuelCandidates start: regions=%d duelID=+%#x list=+%#x round=+%#x phase=+%#x pvp=+%#x sd=+%#x ===",
+		len(regs), duelIDOff, listOff, roundOff, phaseOff, pvpOff, sdOff)
 
 	var (
 		out            []CandidateReport
@@ -380,6 +395,26 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 		}
 		bytesScanned += uint64(len(mem))
 		for i := 0; i+minSpan <= len(mem); i += 8 {
+			// Fast in-buffer checks first: reject zero-filled / non-vector memory with zero syscalls.
+			begin := u64at(mem, i+listOff)
+			if !isUserPtr(begin) || begin%8 != 0 {
+				continue
+			}
+			end := u64at(mem, i+listOff+8)
+			if end <= begin {
+				continue
+			}
+			extent := end - begin
+			if extent < 16 || extent > 16*16 || extent%8 != 0 {
+				continue
+			}
+			capEnd := u64at(mem, i+listOff+16)
+			if capEnd < end || capEnd-begin > 16*16*8 {
+				continue
+			}
+			if u64at(mem, i+duelIDOff) == 0 {
+				continue
+			}
 			phase := u32at(mem, i+phaseOff)
 			if phase > 6 {
 				continue
@@ -388,7 +423,7 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 			if round > 500 || (round == 0 && phase != 0) {
 				continue
 			}
-			if !isBoolByte(mem[i+pvpOff]) {
+			if !isBoolByte(mem[i+pvpOff]) || !isBoolByte(mem[i+bgOff]) || !isBoolByte(mem[i+raidOff]) {
 				continue
 			}
 			sd := f32at(mem, i+sdOff)
@@ -443,8 +478,8 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 		}
 		topReasons = append(topReasons, fmt.Sprintf("%s=%d", r.k, r.v))
 	}
-	debuglog.Locate("scan summary: scanned=%.1fMB regions=%d skippedLarge=%d readErr=%d prefilterHits=%d valid=%d topRejects=[%s]",
-		float64(bytesScanned)/(1024*1024), len(regs), skippedLarge, readErrors, prefilterHits, len(out), strings.Join(topReasons, ", "))
+	debuglog.Locate("scan summary in %s: scanned=%.1fMB regions=%d skippedLarge=%d readErr=%d prefilterHits=%d valid=%d topRejects=[%s]",
+		time.Since(t0).Round(time.Millisecond), float64(bytesScanned)/(1024*1024), len(regs), skippedLarge, readErrors, prefilterHits, len(out), strings.Join(topReasons, ", "))
 	if len(out) > 0 {
 		best := out[0]
 		debuglog.Info("duel.locate", "found %d valid duel(s); best=%#x score=%d round=%d phase=%s parts=%d teams=%d player=%v",
