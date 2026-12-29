@@ -247,7 +247,7 @@ func (rd *Reader) ReadDuel(objAddr uint64) (*Duel, error) {
 	if v, err := proc.U32(rd.R, objAddr+get("m_roundNum", 0xc0)); err == nil {
 		d.Round = int(v)
 	}
-	if v, err := proc.U32(rd.R, objAddr+get("m_duelPhase", 0xc4)); err == nil {
+	if v, err := proc.U32(rd.R, objAddr+rd.duelPhaseOff()); err == nil {
 		d.Phase = int(v)
 		d.PhaseName = DuelPhaseName(int(v))
 	}

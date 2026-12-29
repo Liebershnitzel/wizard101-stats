@@ -90,6 +90,21 @@ func (rd *Reader) duelOff(name string, def uint64) uint64 {
 	return def
 }
 
+// duelPhaseOff returns the real m_duelPhase offset. The bulk schema harvester
+// can mis-attribute m_duelPhase to +0x128 (colliding with
+// m_gameObjectAnimStateTracker, a 0x58-byte object whose vtable pointer sits at
+// +0x128). When that collision is detected, use m_roundNum+4 (+0xc4).
+func (rd *Reader) duelPhaseOff() uint64 {
+	o, ok := rd.Duel.off("m_duelPhase")
+	if !ok {
+		return rd.duelOff("m_roundNum", 0xc0) + 4
+	}
+	if animOff, aok := rd.Duel.off("m_gameObjectAnimStateTracker"); aok && o == animOff {
+		return rd.duelOff("m_roundNum", 0xc0) + 4
+	}
+	return o
+}
+
 func (rd *Reader) partOff(name string, def uint64) uint64 {
 	if o, ok := rd.Participant.off(name); ok {
 		return o
@@ -117,7 +132,7 @@ func (rd *Reader) ValidateDuelCandidate(obj uint64) CandidateReport {
 		return reject("duel address 0x%x not aligned user pointer", obj)
 	}
 
-	phase, err := proc.U32(rd.R, obj+rd.duelOff("m_duelPhase", 0xc4))
+	phase, err := proc.U32(rd.R, obj+rd.duelPhaseOff())
 	if err != nil {
 		return reject("m_duelPhase unreadable: %v", err)
 	}
@@ -358,7 +373,7 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 	duelIDOff := int(rd.duelOff("m_duelID.m_full", 0x48))
 	listOff := int(rd.duelOff("m_flatParticipantList", 0x50))
 	roundOff := int(rd.duelOff("m_roundNum", 0xc0))
-	phaseOff := int(rd.duelOff("m_duelPhase", 0xc4))
+	phaseOff := int(rd.duelPhaseOff())
 	pvpOff := int(rd.duelOff("m_bPVP", 0xb0))
 	bgOff := int(rd.duelOff("m_bBattleground", 0xb1))
 	raidOff := int(rd.duelOff("m_bRaid", 0xb2))

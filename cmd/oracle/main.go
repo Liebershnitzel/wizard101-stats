@@ -211,7 +211,11 @@ func runScanAudit() {
 }
 
 func runOffline() {
-	img, err := pe.Open(*exePath)
+	path := resolveExePath("")
+	if path == "" {
+		fatal("-exe required: path to WizardGraphicalClient.exe")
+	}
+	img, err := pe.Open(path)
 	if err != nil {
 		fatal("open exe: %v", err)
 	}
