@@ -517,6 +517,7 @@ func runLive() {
 			lastFrame       []byte
 			lastRefresh     time.Time
 			lastLive        *duel.Snapshot
+			localWizard     wizardSelector
 		)
 		defer func() {
 			if pr != nil {
@@ -685,44 +686,14 @@ func runLive() {
 			ps := readPlayerStats(*casterGID == 0 && lastStatsScan.IsZero() && ambiguousHands(d.Participants))
 			caster := *casterGID
 			if caster == 0 {
-				// In multi-player duels, multiple participants have IsPlayer=true.
-				// Match our out-of-battle WizGameStats (level, baseHP, dmgAll, resAll)
-				// so we pick the local player rather than an ally.
-				bestScore := -1
-				for _, p := range d.Participants {
-					if !p.IsPlayer {
+				caster = localWizard.choose(d, ps, playerStatsAddr)
+				if caster == 0 && localWizard.previous != 0 {
+					if time.Since(lastRefresh) < time.Second {
+						time.Sleep(*poll - time.Since(started))
 						continue
 					}
-					sc := 0
-					if ps != nil {
-						if p.GameStatsAddr != 0 && p.GameStatsAddr == playerStatsAddr {
-							sc += 100
-						}
-						if ps.ReferenceLevel > 0 && p.Stats.ReferenceLevel == ps.ReferenceLevel {
-							sc += 30
-						}
-						if ps.BaseHitpoints > 0 && p.Stats.BaseHitpoints == ps.BaseHitpoints {
-							sc += 30
-						}
-						if ps.DamageAllPct != 0 && p.Stats.DamageAllPct == ps.DamageAllPct {
-							sc += 20
-						}
-						if ps.ResistAllPct != 0 && p.Stats.ResistAllPct == ps.ResistAllPct {
-							sc += 20
-						}
-					}
-					if len(p.Hand) > 0 {
-						sc += 15
-					}
-					// A cast can temporarily empty our hand. Keep the previous
-					// selection within this duel until stronger evidence appears.
-					if lastLive != nil && lastLive.Duel.DuelID == d.DuelID && lastLive.LocalPlayerGID == p.GID {
-						sc += 10
-					}
-					if sc > bestScore {
-						bestScore = sc
-						caster = p.GID
-					}
+					localWizard = wizardSelector{}
+					caster = localWizard.choose(d, ps, playerStatsAddr)
 				}
 			}
 			results := clientLog.Read(d)

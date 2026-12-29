@@ -165,10 +165,12 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.preview.caster = casterGID
 	}
 	e.lastPreds = preds
+	allyPredictions, previews := e.allyForecasts(d, casterGID)
 	return &duel.Snapshot{
 		Duel: d, Predictions: preds, LastAttack: e.preview.last,
-		AllyPreviews: e.allyPreviews(d, casterGID),
-		Draws:        e.draws.observe(d, casterGID, e.db),
+		AllyPredictions: allyPredictions,
+		AllyPreviews:    previews,
+		Draws:           e.draws.observe(d, casterGID, e.db),
 	}
 }
 

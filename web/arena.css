@@ -447,6 +447,41 @@ main {
 .hand-top { gap: 12px; margin: 0 auto 18px; }
 .hand h2 { font-size: clamp(18px,1.35vw,26px); gap: 8px; }
 .hand h2 svg { color: var(--gold); }
+#hand-owners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 auto 12px;
+  max-width: 1340px;
+}
+#hand-owners button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #11142d;
+  color: #cbd6ef;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#hand-owners button img, #hand-owners .school-crest {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+#hand-owners button:hover { border-color: #b2c8ff; }
+#hand-owners button[aria-pressed="true"] {
+  background: #332e43;
+  color: var(--gold);
+  border-color: var(--gold);
+}
+#hand-owners:not([hidden]) + .hand-top { flex-wrap: wrap; }
+#hand-owners:not([hidden]) + .hand-top .hover-hint { display: none; }
+@media (max-width: 700px) {
+  #hand-owners { margin-inline: 15px; }
+}
 #draws {
   max-width: 1340px;
   margin: -6px auto 16px;

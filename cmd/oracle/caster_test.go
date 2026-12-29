@@ -1,0 +1,71 @@
+package main
+
+import (
+	"testing"
+
+	"wizoracle/internal/duel"
+)
+
+func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
+	var selector wizardSelector
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, GameStatsAddr: 100, Hand: []duel.Card{{TemplateID: 1}, {TemplateID: 2, Cloaked: true}}},
+		{GID: 20, IsPlayer: true, Hand: []duel.Card{{TemplateID: 3}, {TemplateID: 4}}},
+	}}
+	check := func(want uint64) {
+		t.Helper()
+		if got := selector.choose(d, &duel.Stats{}, 100); got != want {
+			t.Fatalf("selected wizard %d, want %d", got, want)
+		}
+	}
+	check(20)
+	d.Participants[1].Hand = nil
+	check(20)
+	both := d.Participants
+	d.Participants = both[:1]
+	check(0)
+	d.Participants = both
+	check(20)
+	d.PhaseName = "Execution"
+	check(20)
+	d.DuelID++
+	check(10)
+}
+
+func TestSingleCardHandsUseNewStatsEvidence(t *testing.T) {
+	var selector wizardSelector
+	card := []duel.Card{{TemplateID: 1}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, Hand: card},
+		{GID: 20, IsPlayer: true, GameStatsAddr: 100},
+	}}
+	selector.choose(d, nil, 0)
+	d.Participants[1].Hand = card
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("new stats match did not correct provisional wizard %d", got)
+	}
+}
+
+func TestProvisionalHandYieldsToMatchingWizard(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, GameStatsAddr: 100},
+		{GID: 20, IsPlayer: true, Hand: cards},
+	}}
+	// The ally loads first, then both hands appear, then the ally disappears.
+	selector.choose(d, &duel.Stats{}, 100)
+	d.Participants[0].Hand = cards
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 10 {
+		t.Fatal("first visible hand overrode matching stats when both hands loaded")
+	}
+	d.Participants[1].Hand = nil
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 10 {
+		t.Fatal("matching hand and stats failed to identify wizard")
+	}
+	d.Participants[0].Hand = nil
+	d.Participants[1].Hand = cards
+	if got := selector.choose(d, nil, 0); got != 10 {
+		t.Fatal("discard switched away from confirmed wizard")
+	}
+}
