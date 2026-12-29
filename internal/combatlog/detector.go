@@ -637,6 +637,11 @@ func findPrediction(preds []duel.Prediction, card duel.Card, targetGID uint64) *
 
 func cloneEvent(e Event) Event {
 	out := e
+	if e.Hit != nil {
+		hit := *e.Hit
+		hit.Stages = append([]HitStage(nil), hit.Stages...)
+		out.Hit = &hit
+	}
 	if e.Critical != nil {
 		v := *e.Critical
 		out.Critical = &v

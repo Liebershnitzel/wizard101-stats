@@ -184,6 +184,7 @@ let lastKnownParticipants = [];
 let lastDuelID = null;
 let lastLocalGID = null;
 const duelNames = new Map();
+const duelUnits = new Map();
 let lastPlayerStats = null;
 let lastUnitHP = new Map();
 let prevUnitHPPct = new Map();
@@ -535,15 +536,18 @@ function effectChipMeta(e) {
     return bits.join(" · ");
   };
 
-  if (kind === "prism") {
+  if (e.effect_type === 24) {
+    return { cls: "mod-aura", icon: "shield", school: "", text: `Hit cap ${int(val)}`, title: cleanName || "Maximum incoming damage" };
+  }
+  if (kind === "prism" || e.effect_type === 30) {
     const conversion = e.convert_to ? ` → ${schoolName(e.convert_to)}` : "";
     return { cls: "mod-prism", icon: "reticle", school: sch, text: `${schPrefix}Prism${conversion}`, title: baseTitle("Prism") };
   }
   if (kind === "absorb") {
     return { cls: "mod-absorb", icon: "shield", school: sch, text: `Absorb ${int(Math.abs(e.amount_flat || val))}`, title: baseTitle("Absorb") };
   }
-  if (src === "aura" || kind === "aura" || kind === "aura-modifier") {
-    const stat = { 28: "outgoing", 23: "incoming", 31: "pierce", 40: "accuracy", 78: "power pip" }[e.effect_type];
+  if (src === "aura" || kind === "aura" || kind === "aura-modifier" || kind === "global") {
+    const stat = { 28: "outgoing", 23: "incoming", 25: "healing in", 29: "healing out", 31: "pierce", 40: "accuracy", 47: "crit", 98: "crit", 78: "power pip" }[e.effect_type];
     const label = stat ? `${schPrefix}${stat}` : (cleanName || "Aura");
     return { cls: "mod-aura", icon: "spark", school: sch, text: `${val ? mag + " " : ""}${label}${rounds}`, title: baseTitle("Aura") };
   }
@@ -563,6 +567,7 @@ function effectChipMeta(e) {
 }
 
 function effectMatchesSchool(e, spellSchool) {
+  if (e.effect_type === 24) return true;
   if (!spellSchool) return true;
   if (!e.damage_type) return true;
   const es = schoolName(e.damage_type).toLowerCase();
@@ -789,6 +794,7 @@ function renderBattle() {
     const liveFeed = $("live-feed");
     if (globalBanner) globalBanner.hidden = true;
     if (alliesStrip) alliesStrip.hidden = true;
+    $("party-actors").hidden = true;
     if (liveFeed) liveFeed.hidden = true;
     if (casterEl) casterEl.hidden = true;
     if (playerPlate) { playerPlate.hidden = true; playerPlate.innerHTML = ""; }
@@ -834,7 +840,7 @@ function renderBattle() {
       const id = escapeHTML(beliefKey(e));
       const eName = displayUnitName(e);
       return `<div class="enemy-slot" data-slot="${i}">
-        <button class="plate enemy" data-target="${id}">${plateHTML(e, true)}</button>
+        <button class="plate enemy" data-target="${id}">${plateHTML(e, true)}${lastCastHTML(e)}</button>
         <div class="portrait-space">
           <button class="actor live-portrait" data-target="${id}" aria-label="Target ${escapeHTML(eName)}">
             ${portraitMarkup(e)}
@@ -991,6 +997,26 @@ function recordedHit(ev) {
   return sign + int(ev.observed_amount ?? 0) + crit;
 }
 
+function hitExplanation(ev) {
+  if (!ev.hit) return "";
+  const { before_hp, after_hp, stages = [] } = ev.hit;
+  const hp = `HP ${int(before_hp)} → ${int(after_hp)}`;
+  const path = stages.map(s => `${s.name} ${int(s.amount)}`).join(" → ");
+  return stages.length > 1 ? `${hp} · ${path}` : hp;
+}
+
+function lastCastHTML(unit) {
+  const cast = liveSnap.combat_log?.findLast(ev => ev.duel_id === lastDuelID &&
+    ev.caster_gid === unit.gid && ev.kind === "cast" && ev.spell_name && ev.source === "client_log");
+  if (!cast) return "";
+  return `<span class="last-cast">R${cast.round} · Cast ${spellIcon(cast.spell_name)}${escapeHTML(cast.spell_name)}</span>`;
+}
+
+function recapUnit(gid) {
+  const p = duelUnits.get(gid);
+  return `${p ? portraitMarkup(p) : ""}${escapeHTML(resolveTargetName(gid))}`;
+}
+
 // Keep the original forecast and each party member's latest hit on screen
 // independently of the hand. The game resolves HP before animations finish.
 function renderRecap(snap) {
@@ -1000,8 +1026,8 @@ function renderRecap(snap) {
   const hits = (snap.combat_log || []).filter(ev => ev.duel_id === duelID &&
     ev.source === "client_log" && ev.kind === "damage");
   const local = snap.local_player_gid || last?.caster_gid || lastLocalGID;
-  const me = lastKnownParticipants.find(p => p.gid === local);
-  const party = lastKnownParticipants.filter(p => p.is_player && p.team_id === me?.team_id);
+  const me = duelUnits.get(local);
+  const party = [...duelUnits.values()].filter(p => p.is_player && p.team_id === me?.team_id);
   const rows = [];
   for (const gid of new Set([local, ...party.map(p => p.gid)])) {
     if (!gid) continue;
@@ -1019,13 +1045,26 @@ function renderRecap(snap) {
     rows.push(`<div class="attack"><strong>${spellIcon(spell, "", attack?.card.icon_url)}${escapeHTML(caster)} · ${escapeHTML(title)} <small>R${round}</small></strong>
       ${targets.map(target => {
         const tp = attack?.targets.find(t => t.gid === target);
-        const actual = results.filter(ev => ev.target_gid === target).map(recordedHit).join(" + ");
+        const targetHits = results.filter(ev => ev.target_gid === target);
+        const actual = targetHits.map(recordedHit).join(" + ");
         const total = tp?.spell_type === "damage_over_time" ? "Full spell · " : "";
-        return `<div class="hit-result"><span>${escapeHTML(resolveTargetName(target))}</span>
+        return `<div class="hit-result"><span>${recapUnit(target)}</span>
           ${actual ? `<b>${actual}</b>` : ""}
+          ${targetHits.map(hitExplanation).filter(Boolean).map(line => `<small>${escapeHTML(line)}</small>`).join("")}
           ${tp ? `<small>${total}Normal ${range([tp.min, tp.max])} · Crit ${range([tp.crit_min, tp.crit_max])} (${probabilityText(critChance(tp))})</small>` : ""}
         </div>`;
       }).join("")}</div>`);
+  }
+  const incoming = (snap.combat_log || []).filter(ev => ev.duel_id === duelID &&
+    duelUnits.get(ev.target_gid)?.team_id === me?.team_id &&
+    ["damage", "heal", "dot_tick", "hot_tick"].includes(ev.kind));
+  const round = incoming.at(-1)?.round;
+  if (incoming.length) {
+    const changes = incoming.filter(ev => ev.round === round).reverse().map(ev => {
+      const fmt = formatFeedEvent(ev, { player: me });
+      return `<div class="party-change ${fmt.cls}">${fmt.text}${fmt.sub ? `<small>${escapeHTML(fmt.sub)}</small>` : ""}</div>`;
+    });
+    rows.push(`<div class="attack"><strong>Party HP · R${round}</strong>${changes.join("")}</div>`);
   }
   recap.hidden = !rows.length;
   recap.innerHTML = rows.length ? `<div class="recap-title">Last attacks <button type="button" class="text-button">Full log</button></div>${rows.join("")}` : "";
@@ -1513,7 +1552,7 @@ async function openLog() {
     return `<tr>
       <td>${spellIcon(ev.spell_name)}<b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}${source}</small></td>
       <td>${escapeHTML(targetName)}</td>
-      <td>${ev.observed_amount || ev.kind === "damage" ? recordedHit(ev) : "&mdash;"}</td>
+      <td>${ev.observed_amount || ev.kind === "damage" ? recordedHit(ev) : "&mdash;"}${ev.hit ? `<br><small>${escapeHTML(hitExplanation(ev))}</small>` : ""}</td>
       <td>${pred}</td>
       <td class="${dCls}">${ev.possible_revive ? "Possible revive · net HP" : ev.net_hp_only ? "Net HP change" : escapeHTML(dTxt)}</td>
       <td>${renderTier(tier)}</td>
@@ -1806,28 +1845,60 @@ function renderGlobalBanner(d) {
   const globals = Array.isArray(d?.globals) ? d.globals : [];
   if (!globals.length) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
-  el.innerHTML = `<span class="global-tag">Global</span>${globals.map(g => {
-    const m = effectChipMeta(g);
+  const names = [...new Set(globals.filter(g => !g.cloaked && g.name && !/^k[A-Z]/.test(g.name)).map(g => g.name))];
+  el.innerHTML = `<span class="global-tag">Bubble · ${escapeHTML(names.join(" / ") || "Active")}</span>${globals.map(g => {
+    const m = effectChipMeta({ ...g, kind: "global" });
     const image = g.cloaked ? icon("spark") : spellIcon(g.name, icon("spark"), g.icon_url);
     return `<span class="mod-chip mod-aura" title="${escapeHTML(m.title)}">${image}<span>${escapeHTML(m.text)}</span></span>`;
   }).join("")}`;
+}
+
+function allyForecastHTML(ally) {
+  const forecasts = (liveSnap.ally_previews || []).filter(pr => pr.caster_gid === ally.gid);
+  return forecasts.map(pr => {
+    const targets = pr.targets.filter(t => duelUnits.get(t.gid)?.hp > 0);
+    if (!targets.length) return "";
+    const label = pr.repeat ? "Repeat estimate · base card" : "Visible card";
+    return `<div class="ally-estimate"><strong>${escapeHTML(pr.spell_name)}</strong> · ${label}
+      ${targets.map(t => {
+        const crit = critChance(t) > 0 ? ` · Crit ${range([t.crit_min, t.crit_max])} (${probabilityText(critChance(t))})` : "";
+        return `<div>${escapeHTML(resolveTargetName(t.gid))} · Normal ${range([t.min, t.max])}${crit}</div>`;
+      }).join("")}</div>`;
+  }).join("");
 }
 
 function renderAlliesStrip(allies, player) {
   const el = $("allies-strip");
   if (!el) return;
   const others = (allies || []).filter(a => a.gid !== player.gid);
+  const actors = $("party-actors");
+  const wizards = others.filter(a => a.is_player);
+  actors.hidden = !wizards.length;
+  actors.innerHTML = wizards.map(a =>
+    `<img class="${a.hp > 0 ? "" : "defeated"}" src="${wizardArt(a.school_id)}" alt="${escapeHTML(displayUnitName(a))}">`
+  ).join("");
   if (!others.length) { el.hidden = true; el.innerHTML = ""; return; }
   el.hidden = false;
+  const scrollLeft = el.scrollLeft;
+  const offsets = new Map([...el.children].map(card => [card.dataset.unit, card.querySelector(".ally-body").scrollTop]));
   el.innerHTML = others.slice(0, 3).map(a => {
     const hpPct = a.max_hp ? Math.max(0, Math.min(100, 100 * a.hp / a.max_hp)) : 0;
-    const sch = schoolName(a.school_id);
-    return `<div class="ally-card">
-      <div class="ally-head">${a.portrait_url ? portraitMarkup(a) : schoolBadge(sch)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)}/${int(a.max_hp)}</span></div>
-      <span class="health ally-hp"><i class="hp-fill" style="width:${hpPct}%"></i></span>
-      ${effectMarkup(a.effects, 5)}
+    const image = a.is_player ? `<img src="${wizardArt(a.school_id)}" alt="${escapeHTML(schoolName(a.school_id))} wizard">` : portraitMarkup(a);
+    return `<div class="ally-card" data-unit="${escapeHTML(beliefKey(a))}">
+      <div class="ally-character">${image}</div>
+      <div class="ally-body">
+        <div class="ally-head">${schoolBadge(a.school_id)}<strong>${escapeHTML(displayUnitName(a))}</strong><span>${int(a.hp)} / ${int(a.max_hp)} HP</span></div>
+        <span class="health ally-hp"><i class="hp-fill" style="width:${hpPct}%"></i></span>
+        ${lastCastHTML(a)}
+        <span class="pips">${pipMarkup(a.pips || {}, a.archmastery)}</span>
+        ${effectMarkup(a.effects, Infinity)}
+        ${activeDotMarkup(a.active_dots)}
+        ${allyForecastHTML(a)}
+      </div>
     </div>`;
   }).join("");
+  el.scrollLeft = scrollLeft;
+  for (const card of el.children) card.querySelector(".ally-body").scrollTop = offsets.get(card.dataset.unit) || 0;
 }
 
 function formatFeedEvent(ev, ctx) {
@@ -1845,6 +1916,7 @@ function formatFeedEvent(ev, ctx) {
     case "hot_tick":
       return {
         cls: ev.kind === "dot_tick" ? "feed-dmg" : "feed-heal",
+        sub: hitExplanation(ev),
         text: `${ev.kind === "dot_tick" ? "DoT" : "HoT"} · ${escapeHTML(who(ev.target_gid))} · <b>${recordedHit(ev)}</b>`,
       };
     case "card_revealed":
@@ -1866,6 +1938,7 @@ function formatFeedEvent(ev, ctx) {
       if (ev.source === "client_log") {
         return {
           cls: "feed-dmg",
+          sub: hitExplanation(ev),
           text: `<b>${escapeHTML(who(ev.caster_gid, ev.caster_name))}</b> · ${escapeHTML(ev.spell_name)} → ${escapeHTML(tgt)} <b class="down">${recordedHit(ev)}</b>`,
         };
       }
@@ -1888,6 +1961,13 @@ function formatFeedEvent(ev, ctx) {
     }
     case "heal": {
       const tgt = who(ev.target_gid, ev.target_name);
+      if (ev.source === "client_log") {
+        return {
+          cls: "feed-heal",
+          text: `<b>${escapeHTML(who(ev.caster_gid, ev.caster_name))}</b> · ${escapeHTML(ev.spell_name)} → ${escapeHTML(tgt)} <b class="up">${recordedHit(ev)}</b>`,
+          sub: hitExplanation(ev),
+        };
+      }
       const amt = int(ev.observed_amount || 0);
       const via = ev.spell_name ? ` (${escapeHTML(ev.spell_name)})` : "";
       return {
@@ -1941,9 +2021,9 @@ function renderLiveFeed(events, ctx) {
   if (!el) return;
   const list = (events || []).filter(ev => !ev.duel_id || ev.duel_id === lastDuelID);
   const meaningful = [];
-  for (let i = list.length - 1; i >= 0 && meaningful.length < 6; i--) {
+  for (let i = list.length - 1; i >= 0 && meaningful.length < 24; i--) {
     const ev = list[i];
-    if (ev.kind === "pips_changed") continue;
+    if (["pips_changed","phase_change","round_change"].includes(ev.kind)) continue;
     const fmt = formatFeedEvent(ev, ctx);
     if (fmt) meaningful.push({ ev, fmt });
   }
@@ -1956,6 +2036,7 @@ function renderLiveFeed(events, ctx) {
       <span class="feed-body">${spellIcon(ev.spell_name)}${fmt.text}${fmt.sub ? `<small>${escapeHTML(fmt.sub)}</small>` : ""}</span>
     </div>`;
   }).join("") : `<div class="feed-empty">Watching live battle events&hellip;</div>`;
+  const offset = newestSeq === lastFeedSeq ? el.querySelector(".feed-list")?.scrollTop : 0;
   lastFeedSeq = Math.max(lastFeedSeq, newestSeq);
 
   el.classList.toggle("collapsed", feedCollapsed);
@@ -1964,6 +2045,7 @@ function renderLiveFeed(events, ctx) {
       <button type="button" class="feed-log-link" data-feed-log>Full log</button>
     </div>
     ${feedCollapsed ? "" : `<div class="feed-list">${rowsHTML}</div>`}`;
+  if (offset) el.querySelector(".feed-list").scrollTop = offset;
   el.querySelector("[data-feed-toggle]")?.addEventListener("click", () => {
     feedCollapsed = !feedCollapsed;
     renderLiveFeed(liveSnap?.combat_log, liveContext());
@@ -1990,7 +2072,7 @@ function triggerLiveAnimations(d) {
   }
 
   // Recent combat_log events to label HP popups with spell/source
-  const recentLog = Array.isArray(liveSnap?.combat_log) ? liveSnap.combat_log.slice(-8).reverse() : [];
+  const recentLog = (liveSnap?.combat_log || []).filter(ev => ev.duel_id === d.duel_id && ev.round === d.round);
 
   // Floating HP damage / heal deltas, ghost HP drain, and plate flash
   const nextHP = new Map();
@@ -2001,9 +2083,9 @@ function triggerLiveAnimations(d) {
     nextHP.set(key, p.hp);
     nextPct.set(key, hpPct);
 
-    const plateEl = p.gid === (liveSnap?.local_player_gid || 0) || (p.is_player && !document.querySelector(`.plate[data-target="${CSS.escape(key)}"]`))
+    const plateEl = p.gid === liveSnap?.local_player_gid
       ? $("player")
-      : document.querySelector(`.plate[data-target="${CSS.escape(key)}"]`);
+      : document.querySelector(`.plate[data-target="${CSS.escape(key)}"], .ally-card[data-unit="${CSS.escape(key)}"]`);
 
     if (plateEl) {
       const ghost = plateEl.querySelector(".hp-ghost");
@@ -2022,14 +2104,10 @@ function triggerLiveAnimations(d) {
     void plateEl.offsetWidth;
     plateEl.classList.add(delta < 0 ? "hit-flash" : "heal-flash");
 
-    const matchEv = recentLog.find(ev =>
-      ev.target_gid === p.gid &&
-      ((delta < 0 && ev.kind === "damage") || (delta > 0 && ev.kind === "heal")) &&
-      Math.abs((ev.observed_amount || 0) - Math.abs(delta)) <= 2
-    );
-    const tag = matchEv?.net_hp_only ? " · Net HP change" : matchEv?.spell_name
-      ? ` · ${matchEv.spell_name}`
-      : (delta < 0 && d.phase_name === "Execution" ? " · Execution" : "");
+    const matchEv = recentLog.find(ev => ev.target_gid === p.gid &&
+      ev.hit?.before_hp === lastUnitHP.get(key) && ev.hit.after_hp === p.hp);
+    const tag = matchEv?.spell_name ? ` · ${resolveTargetName(matchEv.caster_gid)} · ${matchEv.spell_name}`
+      : matchEv ? (delta < 0 ? " · DoT" : " · HoT") : " · Net HP";
 
     const pop = document.createElement("span");
     pop.className = `hp-delta ${delta < 0 ? "dmg" : "heal"}`;
@@ -2048,11 +2126,17 @@ function applySnapshot(snap) {
   }
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
     liveSnap = snap;
-    if (lastDuelID !== snap.duel.duel_id) duelNames.clear();
+    if (lastDuelID !== snap.duel.duel_id) {
+      duelNames.clear();
+      duelUnits.clear();
+      lastUnitHP.clear();
+      prevUnitHPPct.clear();
+    }
     lastDuelID = snap.duel.duel_id;
     lastLocalGID = snap.local_player_gid;
     lastKnownParticipants = snap.duel.participants;
     for (const p of lastKnownParticipants) {
+      if (p.gid) duelUnits.set(p.gid, p);
       if (p.gid && !duelNames.has(p.gid)) duelNames.set(p.gid, displayUnitName(p));
     }
     renderRecap(snap);

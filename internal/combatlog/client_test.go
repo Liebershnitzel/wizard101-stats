@@ -7,6 +7,42 @@ import (
 	"wizoracle/internal/duel"
 )
 
+func TestResolverStagesFollowEachPartyTarget(t *testing.T) {
+	d := &duel.Duel{DuelID: 123, Round: 2, Participants: []duel.Participant{
+		{GID: 10, SubCircle: 4}, {GID: 11, SubCircle: 5}, {GID: 99, SubCircle: 1}, {GID: 88, SubCircle: 2},
+	}}
+	log := ClientLog{Path: filepath.Join(t.TempDir(), "test.log")}
+	data := `[STAT] CombatDetails   CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:1 Spell:Mass Feint
+[DBGM] CORE_SEER       {IsSim:0} Participant (sc 1) cast spell Mass Feint
+[STAT] CombatDetails   CombatParticipant::AddHangingEffect. Target:4 Effect:kModifyIncomingDamage Charm:No Param:70
+[STAT] CombatDetails   CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:2 Spell:Storm Lord
+[DBGM] CORE_SEER       {IsSim:0} Participant (sc 2) cast spell Storm Lord
+[STAT] CombatDetails   EffectTargetPairList::ProcessTargets. Caster:2 Target:4 Effect:kDamage Param:1435
+[STAT] CombatDetails   CombatResolver::ProcessWards. Caster:2 Target:4 Effect:kDamage Param:2439
+[STAT] CombatResolver  StatRebalance. Target SC[4] funcResist[17.000000] <= sResistIntersection[120.000000]. sAppliedMultiplier = 0.830000
+[DBGM] CORE_SEER       ProcessDamage modifying health, spell Storm Lord
+[DBGM] CORE_SEER       ModifyHealth called OwnerID:10, m_playerHealth:8484, a_deltaHealth:-2002
+[STAT] CombatDetails   EffectTargetPairList::ProcessTargets. Caster:2 Target:5 Effect:kDamage Param:1435
+[STAT] CombatResolver  PerformEffect. Crit Hit was Blocked. curEffectParam:1435
+[DBGM] CORE_SEER       ProcessDamage modifying health, spell Storm Lord
+[DBGM] CORE_SEER       ModifyHealth called OwnerID:11, m_playerHealth:400, a_deltaHealth:-1435
+`
+	if err := os.WriteFile(log.Path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	events := log.Read(d)
+	if len(events) != 4 {
+		t.Fatalf("got %d events", len(events))
+	}
+	a, b := events[2], events[3]
+	if a.CasterGID != 88 || a.TargetGID != 10 || a.Hit.AfterHP != 6482 || len(a.Hit.Stages) != 3 || a.Hit.Stages[1].Name != "Mass Feint +70%" || a.Hit.Stages[2].Name != "Resist ×0.83" {
+		t.Fatalf("wrong hit %+v", a.Hit)
+	}
+	if b.Blocked == nil || !*b.Blocked || b.Hit.AfterHP != 0 || b.ObservedAmount != 1435 || len(b.Hit.Stages) != 1 {
+		t.Fatalf("wrong blocked hit %+v", b)
+	}
+}
+
 func TestClientLogSeparatesPartyOverkillAndTicks(t *testing.T) {
 	const target = 1<<60 | 99
 	d := &duel.Duel{DuelID: 123, Round: 2, Participants: []duel.Participant{

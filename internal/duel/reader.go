@@ -38,6 +38,9 @@ func normalizeSchoolID(raw uint32) int {
 	return 0
 }
 
+// ConversionSchool returns the destination in a global prism's parameter.
+func ConversionSchool(param int32) int { return normalizeSchoolID(uint32(param)) }
+
 // Default descriptor VAs for build Wizard_1_620_0_Live — used only as a
 // starting hint; the schema carries the real maps.
 var (

@@ -375,6 +375,10 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 	}
 
 	// 6. Global / battlefield bubble and legacy global factor.
+	if r.GlobalConvertTo != "" && (r.GlobalConvertFrom == "" || sameSchool(school, r.GlobalConvertFrom)) {
+		st.steps = append(st.steps, Step{Name: "global prism", Before: st.x, After: st.x, Note: fmt.Sprintf("%s → %s", school, r.GlobalConvertTo)})
+		school = r.GlobalConvertTo
+	}
 	if r.GlobalPercent != 0 && (strings.TrimSpace(string(r.GlobalSchool)) == "" || sameSchool(r.GlobalSchool, school)) {
 		st.applyPercent("global effect", r.GlobalPercent/100, fmt.Sprintf("battlefield/global bubble matched %s", school))
 	}
@@ -385,7 +389,10 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 	// Pierce is a finite positive budget: gear (card school) + aura + pierce
 	// charms + global pierce, scaled by ScalarPierce. Negative net pierce is
 	// clamped to zero rather than becoming reverse resistance.
-	rawPierce := schoolValue(c.PierceBySchool, cardSchool, c.Pierce) + c.AuraPierce + charmPierce + r.GlobalPierce
+	rawPierce := schoolValue(c.PierceBySchool, cardSchool, c.Pierce) + c.AuraPierce + charmPierce
+	if r.GlobalPierceSchool == "" || sameSchool(r.GlobalPierceSchool, school) {
+		rawPierce += r.GlobalPierce
+	}
 	pierce := math.Max(0, rawPierce*r.ScalarPierce)
 	ledger := PierceLedger{Start: pierce}
 

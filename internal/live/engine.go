@@ -14,12 +14,15 @@ import (
 // Engine coordinates read-only live duel enrichment, combat event detection,
 // automatic hidden-stat inference, and canonical forecast recomputation.
 type Engine struct {
-	mu        sync.Mutex
-	db        *spelldb.DB
-	tracker   *infer.Tracker
-	log       *combatlog.Detector
-	lastPreds []duel.Prediction
-	preview   attackHistory
+	mu          sync.Mutex
+	db          *spelldb.DB
+	tracker     *infer.Tracker
+	log         *combatlog.Detector
+	lastPreds   []duel.Prediction
+	preview     attackHistory
+	bubble      []duel.Effect
+	bubbleRound int
+	lastHits    map[uint64]string
 }
 
 // NewEngine constructs an Engine, allocating default Tracker/Detector if nil.
@@ -65,15 +68,24 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		return &duel.Snapshot{Err: "no active duel"}
 	}
 
-	EnrichDuel(d, e.db)
-	EvaluateActiveOverTimes(d, e.tracker)
-	if d.DuelID != e.preview.duelID {
+	if d.DuelID != e.preview.duelID || e.lastHits == nil {
 		e.lastPreds = nil
 		e.preview = attackHistory{duelID: d.DuelID}
+		e.bubble = nil
+		e.lastHits = make(map[uint64]string)
 	}
+	e.updateBubble(d, results)
+	EnrichDuel(d, e.db)
+	EvaluateActiveOverTimes(d, e.tracker)
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
 	e.preview.capture(d, casterGID, results)
 	for _, result := range results {
+		if result.DuelID != d.DuelID {
+			continue
+		}
+		if result.Kind == combatlog.EventDamage && result.CasterGID != 0 && result.SpellName != "" {
+			e.lastHits[result.CasterGID] = result.SpellName
+		}
 		e.preview.compare(&result)
 		e.log.AppendEvent(result)
 	}
@@ -151,7 +163,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.preview.caster = casterGID
 	}
 	e.lastPreds = preds
-	return &duel.Snapshot{Duel: d, Predictions: preds, LastAttack: e.preview.last}
+	return &duel.Snapshot{Duel: d, Predictions: preds, LastAttack: e.preview.last, AllyPreviews: e.allyPreviews(d, casterGID)}
 }
 
 // RecordObservation records a manual or replayed infer.Observation into the

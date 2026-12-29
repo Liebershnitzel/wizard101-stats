@@ -100,12 +100,16 @@ func PredictDuel(d *duel.Duel, casterGID uint64, db *spelldb.DB, tracker *infer.
 	if !ok || len(casterP.Hand) == 0 {
 		return nil
 	}
+	return predictCards(d, casterP, casterP.Hand, db, tracker)
+}
+
+func predictCards(d *duel.Duel, casterP duel.Participant, cards []duel.Card, db *spelldb.DB, tracker *infer.Tracker) []duel.Prediction {
 	rules := RulesFromDuel(d)
 	caster := CasterFromParticipant(casterP, d)
 	pool := PipPoolFromParticipant(casterP)
 
 	var out []duel.Prediction
-	for _, card := range casterP.Hand {
+	for _, card := range cards {
 		sp, mapped, dbMatched, supported := resolveCardSpell(card, casterP, db)
 		pred := duel.Prediction{Card: card}
 
@@ -217,6 +221,52 @@ func PredictDuel(d *duel.Duel, casterGID uint64, db *spelldb.DB, tracker *infer.
 			pred.Targets = append(pred.Targets, tp)
 		}
 		out = append(out, pred)
+	}
+	return out
+}
+
+func (e *Engine) allyPreviews(d *duel.Duel, localGID uint64) []duel.AllyPreview {
+	me, ok := selectCaster(d, localGID)
+	if !ok {
+		return nil
+	}
+	var out []duel.AllyPreview
+	for _, p := range d.Participants {
+		if !p.IsPlayer || p.GID == me.GID || p.TeamID != me.TeamID || p.HP <= 0 {
+			continue
+		}
+		var cards []duel.Card
+		for _, card := range p.Hand {
+			if !card.Cloaked {
+				cards = append(cards, card)
+			}
+		}
+		// A partial hand can show only a utility spell such as Feint.
+		// Fall back only when none of its cards yields an attack forecast.
+		start := len(out)
+		visible := len(cards)
+		if name := e.lastHits[p.GID]; name != "" {
+			cards = append(cards, duel.Card{Name: name})
+		}
+		for i, card := range cards {
+			repeat := i == visible
+			if repeat && len(out) > start {
+				break
+			}
+			pred := predictCards(d, p, []duel.Card{card}, e.db, e.tracker)[0]
+			preview := duel.AllyPreview{CasterGID: p.GID, SpellName: pred.Card.Name, Repeat: repeat}
+			for _, t := range pred.Targets {
+				if !t.Supported || t.SpellType == "healing" || t.SpellType == "heal_over_time" {
+					continue
+				}
+				t.Forecast = nil
+				t.Steps = nil
+				preview.Targets = append(preview.Targets, t)
+			}
+			if len(preview.Targets) > 0 {
+				out = append(out, preview)
+			}
+		}
 	}
 	return out
 }

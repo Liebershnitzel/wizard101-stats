@@ -176,14 +176,23 @@ func RulesFromDuel(d *duel.Duel) combat.Rules {
 			r.GlobalHealPercent += g.AmountPct
 		case 31: // kModifyOutgoingArmorPiercing
 			r.GlobalPierce += g.AmountPct
+			r.GlobalPierceSchool = sch
+		case 47, 98:
+			r.GlobalCritical += g.AmountPct
+			if g.EffectType == 98 {
+				r.GlobalCriticalSchool = sch
+			}
+		case 24: // kMaximumIncomingDamage applies to each hit after critical.
+			r.GlobalHitCap = g.AmountFlat
+			if r.GlobalHitCap <= 0 {
+				r.GlobalHitCap = g.AmountPct
+			}
+		case 30:
+			r.GlobalConvertFrom = sch
+			r.GlobalConvertTo = SchoolFromID(g.ConvertTo)
 		case 40: // kModifyAccuracy
 			r.GlobalAccuracy += g.AmountPct
-		case 23: // kModifyIncomingDamage (sign flip: negative reduces damage)
-			if sch != "" {
-				r.GlobalSchool = sch
-			}
-			r.GlobalPercent += -g.AmountPct
-		case 28: // kModifyOutgoingDamage
+		case 23, 28: // Both use positive values for increased damage.
 			if sch != "" {
 				r.GlobalSchool = sch
 			}

@@ -248,7 +248,7 @@ func forecastHealWithOptions(sp Spell, c Caster, t Target, r Rules, isOverTimeTi
 		targetLevel = level
 	}
 	blockRating := schoolValue(t.BlockBySchool, healSchool, t.Block)
-	crit := CriticalProbabilityDetailed(level, targetLevel, critRating, blockRating, c.CriticalBonus, 0, r.Critical)
+	crit := CriticalProbabilityDetailed(level, targetLevel, critRating, blockRating, c.CriticalBonus+r.globalCriticalBonus(sp.School), 0, r.Critical)
 	// Critical heals cannot be blocked, though target block still attenuates
 	// the critical multiplier.
 	critSuccess := clamp01(crit.CriticalRollChance)
