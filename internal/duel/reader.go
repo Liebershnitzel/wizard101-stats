@@ -11,6 +11,32 @@ import (
 	"wizoracle/internal/schema"
 )
 
+// schoolHashToID maps KingsIsle's rotating-XOR stringID hashes for school
+// names (observed live in CombatParticipant.m_primaryMagicSchoolID) to the
+// canonical 1..11 school IDs used across wiz-oracle.
+var schoolHashToID = map[uint32]int{
+	2343174:    1,  // Fire
+	72777:      2,  // Ice
+	83375795:   3,  // Storm
+	2448141:    4,  // Myth
+	2330892:    5,  // Life
+	78318724:   6,  // Death
+	1027491821: 7,  // Balance
+	2625203:    8,  // Star
+	78483:      9,  // Sun
+	2504141:    10, // Moon
+	1429009101: 11, // Shadow
+}
+
+func normalizeSchoolID(raw uint32) int {
+	if id, ok := schoolHashToID[raw]; ok {
+		return id
+	}
+	if raw <= 11 {
+		return int(raw)
+	}
+	return 0
+}
 // Default descriptor VAs for build Wizard_1_620_0_Live — used only as a
 // starting hint; the schema carries the real maps.
 var (
@@ -360,7 +386,7 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 		p.TeamID = int(v)
 	}
 	if v, ok := u32(get("m_primaryMagicSchoolID", 0x94)); ok {
-		p.SchoolID = int(v)
+		p.SchoolID = normalizeSchoolID(v)
 	}
 	rd.decodePipCount(addr, get("m_pipCount", 0x98), p)
 	if v, ok := u32(get("m_playerHealth", 0xfc)); ok {
@@ -585,25 +611,45 @@ func (rd *Reader) decodePipCount(addr, pipOff uint64, p *Participant) {
 	if base == 0xffffffff {
 		return
 	}
-	read := func(n string) (int, bool) {
-		f, ok := c.Fields[n]
-		if !ok {
-			return 0, false
+	readAt := func(baseAddr uint64, rebase bool) ([]int32, int, bool) {
+		var raw []int32
+		total := 0
+		for _, n := range []string{"m_genericPips", "m_powerPips", "m_balancePips", "m_deathPips", "m_firePips", "m_icePips", "m_lifePips", "m_mythPips", "m_stormPips", "m_shadowPips"} {
+			f, ok := c.Fields[n]
+			if !ok {
+				return nil, 0, false
+			}
+			off := uint64(f.Offset)
+			if rebase {
+				off = uint64(f.Offset - base)
+			}
+			v, e := proc.U8(rd.R, baseAddr+off)
+			if e != nil {
+				return nil, 0, false
+			}
+			raw = append(raw, int32(v))
+			total += int(v)
 		}
-		v, e := proc.U8(rd.R, addr+pipOff+uint64(f.Offset-base))
-		return int(v), e == nil
+		return raw, total, total <= 30
 	}
+
 	var raw []int32
-	total := 0
-	for _, n := range []string{"m_genericPips", "m_powerPips", "m_balancePips", "m_deathPips", "m_firePips", "m_icePips", "m_lifePips", "m_mythPips", "m_stormPips", "m_shadowPips"} {
-		v, ok := read(n)
-		if !ok {
-			return
+	var ok bool
+	evidence := "inline packed byte tuple"
+	// First check if m_pipCount is a heap pointer to a PipCount object (observed live:
+	// reading inline bytes of a 64-bit pointer produces sum > 30).
+	if ptr, err := proc.U64(rd.R, addr+pipOff); err == nil && isUserPtr(ptr) && ptr < 0x7ff000000000 {
+		if r, _, good := readAt(ptr, false); good {
+			raw, ok = r, true
+			evidence = "dereferenced PipCount pointer at m_pipCount"
 		}
-		raw = append(raw, int32(v))
-		total += v
 	}
-	if total > 80 {
+	if !ok {
+		if r, _, good := readAt(addr+pipOff, true); good {
+			raw, ok = r, true
+		}
+	}
+	if !ok {
 		p.Pips.Confidence = "low"
 		p.Pips.Evidence = "packed bytes implausible"
 		return
@@ -614,7 +660,7 @@ func (rd *Reader) decodePipCount(addr, pipOff uint64, p *Participant) {
 	p.Pips.Shadow = int(raw[9])
 	p.Pips.School = map[string]int{"balance": int(raw[2]), "death": int(raw[3]), "fire": int(raw[4]), "ice": int(raw[5]), "life": int(raw[6]), "myth": int(raw[7]), "storm": int(raw[8])}
 	p.Pips.Confidence = "medium"
-	p.Pips.Evidence = "nested schema offsets rebased by minimum registration offset; packed byte tuple fits 0x10-byte member gap"
+	p.Pips.Evidence = evidence
 }
 
 // readMSVCList walks a std::list-like DML container: +0 sentinel/head node,

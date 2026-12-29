@@ -682,10 +682,10 @@ func (rd *Reader) readSharedPtrList(containerVA uint64, maxEntries int) ([]uint6
 		}
 		node = next
 		// object pointer is the first qword of the shared_ptr value at +0x10;
-		// the control block at +0x18 carries use-count at +8, weak at +0xc
-		// (proven by the incref/teardown in GetSpellCount, 0x141b58f70).
+		// reject code/DLL pointers (>= 0x7ff000000000) which indicate a vtable
+		// or non-heap sentinel rather than a live heap Spell/SpellEffect object.
 		obj, err := proc.U64(rd.R, node+0x10)
-		if err == nil && obj > 0x10000 && obj < 0x0000800000000000 {
+		if err == nil && obj > 0x10000 && obj < 0x7ff000000000 {
 			out = append(out, obj)
 		}
 	}
@@ -876,8 +876,19 @@ func (rd *Reader) ReadHangingEffects(participantAddr uint64, memberOff uint64, l
 		return nil, meta
 	}
 	var out []Effect
-	for _, obj := range objs {
-		out = append(out, rd.ReadEffectObject(obj, lay))
+	for i, obj := range objs {
+		ef := rd.ReadEffectObject(obj, lay)
+		// Reject garbage/uninitialized nodes (e.g. vtable bytes producing effectType=-669513296
+		// or amount_pct=32758). Real kSpellEffects enums sit in [1, 256].
+		if ef.EffectType <= 0 || ef.EffectType > 256 {
+			meta.warn("skipped implausible effect[%d] @0x%x type=%d", i, obj, ef.EffectType)
+			continue
+		}
+		if ef.AmountPct < -1000 || ef.AmountPct > 1000 {
+			meta.warn("skipped implausible effect[%d] @0x%x amount_pct=%.0f", i, obj, ef.AmountPct)
+			continue
+		}
+		out = append(out, ef)
 	}
 	return out, meta
 }

@@ -376,7 +376,10 @@ function liveCardKey(card, idx) {
 
 function liveContext() {
   const d = liveSnap.duel;
-  const player = d.participants.find(p => p.is_player) || d.participants[0];
+  const localGid = liveSnap.local_player_gid || 0;
+  const player = (localGid ? d.participants.find(p => p.gid === localGid) : null)
+    || d.participants.find(p => p.is_player)
+    || d.participants[0];
   const myTeam = player.team_id;
   const enemies = d.participants.filter(p => p.team_id !== myTeam).sort((a, b) => a.gid - b.gid);
   const allies = d.participants.filter(p => p.team_id === myTeam).sort((a, b) => a.gid - b.gid);
@@ -1138,7 +1141,19 @@ function help() {
   </div>`);
 }
 
-const POSITIONAL_SCHOOLS = ["Balance", "Death", "Fire", "Ice", "Life", "Myth", "Storm"];
+// Live-verified WizGameStats vector ordering:
+// index 0=Fire (Ice mob -50% Fire boost), 2=Storm (Storm ally +134% dmg), 5=Death (Death wizard +100% dmg).
+const POSITIONAL_SCHOOLS = ["Fire", "Ice", "Storm", "Myth", "Life", "Death", "Balance"];
+
+function inferSchoolIDFromStats(st) {
+  const vals = st?.damage_by_index?.valid ? st.damage_by_index.values : null;
+  if (!Array.isArray(vals)) return 0;
+  let bestIdx = -1, bestVal = 0;
+  for (let i = 0; i < Math.min(7, vals.length); i++) {
+    if (vals[i] > bestVal) { bestVal = vals[i]; bestIdx = i; }
+  }
+  return bestIdx >= 0 ? bestIdx + 1 : 0;
+}
 
 function pctFromStat(value, unitScale) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
@@ -1173,7 +1188,7 @@ function renderStatsPage() {
     gid: 0,
     is_player: true,
     name: "Your Wizard",
-    school_id: 0,
+    school_id: inferSchoolIDFromStats(lastPlayerStats),
     hp: Math.round(lastPlayerStats.current_hitpoints || 0),
     max_hp: Math.round(lastPlayerStats.base_hitpoints || lastPlayerStats.current_hitpoints || 0),
     mob_level: Math.round(lastPlayerStats.reference_level || 0),
@@ -1189,7 +1204,8 @@ function renderStatsPage() {
     return;
   }
 
-  const defaultUnit = list.find(p => p.is_player) || list[0];
+  const localGid = liveSnap?.local_player_gid || 0;
+  const defaultUnit = (localGid ? list.find(p => p.gid === localGid) : null) || list.find(p => p.is_player) || list[0];
   const unitKey = p => String(p.gid || p.addr || p.name || "");
   if (!selectedStatsGID || !list.some(p => unitKey(p) === selectedStatsGID)) {
     selectedStatsGID = unitKey(defaultUnit);

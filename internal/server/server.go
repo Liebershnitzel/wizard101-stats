@@ -251,10 +251,17 @@ func (s *Server) RunDemo() error {
 	return s.run(practice.Handler())
 }
 
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		h.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) run(dashboard http.Handler) error {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	mux.Handle("/", dashboard)
+	mux.Handle("/", noCache(dashboard))
 	fmt.Printf("dashboard: http://%s\n", s.addr)
 	debuglog.Info("server", "listening on http://%s", s.addr)
 	return http.ListenAndServe(s.addr, mux)
