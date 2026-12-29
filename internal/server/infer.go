@@ -15,7 +15,7 @@ func (s *Server) handleCombatLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "GET required")
 		return
 	}
-	events := s.CombatLog().Events()
+	events := s.CombatLog().DisplayEvents()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"events": events,
 		"count":  len(events),

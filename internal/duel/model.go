@@ -350,12 +350,23 @@ type TargetPredict struct {
 
 // Snapshot is what the server pushes.
 type Snapshot struct {
-	Duel            *Duel        `json:"duel,omitempty"`
-	LocalPlayerGID  uint64       `json:"local_player_gid,omitempty"`
-	PlayerStats     *Stats       `json:"player_stats,omitempty"`
-	PlayerStatsAddr uint64       `json:"player_stats_addr,omitempty"`
-	Predictions     []Prediction `json:"predictions,omitempty"`
-	Err             string       `json:"err,omitempty"`
+	LastAttack      *AttackPreview `json:"last_attack,omitempty"`
+	Duel            *Duel          `json:"duel,omitempty"`
+	LocalPlayerGID  uint64         `json:"local_player_gid,omitempty"`
+	PlayerStats     *Stats         `json:"player_stats,omitempty"`
+	PlayerStatsAddr uint64         `json:"player_stats_addr,omitempty"`
+	Predictions     []Prediction   `json:"predictions,omitempty"`
+	Err             string         `json:"err,omitempty"`
+}
+
+// AttackPreview retains the pre-cast ranges even after the card, wards,
+// and target HP have changed. Omit the large branch trees from history.
+type AttackPreview struct {
+	DuelID    uint64          `json:"duel_id"`
+	Round     int             `json:"round"`
+	CasterGID uint64          `json:"caster_gid"`
+	Card      Card            `json:"card"`
+	Targets   []TargetPredict `json:"targets"`
 }
 
 func (d *Duel) String() string {

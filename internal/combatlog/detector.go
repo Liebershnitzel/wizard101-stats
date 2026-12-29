@@ -90,6 +90,50 @@ func (d *Detector) Events() []Event {
 	return out
 }
 
+// DisplayEvents replaces snapshot deltas with the individual resolver
+// entries that produced them. Keep the raw detector history for inference.
+func (d *Detector) DisplayEvents() []Event {
+	events := d.Events()
+	type action struct {
+		duel  uint64
+		round int
+		gid   uint64
+		kind  EventKind
+	}
+	seen := make(map[action]bool)
+	for _, ev := range events {
+		if ev.Source != SourceClientLog {
+			continue
+		}
+		kind := ev.Kind
+		if kind == EventDoTTick {
+			kind = EventDamage
+		}
+		if kind == EventHoTTick {
+			kind = EventHeal
+		}
+		if kind == EventCast {
+			seen[action{ev.DuelID, ev.Round, ev.CasterGID, kind}] = true
+		} else {
+			seen[action{ev.DuelID, ev.Round, ev.TargetGID, kind}] = true
+		}
+	}
+	out := events[:0]
+	for _, ev := range events {
+		if ev.Source == SourceSnapshotDiff && !ev.PossibleRevive {
+			gid := ev.TargetGID
+			if ev.Kind == EventCast {
+				gid = ev.CasterGID
+			}
+			if seen[action{ev.DuelID, ev.Round, gid, ev.Kind}] {
+				continue
+			}
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
 // ObserveSnapshot compares cur against the previous snapshot (and the
 // predictions computed for that previous snapshot).  It resets snapshot state
 // when DuelID changes, records detected events into the ring buffer, and

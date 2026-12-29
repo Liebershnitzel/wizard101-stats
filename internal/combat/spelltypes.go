@@ -76,8 +76,8 @@ type HealingSpec struct {
 // resolved through the damage pipeline, then a fraction is converted to
 // healing.
 type DrainSpec struct {
-	HealFraction float64 `json:"heal_fraction"`        // commonly 0.5 or 1.0 in spell data
-	Backfire     float64 `json:"backfire,omitempty"`   // optional death accuracy drawback
+	HealFraction float64 `json:"heal_fraction"`      // commonly 0.5 or 1.0 in spell data
+	Backfire     float64 `json:"backfire,omitempty"` // optional death accuracy drawback
 }
 
 // OverTimeSpec represents arbitrary pulse scheduling. Wizard101 over-time
@@ -85,15 +85,15 @@ type DrainSpec struct {
 // first/last pulses, and ward consumption all exist), so callers may supply
 // explicit PulseMin/PulseMax slices or TotalMin/TotalMax + NumRounds.
 type OverTimeSpec struct {
-	PulseMin   []float64 `json:"pulse_min,omitempty"`
-	PulseMax   []float64 `json:"pulse_max,omitempty"`
-	TotalMin   float64   `json:"total_min,omitempty"`
-	TotalMax   float64   `json:"total_max,omitempty"`
-	NumRounds  int       `json:"num_rounds,omitempty"`
-	InitialMin float64   `json:"initial_min,omitempty"`
-	InitialMax float64   `json:"initial_max,omitempty"`
-	HasInitial bool      `json:"has_initial,omitempty"`
-	TriggerEnd bool      `json:"trigger_end,omitempty"` // end-of-round versus start-of-round metadata
+	PulseMin        []float64 `json:"pulse_min,omitempty"`
+	PulseMax        []float64 `json:"pulse_max,omitempty"`
+	TotalMin        float64   `json:"total_min,omitempty"`
+	TotalMax        float64   `json:"total_max,omitempty"`
+	NumRounds       int       `json:"num_rounds,omitempty"`
+	InitialMin      float64   `json:"initial_min,omitempty"`
+	InitialMax      float64   `json:"initial_max,omitempty"`
+	HasInitial      bool      `json:"has_initial,omitempty"`
+	TriggerEnd      bool      `json:"trigger_end,omitempty"` // end-of-round versus start-of-round metadata
 	IsHeal          bool      `json:"is_heal,omitempty"`
 	SharedCrit      bool      `json:"shared_crit,omitempty"`
 	IndependentCrit bool      `json:"independent_crit,omitempty"`
@@ -205,7 +205,17 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 		} else {
 			acc = EffectiveAccuracyChance(sp, c, r)
 		}
+		first := otf.Initial
+		if first == nil {
+			first = &otf.Ticks[0]
+		}
+		pulse := first.Forecast
 		return Forecast{
+			CriticalChance:       pulse.CriticalChance,
+			CriticalRollChance:   pulse.CriticalRollChance,
+			CriticalMultiplier:   pulse.CriticalMultiplier,
+			BlockChance:          pulse.BlockChance,
+			Pierce:               pulse.Pierce,
 			NormalMin:            otf.NormalMin,
 			NormalMax:            otf.NormalMax,
 			CritMin:              otf.CritMin,
@@ -236,11 +246,10 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 			return Forecast{}, err
 		}
 		acc := EffectiveAccuracyChance(sp, c, r)
-		var firstPierce PierceLedger
-		if len(mhf.SubHits) > 0 {
-			firstPierce = mhf.SubHits[0].Forecast.Pierce
-		}
+		first := mhf.SubHits[0].Forecast
 		return Forecast{
+			CriticalChance:       mhf.AllCriticalChance,
+			CriticalRollChance:   first.CriticalRollChance,
 			NormalMin:            mhf.NormalMin,
 			NormalMax:            mhf.NormalMax,
 			CritMin:              mhf.CritMin,
@@ -251,7 +260,7 @@ func ForecastSpell(sp Spell, c Caster, t Target, r Rules) (Forecast, error) {
 			KillProbability:      mhf.KillProbability,
 			KillOnHitProbability: mhf.KillOnHitProbability,
 			FinalSchool:          sp.School,
-			Pierce:               firstPierce,
+			Pierce:               first.Pierce,
 			Confidence:           mhf.Confidence,
 			EvidenceTier:         mhf.EvidenceTier,
 			Notes:                mhf.Notes,

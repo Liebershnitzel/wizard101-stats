@@ -38,6 +38,7 @@ type EventSource string
 const (
 	SourceCombatResult EventSource = "combat_result"
 	SourceSnapshotDiff EventSource = "snapshot_diff"
+	SourceClientLog    EventSource = "client_log"
 	SourceManual       EventSource = "manual"
 )
 

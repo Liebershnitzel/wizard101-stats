@@ -79,7 +79,13 @@ export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, i
     return ids.map(id => `<button class="catalog-link" data-id="${escapeHTML(id)}">${escapeHTML(id)}</button>`).join("");
   }
 
-  function detailMarkup({ spell, tier, fusion, forecast_input: input }) {
+  function artwork(summary) {
+    return summary?.icon_url
+      ? `<img class="catalog-icon" src="${escapeHTML(summary.icon_url)}" data-school="${escapeHTML(summary.school || "")}" alt="">`
+      : schoolBadge(summary?.school);
+  }
+
+  function detailMarkup({ spell, summary, tier, fusion, forecast_input: input }) {
     const stats = [spell.school, spell.secondary_school, spell.type_name, spellCost(spell.cost), spell.accuracy && spell.accuracy + "% accuracy"];
     const damage = spell.damage?.direct;
     const rolls = (spell.damage?.per_pip || []).map(({ pips, min, max }) =>
@@ -92,8 +98,8 @@ export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, i
       return `<p>${escapeHTML(parts.join(" + ") || def.debug_name || def.id)}</p>`;
     }).join("");
     const usedIn = fusion?.used_in || [];
-    return `<h3>${escapeHTML(spell.name)}</h3>
-      <p>${escapeHTML(stats.filter(Boolean).join(" · "))}</p>
+    return `<div class="catalog-heading">${artwork(summary)}<div><h3>${escapeHTML(spell.name)}</h3>
+      <p>${escapeHTML(stats.filter(Boolean).join(" · "))}</p></div></div>
       ${damage ? `<p><b>Base</b> ${damage.min}${damage.max !== damage.min ? "–" + damage.max : ""} ${escapeHTML(damage.school || "")}</p>` : ""}
       ${rolls ? "<h3>Damage by pip count</h3><ul>" + rolls + "</ul>" : ""}
       ${spell.effects?.length ? "<h3>Effects</h3>" + effectsMarkup(spell.effects) : "<p>No decoded effects</p>"}
@@ -149,7 +155,7 @@ export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, i
         next.disabled = end >= total;
         count.textContent = total ? `${offset + 1}–${end} of ${total.toLocaleString()}` : "No matching spells";
         list.innerHTML = results.map(sp => `<button data-id="${escapeHTML(sp.id)}">
-          ${schoolBadge(sp.school)}<span>${escapeHTML(sp.name)}<small>${escapeHTML([sp.type_name, spellCost(sp.cost)].filter(Boolean).join(" · "))}</small></span>
+          ${artwork(sp)}<span>${escapeHTML(sp.name)}<small>${escapeHTML([sp.school, sp.type_name, spellCost(sp.cost)].filter(Boolean).join(" · "))}</small></span>
         </button>`).join("");
         list.scrollTop = 0;
         if (selected || results.length) selectSpell(selected || results[0].id);

@@ -13,6 +13,35 @@ import (
 	"wizoracle/internal/combatdb"
 )
 
+func TestCachedHybridDurationDoesNotSpreadImpactAcrossTicks(t *testing.T) {
+	raw := fixtureDB()
+	raw.Spells[0].Damage = &combatdb.DamageSummary{OverTime: []combatdb.DamageComponent{
+		{EffectType: "kDamage", Amount: 300, NumRounds: 3, School: "Fire", Target: "kEnemySingle"},
+		{EffectType: "kDamageOverTime", Amount: 270, NumRounds: 3, School: "Fire", Target: "kEnemySingle"},
+	}}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := Parse(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp := MapForecastInput(db.Spells[0]).Spell
+	sp.Enchant = 300
+	f, err := combat.ForecastSpell(sp, combat.Caster{Level: 100, Critical: 500}, combat.Target{HP: 1000, Block: 100}, combat.DefaultRules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ot := f.OverTime
+	if ot == nil || ot.Initial == nil || ot.Initial.Forecast.NormalMin != 450 || len(ot.Ticks) != 3 || ot.Ticks[0].Forecast.NormalMin != 140 || f.NormalMin != 870 {
+		t.Fatalf("unexpected impact and ticks: %+v", ot)
+	}
+	if f.CriticalChance <= 0 || f.CriticalChance != ot.Initial.Forecast.CriticalChance || f.CriticalMultiplier != ot.Initial.Forecast.CriticalMultiplier {
+		t.Fatalf("lost shared critical roll: %g at %g", f.CriticalChance, f.CriticalMultiplier)
+	}
+}
+
 // fixtureDB is a small synthetic export covering every mapping branch.  It is
 // deliberately hand-written rather than copied from live data so the tests
 // pin the contract, not the current game content.
