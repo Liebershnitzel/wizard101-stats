@@ -412,7 +412,7 @@ func TestSnapshotEnrichmentAttachesCombatDBMetadata(t *testing.T) {
 		Duel: &duel.Duel{
 			Participants: []duel.Participant{
 				{
-					GID: 1, IsPlayer: true,
+					GID: 2460372771440121775, IsPlayer: true,
 					Hand: []duel.Card{
 						{Name: "Fire Cat", TemplateID: 1, BaseMin: 80, BaseMax: 120},
 						{Name: "Unmatched Card", TemplateID: 2},
@@ -425,6 +425,9 @@ func TestSnapshotEnrichmentAttachesCombatDBMetadata(t *testing.T) {
 		},
 	}
 	srv.Publish(snap)
+	if !strings.Contains(string(srv.LastSnapshot()), "2460372771440121775") {
+		t.Fatal("snapshot enrichment lost precision in participant GID")
+	}
 	var doc map[string]any
 	if err := json.Unmarshal(srv.LastSnapshot(), &doc); err != nil {
 		t.Fatal(err)

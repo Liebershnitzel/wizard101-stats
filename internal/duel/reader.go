@@ -37,6 +37,7 @@ func normalizeSchoolID(raw uint32) int {
 	}
 	return 0
 }
+
 // Default descriptor VAs for build Wizard_1_620_0_Live — used only as a
 // starting hint; the schema carries the real maps.
 var (
@@ -272,6 +273,12 @@ func (rd *Reader) ReadDuel(objAddr uint64) (*Duel, error) {
 	}
 	if v, err := proc.U32(rd.R, objAddr+get("m_roundNum", 0xc0)); err == nil {
 		d.Round = int(v)
+	}
+	if off, ok := rd.Duel.off("m_firstTeamToAct"); ok {
+		if v, err := proc.U32(rd.R, objAddr+off); err == nil && v <= 1 {
+			team := int(v)
+			d.FirstTeam = &team
+		}
 	}
 	if v, err := proc.U32(rd.R, objAddr+rd.duelPhaseOff()); err == nil {
 		d.Phase = int(v)
@@ -509,6 +516,14 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 				seenEff[e.Addr] = true
 			}
 			e.SourceList = src
+			if src == "public" || src == "hanging" {
+				switch e.EffectType {
+				case 28:
+					e.Kind = "charm"
+				case 23:
+					e.Kind = "ward"
+				}
+			}
 			if forceKind != "" && (e.Kind == "aura-modifier" || e.Kind == "other" || e.Kind == "unknown") {
 				e.Kind = forceKind
 			}

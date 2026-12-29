@@ -254,6 +254,18 @@ func TestLookupRanksBestMatchDeterministically(t *testing.T) {
 	}
 }
 
+func TestSearchPrioritizesBaseSpellAcrossPages(t *testing.T) {
+	db := New(&combatdb.Database{Spells: []*combatdb.Spell{
+		{Name: "Wraith - Qismah"}, {Name: "Wraith"}, {Name: "Wraith - T02"},
+	}})
+	for offset, want := range []string{"Wraith", "Wraith - Qismah", "Wraith - T02"} {
+		rows, total := db.Search(SearchQuery{Text: "wraith", Limit: 1, Offset: offset})
+		if len(rows) != 1 || rows[0].Name != want || total != 3 {
+			t.Fatalf("page %d: %+v (total %d)", offset, rows, total)
+		}
+	}
+}
+
 func TestSearchFilters(t *testing.T) {
 	db := New(fixtureDB())
 	results, total := db.Search(SearchQuery{Text: "fire"})
@@ -513,4 +525,3 @@ func TestMapHybridHoTDamageSchoolAndDivideDamage(t *testing.T) {
 		t.Fatalf("expected SplitDivide, got %q", inSpec.Spell.TargetSplitMode)
 	}
 }
-

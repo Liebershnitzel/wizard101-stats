@@ -137,6 +137,65 @@ func TestDetectorCorrelatesUniqueHitAndConsumedEffects(t *testing.T) {
 	}
 }
 
+func TestNetHPChangePreservesForecastWithoutInferringSingleHit(t *testing.T) {
+	for _, hp := range []int{0, 100} {
+		det := NewDetector()
+		card := duel.Card{TemplateID: 101, Name: "Scarecrow", EnchantID: 11}
+		d := &duel.Duel{DuelID: 1, Participants: []duel.Participant{
+			{GID: 1, Hand: []duel.Card{card}},
+			{GID: 2, Pips: duel.PipSet{School: map[string]int{"storm": 1}}},
+			{GID: 3, TeamID: 1, HP: 5885},
+		}}
+		det.ObserveSnapshot(d, nil)
+		d.Participants[0].Hand = nil
+		if hp > 0 {
+			d.Participants[1].Pips = duel.PipSet{}
+		}
+		d.Participants[2].HP = hp
+		hits := det.ObserveSnapshot(d, []duel.Prediction{{Card: card, Targets: []duel.TargetPredict{
+			{GID: 3, Supported: true, Min: 3159, Max: 3159, CritMin: 4652, CritMax: 4652},
+		}}})
+		if len(hits) != 1 || hits[0].Confident || !hits[0].Event.NetHPOnly ||
+			hits[0].Event.WithinPredicted != nil || hits[0].Event.PredictedCritMax != 4652 {
+			t.Fatalf("remaining HP %d: %+v", hp, hits)
+		}
+	}
+}
+
+func TestExecutionRevealDoesNotImplyCast(t *testing.T) {
+	det := NewDetector()
+	d := &duel.Duel{DuelID: 1, Round: 1, PhaseName: "Execution", Participants: []duel.Participant{
+		{GID: 1, IsPlayer: true, Hand: []duel.Card{{Name: "Scarecrow"}}},
+		{GID: 2, HP: 0, Hand: []duel.Card{{Name: "Earthquake"}, {Name: "Cloaked", Cloaked: true}}},
+	}}
+	det.ObserveSnapshot(d, nil)
+	det.ObserveSnapshot(d, nil)
+	d.Participants[1].Hand = nil
+	det.ObserveSnapshot(d, nil)
+	events := det.Events()
+	if len(events) != 1 || events[0].Kind != EventCardRevealed || events[0].SpellName != "Earthquake" {
+		t.Fatalf("unexpected execution events: %+v", events)
+	}
+}
+
+func TestPossibleBossReviveExcludedFromInference(t *testing.T) {
+	det := NewDetector()
+	card := duel.Card{TemplateID: 500, Name: "Hit", Quantity: 1}
+	d := &duel.Duel{DuelID: 1, Round: 10, Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, HP: 4720, Hand: []duel.Card{card}},
+		{GID: 20, TeamID: 1, IsBoss: true, HP: 7660, MaxHP: 15320},
+	}}
+	det.ObserveSnapshot(d, nil)
+	d.Participants[0].Hand = nil
+	d.Participants[1].HP = 3830
+	hits := det.ObserveSnapshot(d, []duel.Prediction{{Card: card, Targets: []duel.TargetPredict{
+		{GID: 20, Supported: true, Min: 5643, Max: 5643, CritMin: 8413, CritMax: 8413},
+	}}})
+	if len(hits) != 1 || hits[0].Confident || !hits[0].Event.PossibleRevive || hits[0].Event.WithinPredicted != nil {
+		t.Fatalf("unexpected revive attribution: %+v", hits)
+	}
+}
+
 func TestDetectorSkipsAutoInferenceOnAmbiguousMultiHit(t *testing.T) {
 	det := NewDetector()
 	d1 := &duel.Duel{

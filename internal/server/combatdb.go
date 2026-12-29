@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"wizoracle/internal/combatdb"
+	"wizoracle/internal/combatlog"
 	"wizoracle/internal/spelldb"
 )
 
@@ -69,6 +71,7 @@ func LoadSpellDB(s *Server, explicit string) (db *spelldb.DB, path string, err e
 // live snapshot enrichment.  It carries the honest damage projection metadata
 // but never the full effect tree.
 type spellSummary struct {
+	Modifiers       []liveModifier     `json:"modifiers,omitempty"`
 	ID              string             `json:"id"`
 	Name            string             `json:"name"`
 	School          string             `json:"school,omitempty"`
@@ -81,6 +84,22 @@ type spellSummary struct {
 	Flags           []string           `json:"flags,omitempty"`
 	Collections     []string           `json:"collections,omitempty"`
 	Source          string             `json:"source"`
+}
+
+type liveModifier struct {
+	Type   string `json:"type"`
+	Param  int32  `json:"param"`
+	School string `json:"damage_school,omitempty"`
+}
+
+func liveSummary(sp *combatdb.Spell) spellSummary {
+	row := summarizeSpell(sp)
+	for _, effect := range sp.Effects {
+		if effect != nil && strings.HasPrefix(effect.Type, "kModify") {
+			row.Modifiers = append(row.Modifiers, liveModifier{effect.Type, effect.Param, effect.DamageSchool})
+		}
+	}
+	return row
 }
 
 type damageSummary struct {
@@ -642,7 +661,10 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 		return raw
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	// Preserve 64-bit participant IDs across the enrichment round trip.
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&doc); err != nil {
 		return raw
 	}
 	changed := false
@@ -653,7 +675,7 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 			if name, ok := card["name"].(string); ok && strings.TrimSpace(name) != "" {
 				names[name] = true
 			}
-			if tid, ok := card["template_id"].(float64); ok && tid > 0 {
+			if tid, err := strconv.ParseUint(fmt.Sprint(card["template_id"]), 10, 32); err == nil && tid > 0 {
 				tids[uint32(tid)] = true
 			}
 		}
@@ -680,6 +702,14 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 			}
 		}
 		if duelDoc, ok := doc["duel"].(map[string]any); ok {
+			// Preserve the costs of observed attacks after their effects expire.
+			duelID := fmt.Sprint(duelDoc["duel_id"])
+			for _, event := range events {
+				if event.Kind == combatlog.EventEffectAdded && event.SpellName != "" &&
+					strconv.FormatUint(event.DuelID, 10) == duelID {
+					names[event.SpellName] = true
+				}
+			}
 			if participants, ok := duelDoc["participants"].([]any); ok {
 				for _, item := range participants {
 					participant, ok := item.(map[string]any)
@@ -687,19 +717,20 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 						continue
 					}
 					collect(participant["hand"])
+					collect(participant["active_dots"])
 				}
 			}
 		}
 		matched := map[string]spellSummary{}
 		for name := range names {
 			if sp := db.LookupName(name); sp != nil {
-				matched[name] = summarizeSpell(sp)
+				matched[name] = liveSummary(sp)
 			}
 		}
 		for tid := range tids {
 			if sp := db.SpellByTemplateID(tid); sp != nil {
 				if _, dup := matched[sp.Name]; !dup {
-					matched[sp.Name] = summarizeSpell(sp)
+					matched[sp.Name] = liveSummary(sp)
 				}
 			}
 		}

@@ -22,6 +22,7 @@ const (
 	EventBlock         EventKind = "block"
 	EventAbsorb        EventKind = "absorb"
 	EventCast          EventKind = "cast"
+	EventCardRevealed  EventKind = "card_revealed"
 	EventEffectAdded   EventKind = "effect_added"
 	EventEffectRemoved EventKind = "effect_removed"
 	EventPipsChanged   EventKind = "pips_changed"
@@ -59,6 +60,8 @@ type Event struct {
 	SpellName        string      `json:"spell_name,omitempty"`
 	School           string      `json:"school,omitempty"`
 	ObservedAmount   float64     `json:"observed_amount,omitempty"`
+	PossibleRevive   bool        `json:"possible_revive,omitempty"`
+	NetHPOnly        bool        `json:"net_hp_only,omitempty"`
 	Critical         *bool       `json:"critical,omitempty"`
 	Blocked          *bool       `json:"blocked,omitempty"`
 	PredictedMin     float64     `json:"predicted_min,omitempty"`

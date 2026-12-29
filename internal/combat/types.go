@@ -132,10 +132,11 @@ type Curve struct {
 // stat points/percent points, not decimal multipliers. FlatDamage is added
 // immediately after outgoing percent gear and before auras/charms.
 type Caster struct {
-	Level      int     `json:"level"`
-	School     School  `json:"school"`
-	Damage     float64 `json:"damage"` // raw damage stat percent points
-	FlatDamage float64 `json:"flat_damage"`
+	AuraBySchool map[School]float64 `json:"aura_by_school,omitempty"`
+	Level        int                `json:"level"`
+	School       School             `json:"school"`
+	Damage       float64            `json:"damage"` // raw damage stat percent points
+	FlatDamage   float64            `json:"flat_damage"`
 	// FlatDamageBySchool optionally supplies school-specific outgoing flat
 	// damage. If non-empty it takes precedence over FlatDamage; lookup uses the
 	// original spell school because prisms never rewrite outgoing damage.
@@ -146,18 +147,18 @@ type Caster struct {
 	// CriticalBonus is a flat critical chance addition in percent points (for
 	// example Vengeance), applied after the rating/level ratio and before the
 	// critical median clamp. It is not added to the Critical rating itself.
-	CriticalBonus      float64            `json:"critical_bonus,omitempty"`
-	HealOut            float64            `json:"heal_out,omitempty"`
-	FlatHealOut        float64            `json:"flat_heal_out,omitempty"`
-	AuraHealOut        float64            `json:"aura_heal_out,omitempty"`
-	AuraPierce         float64            `json:"aura_pierce,omitempty"`
-	AuraAccuracy       float64            `json:"aura_accuracy,omitempty"`
-	DamageBySchool     map[School]float64 `json:"damage_by_school,omitempty"`
-	PierceBySchool     map[School]float64 `json:"pierce_by_school,omitempty"`
-	AccuracyBySchool   map[School]float64 `json:"accuracy_by_school,omitempty"`
-	CriticalBySchool   map[School]float64 `json:"critical_by_school,omitempty"`
-	Effects            []Effect           `json:"effects,omitempty"`
-	Aura               float64            `json:"aura"` // outgoing damage aura percent
+	CriticalBonus    float64            `json:"critical_bonus,omitempty"`
+	HealOut          float64            `json:"heal_out,omitempty"`
+	FlatHealOut      float64            `json:"flat_heal_out,omitempty"`
+	AuraHealOut      float64            `json:"aura_heal_out,omitempty"`
+	AuraPierce       float64            `json:"aura_pierce,omitempty"`
+	AuraAccuracy     float64            `json:"aura_accuracy,omitempty"`
+	DamageBySchool   map[School]float64 `json:"damage_by_school,omitempty"`
+	PierceBySchool   map[School]float64 `json:"pierce_by_school,omitempty"`
+	AccuracyBySchool map[School]float64 `json:"accuracy_by_school,omitempty"`
+	CriticalBySchool map[School]float64 `json:"critical_by_school,omitempty"`
+	Effects          []Effect           `json:"effects,omitempty"`
+	Aura             float64            `json:"aura"` // outgoing damage aura percent
 }
 
 // Target carries direct-damage inputs for the defender. The scalar Resist and
@@ -166,7 +167,8 @@ type Caster struct {
 // school. Negative resist/flat-resist values are meaningful vulnerability or
 // incoming boost rather than invalid input.
 type Target struct {
-	HP float64 `json:"hp"`
+	AuraResistBySchool map[School]float64 `json:"aura_resist_by_school,omitempty"`
+	HP                 float64            `json:"hp"`
 	// Level scales rating-based block. Zero means omitted and ForecastDirect
 	// falls back to the attacker's level for compatibility.
 	Level  int     `json:"level"`

@@ -44,6 +44,7 @@ func cloneSpell(in combat.Spell) combat.Spell {
 func cloneCaster(in combat.Caster) combat.Caster {
 	out := in
 	out.FlatDamageBySchool = cloneSchoolFloatMap(in.FlatDamageBySchool)
+	out.AuraBySchool = cloneSchoolFloatMap(in.AuraBySchool)
 	out.Effects = cloneEffects(in.Effects)
 	return out
 }
@@ -51,6 +52,7 @@ func cloneCaster(in combat.Caster) combat.Caster {
 func cloneTarget(in combat.Target) combat.Target {
 	out := in
 	out.ResistBySchool = cloneSchoolFloatMap(in.ResistBySchool)
+	out.AuraResistBySchool = cloneSchoolFloatMap(in.AuraResistBySchool)
 	out.FlatResistBySchool = cloneSchoolFloatMap(in.FlatResistBySchool)
 	out.Effects = cloneEffects(in.Effects)
 	return out

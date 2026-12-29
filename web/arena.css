@@ -316,6 +316,7 @@ main {
   paint-order: stroke fill;
   letter-spacing: .012em;
 }
+.hit-label small { font-size: .64em; color: #fff5dc; }
 .hit-label em {
   font-weight: 750;
   text-transform: uppercase;
@@ -1340,6 +1341,82 @@ legend {
 
 .log-dialog { max-width: 760px; }
 dialog.wide { width: min(760px, 95vw); }
+.outlook {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid #dc9c62;
+  background: linear-gradient(90deg, #693a394d, transparent);
+  font-size: 15px;
+  line-height: 1.25;
+  color: #ebe4d9;
+}
+.outlook strong { color: var(--champagne); font-size: 16px; }
+.active-mods-box .mod-chip { font-size: 12px; white-space: normal; }
+dialog:has(.catalog) { width: min(920px, 95vw); }
+.catalog-filters, .catalog-pages {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.catalog-filters :is(input, select), .catalog-pages button {
+  font: inherit;
+  color: #f6efdb;
+  border: 1px solid #918164;
+  background: #10132b;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.catalog-filters input { flex: 1; min-width: 0; }
+.catalog-pages { margin: 14px 0; color: var(--champagne); text-align: center; }
+.catalog-pages button:disabled { opacity: .45; cursor: default; }
+.catalog-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0a102666;
+}
+.catalog-list, .catalog-detail {
+  height: min(54dvh, 520px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.catalog-list { border-right: 1px solid var(--line); }
+.catalog-list button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  font-weight: 600;
+  padding: 11px;
+  border-bottom: 1px solid var(--line);
+}
+.catalog-list button:hover, .catalog-pages button:enabled:hover { background: #383b5c; }
+.catalog-list button[aria-pressed="true"] { background: #4d4050; box-shadow: inset 3px 0 #ecbf7b; }
+.catalog-list :is(img, .school-crest) { flex: none; width: 28px; height: 28px; }
+.catalog small { display: block; font-size: 14px; line-height: 1.35; color: #c1c5de; margin-top: 3px; }
+.catalog-detail { padding: 18px 22px; }
+#content .catalog-detail h3 { color: var(--champagne); line-height: 1.3; }
+#content .catalog-detail h3:first-child { margin-top: 0; font-size: 21px; }
+#content .catalog-detail ul { margin: 8px 0 14px; }
+#content .catalog-detail li + li { margin-top: 10px; }
+.catalog-link { display: block; color: #afdcff; text-align: left; padding: 4px 0; }
+.catalog-link:hover { text-decoration: underline; }
+@media (max-width: 1200px) {
+  .tools .nav-button span { display: none; }
+}
+@media (max-width: 620px) {
+  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
+  .catalog-list { height: 23dvh; border: 0; border-bottom: 1px solid var(--line); }
+  .catalog-detail { height: 33dvh; padding: 12px; }
+  .catalog-filters, .catalog-pages { gap: 6px; font-size: 14px; }
+  .catalog-filters :is(input, select), .catalog-pages button { padding: 7px; }
+}
 .log-table {
   width: 100%;
   border-collapse: collapse;

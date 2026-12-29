@@ -104,6 +104,7 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 		d.prevPreds = clonePredictions(prevPreds)
 	}
 	if d.prevDuel == nil || (cur.DuelID != 0 && d.prevDuel.DuelID != 0 && cur.DuelID != d.prevDuel.DuelID) {
+		d.recordReveals(cur, nil)
 		d.prevDuel = cloneDuel(cur)
 		d.prevPreds = clonePredictions(prevPreds)
 		return nil
@@ -140,6 +141,7 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 	for _, p := range prev.Participants {
 		prevByGID[p.GID] = p
 	}
+	d.recordReveals(cur, prevByGID)
 	curByGID := map[uint64]duel.Participant{}
 	for _, p := range cur.Participants {
 		curByGID[p.GID] = p
@@ -159,10 +161,15 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 		if !ok {
 			continue
 		}
-		prevPips := p.Pips.Normal + p.Pips.Power*2
-		curPips := cp.Pips.Normal + cp.Pips.Power*2
+		prevPips := pipValue(p.Pips)
+		curPips := pipValue(cp.Pips)
 		if prevPips > curPips {
 			pipSpenders[p.GID] = prevPips - curPips
+		}
+		// NPC hands may only be visible during execution, even after defeat.
+		// Losing visibility on the next poll doesn't establish a cast.
+		if !p.IsPlayer && prev.PhaseName == "Execution" {
+			continue
 		}
 		removed := diffCards(p.Hand, cp.Hand)
 		added := diffCards(cp.Hand, p.Hand)
@@ -366,6 +373,24 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 				hit.Confident = false
 			}
 
+			// A boss can revive inside a single execution update. A half-HP
+			// transition below both forecast ranges is only a net HP change.
+			ev.PossibleRevive = cp.IsBoss && cp.HP > 0 && cp.HP == pp.HP/2 && ev.PredictedMin > dmg &&
+				(ev.PredictedCritMin == 0 || ev.PredictedCritMin > dmg)
+			// Knockouts cap the observed amount. A second caster's hidden
+			// hand or a pending tick can also change HP in this same update.
+			if ev.PossibleRevive {
+				ev.Notes = append(ev.Notes, "possible boss revive at half health")
+			}
+			if ev.PossibleRevive || cp.HP == 0 || len(matches) > 1 || len(pp.ActiveDOTs) > 0 ||
+				anotherSpender(prev, cp.TeamID, ev.CasterGID, pipSpenders) {
+				ev.NetHPOnly = true
+				ev.Confidence = "low"
+				ev.WithinPredicted = nil
+				ev.DeltaFromPred = 0
+				ev.Notes = append(ev.Notes, "net HP change excluded from single-hit comparison and inference")
+				hit.Confident = false
+			}
 			stored := d.appendLocked(ev)
 			hit.Event = stored
 			hits = append(hits, hit)
@@ -445,6 +470,45 @@ func (d *Detector) ObserveSnapshot(cur *duel.Duel, prevPreds []duel.Prediction) 
 	return hits
 }
 
+func (d *Detector) recordReveals(cur *duel.Duel, prev map[uint64]duel.Participant) {
+	if cur.PhaseName != "Execution" {
+		return
+	}
+	for _, p := range cur.Participants {
+		if p.IsPlayer || len(p.Hand) == 0 {
+			continue
+		}
+		for _, c := range diffCards(p.Hand, prev[p.GID].Hand) {
+			if c.Cloaked || c.Name == "" {
+				continue
+			}
+			d.appendLocked(Event{
+				DuelID: cur.DuelID, Round: cur.Round, Phase: cur.PhaseName,
+				Kind: EventCardRevealed, Source: SourceSnapshotDiff, Confidence: "high",
+				CasterGID: p.GID, CasterName: p.Name,
+				SpellTemplateID: c.TemplateID, SpellName: c.Name, School: c.School,
+			})
+		}
+	}
+}
+
+func pipValue(pips duel.PipSet) int {
+	total := pips.Normal + 2*pips.Power
+	for _, n := range pips.School {
+		total += 2 * n
+	}
+	return total
+}
+
+func anotherSpender(prev *duel.Duel, targetTeam int, caster uint64, spent map[uint64]int) bool {
+	for _, p := range prev.Participants {
+		if p.TeamID != targetTeam && p.GID != caster && spent[p.GID] > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func cardKey(c duel.Card) string {
 	return fmt.Sprintf("%d:%d:%s", c.TemplateID, c.EnchantID, c.Name)
 }
@@ -513,7 +577,7 @@ func findPrediction(preds []duel.Prediction, card duel.Card, targetGID uint64) *
 	for i := range preds {
 		pc := preds[i].Card
 		match := (card.TemplateID != 0 && pc.TemplateID == card.TemplateID && pc.EnchantID == card.EnchantID) ||
-			(card.TemplateID == 0 && card.Name != "" && pc.Name == card.Name)
+			(card.TemplateID == 0 && card.Name != "" && pc.Name == card.Name && pc.EnchantID == card.EnchantID)
 		if !match {
 			continue
 		}

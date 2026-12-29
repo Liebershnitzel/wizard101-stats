@@ -11,7 +11,7 @@ import (
 func TestHandlerServesEmbeddedPracticeAssets(t *testing.T) {
 	handler := Handler()
 	for _, path := range []string{
-		"/", "/arena.js", "/forecast.js", "/arena.css",
+		"/", "/arena.js", "/forecast.js", "/combatdb.js", "/arena.css",
 		"/art/fire.webp", "/art/myth.webp", "/art/balance.webp",
 		"/art/cards/minotaur.webp", "/art/cards/satyr.webp", "/art/cards/fire-elf.webp",
 		"/art/wizards/storm.webp", "/art/wizards/storm-head.webp",

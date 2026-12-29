@@ -319,8 +319,8 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 	// 4-5. Caster aura, then ordered caster charms / prism blades / pierce
 	// charms (oldest to newest). Charm matching uses the running damage school
 	// so Balance prism blades can convert before subsequent off-school blades.
-	if c.Aura != 0 {
-		st.applyPercent("caster aura", c.Aura/100, "outgoing aura")
+	if aura := c.Aura + c.AuraBySchool[school]; aura != 0 {
+		st.applyPercent("caster aura", aura/100, "outgoing aura")
 	}
 	var charmPierce float64
 	var used map[string]bool
@@ -391,13 +391,14 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 
 	// 7. Target aura. AuraResist uses reduction sign convention: positive is
 	// protection and can be pierced; negative is incoming boost and cannot.
-	auraReduction := math.Max(0, t.AuraResist)
+	auraResist := t.AuraResist + t.AuraResistBySchool[school]
+	auraReduction := math.Max(0, auraResist)
 	auraUsed := spendPierce(&ledger, &pierce, "aura", "target aura", auraReduction)
 	ledger.Aura += auraUsed
-	auraRemaining := t.AuraResist - auraUsed
+	auraRemaining := auraResist - auraUsed
 	if auraRemaining != 0 {
 		note := fmt.Sprintf("%.8g%% pierced; positive protection is reduced before resist", auraUsed)
-		if t.AuraResist < 0 {
+		if auraResist < 0 {
 			note = "negative incoming aura is a boost and does not consume pierce"
 		}
 		st.applyPercent("target aura", -auraRemaining/100, note)
