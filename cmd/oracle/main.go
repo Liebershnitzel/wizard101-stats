@@ -449,6 +449,21 @@ func runLiveStatsAudit(sch *schema.Schema) {
 	}
 }
 
+// A single visible hand identifies the player on the usual live client.
+// An ambiguous first poll needs the local stat fingerprint to break ties.
+func ambiguousHands(players []duel.Participant) bool {
+	count, hands := 0, 0
+	for _, p := range players {
+		if p.IsPlayer {
+			count++
+			if len(p.Hand) > 0 {
+				hands++
+			}
+		}
+	}
+	return count > 1 && hands != 1
+}
+
 func runLive() {
 	pinned := false
 	var fixedAddr uint64
@@ -584,6 +599,7 @@ func runLive() {
 						pr = nil
 						rd = nil
 						playerStatsAddr = 0
+						lastStatsScan = time.Time{}
 						scanAttempt = 0
 						continue
 					}
@@ -625,9 +641,9 @@ func runLive() {
 				continue
 			}
 
-			// During an active duel, never block the poll loop with a full-heap
-			// LocatePlayerStats scan; only read the already-known address.
-			ps := readPlayerStats(false)
+			// Joining mid-duel can skip the waiting-state stats scan. Allow
+			// one discovery on an ambiguous attach, then use cached reads.
+			ps := readPlayerStats(*casterGID == 0 && lastStatsScan.IsZero() && ambiguousHands(d.Participants))
 			caster := *casterGID
 			if caster == 0 {
 				// In multi-player duels, multiple participants have IsPlayer=true.

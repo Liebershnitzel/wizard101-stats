@@ -158,9 +158,10 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 		}
 
 		type tickSource struct {
-			schoolID int
-			pierce   float64
-			target   combat.Target
+			schoolID  int
+			pierce    float64
+			target    combat.Target
+			remainder float64
 		}
 		var sources []tickSource
 		maxRounds := 0
@@ -198,7 +199,11 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 			}
 
 			target, _, _ := TargetFromParticipant(*p, school, nil)
-			sources = append(sources, tickSource{ef.DamageType, tickPierce(d, p.TeamID, school), target})
+			source := tickSource{schoolID: ef.DamageType, pierce: tickPierce(d, p.TeamID, school), target: target}
+			if ef.EffectType == 76 && ef.ParamPerRound == 0 && ef.RoundsLeft == rounds && ef.AmountPct > 0 {
+				source.remainder = ef.AmountPct - baseTick*float64(rounds)
+			}
+			sources = append(sources, source)
 			maxRounds = max(maxRounds, rounds)
 			p.ActiveDOTs = append(p.ActiveDOTs, duel.ActiveOverTime{
 				Name: name, School: schoolName, IsHeal: isHeal, RoundsLeft: rounds, BasePerTick: baseTick,
@@ -214,6 +219,9 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 					continue
 				}
 				val := dot.BasePerTick
+				if t == dot.RoundsLeft {
+					val += source.remainder
+				}
 				curSchoolID := source.schoolID
 				school := SchoolFromID(curSchoolID)
 				curSchool := school
