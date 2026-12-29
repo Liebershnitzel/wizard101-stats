@@ -1209,7 +1209,7 @@ function renderStatsPage() {
   const st = unit.stats || {};
   const scale = st.unit_scale || "";
   const pct = v => percentText(pctFromStat(v, scale));
-  const schoolName = SCHOOL_NAME[unit.school_id] || "Unknown";
+  const schoolName = SCHOOL_IDS[unit.school_id] || "Wizard";
   const level = unit.mob_level || Math.round(st.reference_level || 0);
   const portrait = unit.is_player ? wizardHeadArt(unit.school_id) : enemyHeadArtFor(unit, 0);
   if (sub) {
