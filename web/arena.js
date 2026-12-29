@@ -226,6 +226,7 @@ const engineTransport = typeof fetch === "function" && /^https?:$/.test(window.l
 
 let liveSnap = null;
 let lastKnownParticipants = [];
+let lastPlayerStats = null;
 let selectedStatsGID = "";
 let activePage = window.location.hash === "#stats" ? "stats" : "arena";
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
@@ -1141,7 +1142,7 @@ const POSITIONAL_SCHOOLS = ["Balance", "Death", "Fire", "Ice", "Life", "Myth", "
 
 function pctFromStat(value, unitScale) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
-  return unitScale === "fraction" ? value * 100 : value;
+  return (unitScale === "decimal_fraction" || unitScale === "fraction") ? value * 100 : value;
 }
 
 function setPage(page) {
@@ -1167,13 +1168,23 @@ function renderStatsPage() {
   const sub = $("stats-page-sub");
   if (!body) return;
 
-  const list = isLiveMode() ? (liveSnap.duel.participants || []) : lastKnownParticipants;
+  const duelList = isLiveMode() ? (liveSnap.duel.participants || []) : lastKnownParticipants;
+  const list = duelList.length ? duelList : (lastPlayerStats ? [{
+    gid: 0,
+    is_player: true,
+    name: "Your Wizard",
+    school_id: 0,
+    hp: Math.round(lastPlayerStats.current_hitpoints || 0),
+    max_hp: Math.round(lastPlayerStats.base_hitpoints || lastPlayerStats.current_hitpoints || 0),
+    mob_level: Math.round(lastPlayerStats.reference_level || 0),
+    stats: lastPlayerStats,
+  }] : []);
   if (!list.length) {
     if (pickerWrap) pickerWrap.hidden = true;
-    if (sub) sub.textContent = "Waiting for live duel data.";
+    if (sub) sub.textContent = "Waiting for Wizard101.";
     body.innerHTML = `<div class="stats-empty">
       <strong>No wizard stats loaded yet</strong>
-      <p>Enter a battle in Wizard101 to read your wizard's live base stats and per-school breakdown.</p>
+      <p>Start Wizard101 and log in to your wizard to read live base stats automatically.</p>
     </div>`;
     return;
   }
@@ -1204,7 +1215,7 @@ function renderStatsPage() {
   if (sub) {
     sub.textContent = isLiveMode()
       ? `Live duel · Round ${liveSnap.duel.round}`
-      : "Showing last observed live battle stats.";
+      : (duelList.length ? "Showing last observed battle stats." : "Live character stats (out of battle).");
   }
 
   const universalRows = [
@@ -1261,6 +1272,13 @@ function renderStatsPage() {
     ? Object.entries(st.mastery).filter(([, on]) => on).map(([s]) => s.charAt(0).toUpperCase() + s.slice(1))
     : [];
 
+  const hpHeadline = unit.max_hp && unit.max_hp >= unit.hp
+    ? `${int(unit.hp)} / ${int(unit.max_hp)} HP`
+    : `${int(unit.hp || unit.max_hp)} HP`;
+  const hpSub = st.base_hitpoints
+    ? `Base HP ${int(st.base_hitpoints)} (before gear)`
+    : "Current / Max HP";
+
   body.innerHTML = `
     <div class="wiz-hero">
       <div class="wiz-portrait"><img src="${portrait}" alt="${escapeHTML(unit.name || "Wizard")}"></div>
@@ -1269,8 +1287,8 @@ function renderStatsPage() {
         <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
       </div>
       <div class="wiz-hp">
-        <strong>${int(unit.hp)} / ${int(unit.max_hp)} HP</strong>
-        <span>${st.base_hitpoints ? `Base HP ${int(st.base_hitpoints)}` : "Current / Max HP"}</span>
+        <strong>${hpHeadline}</strong>
+        <span>${hpSub}</span>
       </div>
     </div>
 
@@ -1299,6 +1317,9 @@ function renderStatsPage() {
 
 function applySnapshot(snap) {
   if (!snap || typeof snap !== "object") return;
+  if (snap.player_stats && typeof snap.player_stats === "object") {
+    lastPlayerStats = snap.player_stats;
+  }
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
     liveSnap = snap;
     lastKnownParticipants = snap.duel.participants;

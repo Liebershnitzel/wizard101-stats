@@ -658,6 +658,21 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 		}
 	}
 	setOpt := func(dst *float64, name string) {
+		o, ok := rd.Stats.off(name)
+		if !ok {
+			return
+		}
+		// Check harvested Kind: HP and level fields in WizGameStats are int32/uint32, not float32.
+		if rd.Sch != nil {
+			if c, cok := rd.Sch.ClassForDesc(StatBlockDesc); cok {
+				if f, fok := c.Fields[name]; fok && (f.Kind == schema.KindInt32 || f.Kind == schema.KindUInt32 || f.Kind == schema.KindScalar32) {
+					if u, err := proc.U32(rd.R, addr+o); err == nil {
+						*dst = float64(int32(u))
+						return
+					}
+				}
+			}
+		}
 		if v, ok := rd.statF32(addr, name); ok && !math.IsNaN(v) && !math.IsInf(v, 0) {
 			*dst = v
 		}

@@ -461,14 +461,16 @@ func runLive() {
 
 	go func() {
 		var (
-			sch            *schema.Schema
-			schPath        string
-			pr             *proc.ProcessReader
-			rd             *duel.Reader
-			addr           = fixedAddr
-			scanAttempt    int
-			pollCount      int
-			lastSummarySig string
+			sch             *schema.Schema
+			schPath         string
+			pr              *proc.ProcessReader
+			rd              *duel.Reader
+			addr            = fixedAddr
+			playerStatsAddr uint64
+			lastStatsScan   time.Time
+			scanAttempt     int
+			pollCount       int
+			lastSummarySig  string
 		)
 		defer func() {
 			if pr != nil {
@@ -476,12 +478,38 @@ func runLive() {
 			}
 		}()
 
+		readPlayerStats := func() *duel.Stats {
+			if pr == nil || rd == nil {
+				return nil
+			}
+			if playerStatsAddr != 0 {
+				if s, err := rd.ReadStats(playerStatsAddr); err == nil {
+					return s
+				}
+				playerStatsAddr = 0
+			}
+			if time.Since(lastStatsScan) < 10*time.Second {
+				return nil
+			}
+			lastStatsScan = time.Now()
+			if sAddr, s, err := duel.LocatePlayerStats(pr, rd); err == nil {
+				playerStatsAddr = sAddr
+				return s
+			}
+			return nil
+		}
+
 		publishStatus := func(event, msg string) {
-			srv.Publish(&duel.Snapshot{Err: msg})
+			ps := readPlayerStats()
+			srv.Publish(&duel.Snapshot{
+				PlayerStats:     ps,
+				PlayerStatsAddr: playerStatsAddr,
+				Err:             msg,
+			})
 			if msg != lastSummarySig {
 				lastSummarySig = msg
 				debuglog.Info("live", "%s", msg)
-				debuglog.Snapshot(event, map[string]any{"msg": msg})
+				debuglog.Snapshot(event, map[string]any{"msg": msg, "has_player_stats": ps != nil})
 			}
 		}
 
@@ -550,6 +578,7 @@ func runLive() {
 						pr.Close()
 						pr = nil
 						rd = nil
+						playerStatsAddr = 0
 						scanAttempt = 0
 						continue
 					}
@@ -601,6 +630,10 @@ func runLive() {
 				}
 			}
 			snap := eng.ProcessSnapshot(d, caster)
+			if ps := readPlayerStats(); ps != nil {
+				snap.PlayerStats = ps
+				snap.PlayerStatsAddr = playerStatsAddr
+			}
 			sig := fmt.Sprintf("ok|addr=%#x|id=%#x|r=%d|ph=%d(%s)|parts=%d|caster=%#x|preds=%d",
 				addr, d.DuelID, d.Round, d.Phase, d.PhaseName, len(d.Participants), caster, len(snap.Predictions))
 			if sig != lastSummarySig {

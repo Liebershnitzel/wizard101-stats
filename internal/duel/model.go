@@ -321,9 +321,11 @@ type TargetPredict struct {
 
 // Snapshot is what the server pushes.
 type Snapshot struct {
-	Duel        *Duel        `json:"duel,omitempty"`
-	Predictions []Prediction `json:"predictions,omitempty"`
-	Err         string       `json:"err,omitempty"`
+	Duel            *Duel        `json:"duel,omitempty"`
+	PlayerStats     *Stats       `json:"player_stats,omitempty"`
+	PlayerStatsAddr uint64       `json:"player_stats_addr,omitempty"`
+	Predictions     []Prediction `json:"predictions,omitempty"`
+	Err             string       `json:"err,omitempty"`
 }
 
 func (d *Duel) String() string {
