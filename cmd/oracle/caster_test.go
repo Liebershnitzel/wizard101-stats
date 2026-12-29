@@ -32,6 +32,20 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(10)
 }
 
+func TestSingleCardHandsUseNewStatsEvidence(t *testing.T) {
+	var selector wizardSelector
+	card := []duel.Card{{TemplateID: 1}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, Hand: card},
+		{GID: 20, IsPlayer: true, GameStatsAddr: 100},
+	}}
+	selector.choose(d, nil, 0)
+	d.Participants[1].Hand = card
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("new stats match did not correct provisional wizard %d", got)
+	}
+}
+
 func TestProvisionalHandYieldsToMatchingWizard(t *testing.T) {
 	var selector wizardSelector
 	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}

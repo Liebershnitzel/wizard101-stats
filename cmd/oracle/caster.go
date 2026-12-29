@@ -16,7 +16,7 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 	}
 	var candidate, best, prior uint64
 	bestStats := 0
-	bestScore, hands := -1, 0
+	bestScore, multiCardHands, visibleHands := -1, 0, 0
 	for _, p := range d.Participants {
 		if !p.IsPlayer || p.GID == 0 {
 			continue
@@ -31,12 +31,13 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 			}
 		}
 		if visible > 1 {
-			hands++
+			multiCardHands++
 			candidate = p.GID
 		}
 		match := statMatch(p, stats, statsAddr)
 		score := match
 		if visible > 0 {
+			visibleHands++
 			score += 15
 		}
 		if p.GID == s.previous {
@@ -51,12 +52,12 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 	switch {
 	case prior != 0 && prior == s.confirmed:
 		return prior
-	case d.PhaseName == "Planning" && hands == 1:
+	case d.PhaseName == "Planning" && multiCardHands == 1:
 		if candidate == best && bestStats >= 60 {
 			s.confirmed = candidate
 		}
 		best = candidate
-	case hands == 0 && s.previous != 0:
+	case multiCardHands == 0 && s.previous != 0 && (visibleHands < 2 || bestStats == 0):
 		// A partial poll can omit the local participant entirely. Skip it
 		// rather than temporarily relabeling a teammate as the local wizard.
 		return prior
