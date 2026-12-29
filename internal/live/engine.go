@@ -20,6 +20,7 @@ type Engine struct {
 	log         *combatlog.Detector
 	lastPreds   []duel.Prediction
 	preview     attackHistory
+	draws       drawHistory
 	bubble      []duel.Effect
 	bubbleRound int
 	lastHits    map[uint64]string
@@ -71,6 +72,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	if d.DuelID != e.preview.duelID || e.lastHits == nil {
 		e.lastPreds = nil
 		e.preview = attackHistory{duelID: d.DuelID}
+		e.draws = drawHistory{}
 		e.bubble = nil
 		e.lastHits = make(map[uint64]string)
 	}
@@ -163,7 +165,11 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.preview.caster = casterGID
 	}
 	e.lastPreds = preds
-	return &duel.Snapshot{Duel: d, Predictions: preds, LastAttack: e.preview.last, AllyPreviews: e.allyPreviews(d, casterGID)}
+	return &duel.Snapshot{
+		Duel: d, Predictions: preds, LastAttack: e.preview.last,
+		AllyPreviews: e.allyPreviews(d, casterGID),
+		Draws:        e.draws.observe(d, casterGID, e.db),
+	}
 }
 
 // RecordObservation records a manual or replayed infer.Observation into the

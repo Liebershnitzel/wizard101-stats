@@ -447,6 +447,34 @@ main {
 .hand-top { gap: 12px; margin: 0 auto 18px; }
 .hand h2 { font-size: clamp(18px,1.35vw,26px); gap: 8px; }
 .hand h2 svg { color: var(--gold); }
+#draws {
+  max-width: 1340px;
+  margin: -6px auto 16px;
+  color: var(--muted);
+  font-size: 14px;
+}
+#draws div, #draws ol, #draws li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+#draws div + div { margin-top: 6px; }
+#draws strong { color: var(--gold); }
+#draws ol {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  counter-reset: draw;
+}
+#draws li { gap: 4px; color: #f6f0e4; overflow-wrap: anywhere; }
+#draws li::before {
+  counter-increment: draw;
+  content: counter(draw);
+  color: #b2c8ff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 #count, .hover-hint, .touch-hint { font-size: 14px; color: var(--muted); font-weight: 500; }
 .hover-hint b { margin: 0 5px; }
 .touch-hint { display: none; }
@@ -1094,6 +1122,7 @@ legend {
   .turn-sequence { gap: 3px; }
   .hand { padding: 13px 0 0; }
   .hand-top { margin: 0 15px; gap: 8px; }
+  #draws { margin: 10px 15px 0; font-size: 13px; }
   .hand h2 { font-size: 16px; }
   .hover-hint { display: none; }
   .touch-hint, #count { display: inline; font-size: 13px; }

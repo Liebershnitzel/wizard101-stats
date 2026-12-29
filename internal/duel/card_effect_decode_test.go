@@ -314,6 +314,35 @@ func TestReadSpellListDeckEntries(t *testing.T) {
 	}
 }
 
+func TestPlayDeckRequiresIndividualCards(t *testing.T) {
+	b := newMem(testBase, 0x8000)
+	rd := &Reader{R: b.m, CardLay: DefaultCardLayout()}
+	part, deck := testBase+0x200, testBase+0x3000
+	b.u64(part+participantPlayDeckPtr, deck)
+	a, bSpell := testBase+0x1000, testBase+0x1200
+	buildList(b, deck+spellListHead, []uint64{a, bSpell})
+	b.u32(a+deckEntryTemplate, 50)
+	b.u32(a+deckEntryQuantity, 1)
+	b.u32(bSpell+rd.CardLay.TemplateID, 77)
+	if cards := rd.ReadPlayDeck(part); len(cards) != 2 || cards[0].TemplateID != 50 || cards[1].TemplateID != 77 {
+		t.Fatalf("unexpected play deck: %+v", cards)
+	}
+	b.u32(a+deckEntryQuantity, 3)
+	if rd.ReadPlayDeck(part) != nil {
+		t.Fatal("quantity list treated as a draw pile")
+	}
+	b.u32(a+deckEntryQuantity, 1)
+	b.u8(bSpell+rd.CardLay.Cloaked, 1)
+	if rd.ReadPlayDeck(part) != nil {
+		t.Fatal("cloaked card in preview")
+	}
+	b.u8(bSpell+rd.CardLay.Cloaked, 0)
+	b.u64(deck+spellListSize, 3)
+	if rd.ReadPlayDeck(part) != nil {
+		t.Fatal("incomplete list accepted")
+	}
+}
+
 func TestReadHandViaParticipant(t *testing.T) {
 	b := newMem(testBase, 0x8000)
 	lay := DefaultCardLayout()

@@ -778,8 +778,38 @@ function updateTopbar() {
   }
 }
 
+function renderDraws(draws) {
+  const panel = $("draws");
+  const { open_slots: slots = 0, round, received = [], next = [] } = draws || {};
+  const rows = [];
+  function orderedCards(cards) {
+    return `<ol>${cards.map(card => {
+      const name = card.name || `Card #${card.template_id}`;
+      const enchant = card.enchant_name ? ` + ${card.enchant_name}` : "";
+      const source = card.treasure_card || card.sideboard ? " (TC)" : "";
+      return `<li>${spellIcon(name, "", card.icon_url)}${escapeHTML(name + enchant + source)}</li>`;
+    }).join("")}</ol>`;
+  }
+  const open = slots ? `${slots} open slot${slots === 1 ? "" : "s"}` : "";
+  if (next.length) {
+    rows.push(`<div><strong>Next draws · estimate</strong>${open}${orderedCards(next)}</div>`);
+  } else if (slots) {
+    rows.push(`<div><strong>${open}</strong>Next draws unknown</div>`);
+  }
+  if (received.length) {
+    rows.push(`<div><strong>R${Number(round)} · Received</strong>${orderedCards(received)}</div>`);
+  }
+  const html = rows.join("");
+  panel.hidden = !html;
+  if (panel.dataset.rendered !== html) {
+    panel.innerHTML = html;
+    panel.dataset.rendered = html;
+  }
+}
+
 function renderBattle() {
   updateTopbar();
+  renderDraws(liveSnap?.draws);
   const enemiesEl = $("enemies");
   const hitLabelsEl = $("hit-labels");
   const targetSel = $("target");

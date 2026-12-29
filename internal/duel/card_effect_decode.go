@@ -944,11 +944,12 @@ func (rd *Reader) ReadHangingEffects(participantAddr uint64, memberOff uint64, l
 //
 // Both readings are exposed; confidence labels say which is which.
 type HandCard struct {
-	Addr        uint64 `json:"addr"`
-	Index       int    `json:"index"` // insertion order position in the list
-	TemplateID  uint32 `json:"template_id,omitempty"`
-	Enchantment uint32 `json:"enchantment,omitempty"`
-	Quantity    uint32 `json:"quantity,omitempty"`
+	runtimeSpell bool
+	Addr         uint64 `json:"addr"`
+	Index        int    `json:"index"` // insertion order position in the list
+	TemplateID   uint32 `json:"template_id,omitempty"`
+	Enchantment  uint32 `json:"enchantment,omitempty"`
+	Quantity     uint32 `json:"quantity,omitempty"`
 	// Spell-object view (valid only if elements are full Spell instances):
 	SpellTemplateID uint32 `json:"spell_template_id,omitempty"`
 	PipCost         int    `json:"pip_cost,omitempty"`
@@ -1020,6 +1021,7 @@ func (rd *Reader) ReadSpellListAt(objAddr uint64, listOff uint64, lay CardLayout
 			c.Confidence = "high"
 			c.Evidence = "template id nonzero and quantity in [1,100): consistent with deck-entry triple"
 		case c.SpellTemplateID != 0:
+			c.runtimeSpell = true
 			c.TemplateID = c.SpellTemplateID
 			c.Quantity = 1
 			c.Enchantment, _ = proc.U32(rd.R, obj+lay.Enchantment)
@@ -1105,6 +1107,39 @@ func (rd *Reader) ReadParticipantEffects(participantAddr uint64, lay EffectLayou
 // (0x1420b25a0): hand and deck are distinct types sharing the list layout.
 const participantHandPtr = 0x110
 const participantPlayDeckPtr = 0x120
+
+// ReadPlayDeck returns only individual cards in container order. Some clients
+// provide no list, or just quantities by template. Neither implies draw order.
+func (rd *Reader) ReadPlayDeck(participantAddr uint64) []Card {
+	off, ok := rd.Participant.off("m_pPlayDeck")
+	if !ok {
+		off = participantPlayDeckPtr
+	}
+	deck, err := proc.U64(rd.R, participantAddr+off)
+	if err != nil || !isUserPtr(deck) {
+		return nil
+	}
+	count, err := proc.U64(rd.R, deck+spellListSize)
+	if err != nil || count == 0 || count > 128 {
+		return nil
+	}
+	entries, meta := rd.ReadSpellList(deck, rd.CardLay)
+	if len(meta.Warnings) != 0 || uint64(len(entries)) != count {
+		return nil
+	}
+	cards := make([]Card, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Quantity != 1 || entry.TemplateID == 0 || entry.Confidence == "low" {
+			return nil
+		}
+		// Only runtime Spell objects carry these flags, beyond the compact triple.
+		if entry.runtimeSpell && (entry.Cloaked || entry.TreasureCard || entry.SideBoard) {
+			return nil
+		}
+		cards = append(cards, Card{TemplateID: uint64(entry.TemplateID), EnchantID: uint64(entry.Enchantment)})
+	}
+	return cards
+}
 
 // ReadSpellList reads the SpellList container at +0x78.
 func (rd *Reader) ReadSpellList(objAddr uint64, lay CardLayout) ([]HandCard, DecodeMeta) {

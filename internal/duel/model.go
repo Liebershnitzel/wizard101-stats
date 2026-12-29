@@ -274,6 +274,7 @@ type Participant struct {
 	Effects            []Effect            `json:"effects"`
 	ActiveDOTs         []ActiveOverTime    `json:"active_dots,omitempty"`
 	Hand               []Card              `json:"hand,omitempty"`
+	PlayDeck           []Card              `json:"-"` // Local candidate list only. Its order needs verification.
 	MaxHandSize        int                 `json:"max_hand_size"`
 	Stunned            bool                `json:"stunned"`
 	Untargetable       bool                `json:"untargetable"`
@@ -350,6 +351,7 @@ type TargetPredict struct {
 
 // Snapshot is what the server pushes.
 type Snapshot struct {
+	Draws           *DrawPreview   `json:"draws,omitempty"`
 	AllyPreviews    []AllyPreview  `json:"ally_previews,omitempty"`
 	LastAttack      *AttackPreview `json:"last_attack,omitempty"`
 	Duel            *Duel          `json:"duel,omitempty"`
@@ -358,6 +360,14 @@ type Snapshot struct {
 	PlayerStatsAddr uint64         `json:"player_stats_addr,omitempty"`
 	Predictions     []Prediction   `json:"predictions,omitempty"`
 	Err             string         `json:"err,omitempty"`
+}
+
+// DrawPreview keeps observed arrivals separate from estimates for the next refill.
+type DrawPreview struct {
+	OpenSlots int    `json:"open_slots"`
+	Round     int    `json:"round,omitempty"`
+	Received  []Card `json:"received,omitempty"`
+	Next      []Card `json:"next,omitempty"`
 }
 
 // AllyPreview is a what-if forecast, kept separate from the actual hand.

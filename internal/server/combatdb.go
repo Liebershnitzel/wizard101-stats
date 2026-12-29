@@ -728,6 +728,10 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 				}
 			}
 		}
+		if draws, ok := doc["draws"].(map[string]any); ok {
+			collect(draws["received"])
+			collect(draws["next"])
+		}
 		if predictions, ok := doc["predictions"].([]any); ok {
 			for _, item := range predictions {
 				pred, ok := item.(map[string]any)
