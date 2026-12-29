@@ -579,6 +579,26 @@ function effectMarkup(effects, maxChips = 10, highlightSchool = "") {
   }).join("")}${visible.length > maxChips ? `<span class="mod-chip mod-more">+${visible.length - maxChips}</span>` : ""}</div>`;
 }
 
+// Use the browser's top layer so a scrollable nameplate cannot clip ticks.
+function updateTickTip(event) {
+  const badge = event.target.closest?.(".dot-badge");
+  const tip = badge?.querySelector(".dot-tip");
+  if (!tip?.showPopover || badge.contains(event.relatedTarget)) return;
+  if (event.type === "pointerout" || event.type === "focusout") {
+    if (!badge.matches(":hover, :focus-within")) tip.hidePopover();
+    return;
+  }
+  tip.showPopover();
+  const rect = badge.getBoundingClientRect();
+  tip.style.left = Math.max(6, Math.min(rect.left, innerWidth - tip.offsetWidth - 6)) + "px";
+  const below = rect.bottom + 6;
+  tip.style.top = (below + tip.offsetHeight <= innerHeight
+    ? below : Math.max(6, rect.top - tip.offsetHeight - 6)) + "px";
+}
+for (const type of ["pointerover", "pointerout", "focusin", "focusout"]) {
+  document.addEventListener(type, updateTickTip);
+}
+
 function activeDotMarkup(dots) {
   if (!Array.isArray(dots) || !dots.length) return "";
   return `<div class="dot-strip">${dots.map(dot => {
@@ -600,7 +620,7 @@ function activeDotMarkup(dots) {
         : `${int(dot.remaining_hp)} HP left after DoT`;
     return `<span class="dot-badge ${cls}" tabindex="0">
       <span class="dot-pill">${spellIcon(dot.name)}${dot.is_heal ? "HoT" : "DoT"} ${sign}${int(dot.total_remaining)} &middot; ${dot.rounds_left}t${koTag}</span>
-      <span class="dot-tip" role="tooltip">
+      <span class="dot-tip" role="tooltip" popover="manual">
         <span class="dot-tip-head"><strong>${escapeHTML(dot.name)}</strong><span>${dot.rounds_left} round${dot.rounds_left === 1 ? "" : "s"} left</span></span>
         <span class="dot-tip-total">Total remaining: <b>${sign}${int(dot.total_remaining)}</b></span>
         <span class="dot-tip-ticks">${ticksHTML}</span>

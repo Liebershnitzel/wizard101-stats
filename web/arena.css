@@ -1915,6 +1915,16 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 .dot-badge:focus-within .dot-tip {
   display: block;
 }
+@supports selector(:popover-open) {
+  .dot-badge .dot-tip[popover]:not(:popover-open) { display: none; }
+  .dot-tip:popover-open {
+    display: block;
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-width: calc(100vw - 12px);
+  }
+}
 .dot-tip-head {
   display: flex;
   justify-content: space-between;
