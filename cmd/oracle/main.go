@@ -16,12 +16,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
 
 	"wizoracle/internal/combat"
 	"wizoracle/internal/combatdb"
+	"wizoracle/internal/debuglog"
 	"wizoracle/internal/duel"
 	"wizoracle/internal/infer"
 	"wizoracle/internal/live"
@@ -49,6 +51,7 @@ var (
 	poll      = flag.Duration("poll", 400*time.Millisecond, "state poll interval")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
+	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
 )
 
 // attachCombatDB loads the mined spell database into the dashboard server
@@ -74,6 +77,15 @@ func attachCombatDB(srv *server.Server) {
 
 func main() {
 	flag.Parse()
+	if sess, err := debuglog.Init(*logDir, "oracle"); err != nil {
+		fmt.Fprintf(os.Stderr, "oracle: warning: failed to init logs in %q: %v\n", *logDir, err)
+	} else if sess != nil {
+		defer sess.Close()
+		cwd, _ := os.Getwd()
+		debuglog.Info("boot", "oracle starting: os=%s arch=%s pid=%d cwd=%q args=%v",
+			runtime.GOOS, runtime.GOARCH, os.Getpid(), cwd, os.Args[1:])
+		debuglog.Info("boot", "logs folder: %s (latest.log, latest-locate.log, latest-snapshots.jsonl, latest-http.log)", sess.Dir)
+	}
 	switch {
 	case *demo, *demoLive:
 		runDemo()
@@ -86,17 +98,56 @@ func main() {
 	}
 }
 
-func loadSchema() *schema.Schema {
-	if *exePath == "" {
-		fatal("-exe required: path to WizardGraphicalClient.exe")
+func resolveExePath(procExe string) string {
+	candidates := []string{
+		*exePath,
+		os.Getenv("WIZARD101_EXE"),
+		procExe,
+		`C:\ProgramData\KingsIsle Entertainment\Wizard101\Bin\WizardGraphicalClient.exe`,
+		`C:\Program Files (x86)\Steam\steamapps\common\Wizard101\Bin\WizardGraphicalClient.exe`,
+		`C:\Program Files\KingsIsle Entertainment\Wizard101\Bin\WizardGraphicalClient.exe`,
 	}
-	img, err := pe.Open(*exePath)
+	for _, c := range candidates {
+		if c == "" {
+			continue
+		}
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			debuglog.Info("schema", "resolved WizardGraphicalClient.exe -> %q", c)
+			return c
+		}
+	}
+	return ""
+}
+
+func loadSchemaFrom(path string) (*schema.Schema, error) {
+	if path == "" {
+		return nil, fmt.Errorf("WizardGraphicalClient.exe not found (pass -exe or start Wizard101)")
+	}
+	t0 := time.Now()
+	debuglog.Info("schema", "opening PE exe=%q", path)
+	img, err := pe.Open(path)
 	if err != nil {
-		fatal("open exe: %v", err)
+		return nil, fmt.Errorf("open exe %q: %w", path, err)
 	}
+	debuglog.Info("schema", "PE opened: imageBase=%#x sections=%d", img.ImageBase, len(img.Sections))
 	sch, err := schema.Harvest(img)
 	if err != nil {
-		fatal("harvest: %v", err)
+		return nil, fmt.Errorf("harvest %q: %w", path, err)
+	}
+	fieldTotal := 0
+	for _, c := range sch.Classes {
+		fieldTotal += len(c.Fields)
+	}
+	debuglog.Info("schema", "harvest complete in %s: classes=%d fields=%d sites=%d registrar=%#x",
+		time.Since(t0).Round(time.Millisecond), len(sch.Classes), fieldTotal, sch.Sites, sch.Registrar)
+	return sch, nil
+}
+
+func loadSchema() *schema.Schema {
+	path := resolveExePath("")
+	sch, err := loadSchemaFrom(path)
+	if err != nil {
+		fatal("%v", err)
 	}
 	return sch
 }
@@ -390,24 +441,14 @@ func runLiveStatsAudit(sch *schema.Schema) {
 }
 
 func runLive() {
-	sch := loadSchema()
-	pr := attachConfiguredProcess()
-	defer pr.Close()
-	fmt.Printf("attached: base=%#x\n", pr.ImageBase())
-
-	rd, err := duel.NewReader(pr, sch)
-	if err != nil {
-		fatal("reader: %v", err)
-	}
-
 	pinned := false
-	var addr uint64
+	var fixedAddr uint64
 	if *duelAddr != "" {
-		if _, err := fmt.Sscanf(*duelAddr, "%x", &addr); err != nil {
+		if _, err := fmt.Sscanf(*duelAddr, "%x", &fixedAddr); err != nil {
 			fatal("bad -dueladdr %q", *duelAddr)
 		}
 		pinned = true
-		fmt.Printf("duel pinned @ %#x\n", addr)
+		debuglog.Info("live", "duel pinned @ %#x", fixedAddr)
 	}
 
 	srv := server.New(*listen)
@@ -415,38 +456,134 @@ func runLive() {
 	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
 
 	go func() {
+		var (
+			sch            *schema.Schema
+			schPath        string
+			pr             *proc.ProcessReader
+			rd             *duel.Reader
+			addr           = fixedAddr
+			scanAttempt    int
+			pollCount      int
+			lastSummarySig string
+		)
+		defer func() {
+			if pr != nil {
+				pr.Close()
+			}
+		}()
+
+		publishStatus := func(event, msg string) {
+			srv.Publish(&duel.Snapshot{Err: msg})
+			if msg != lastSummarySig {
+				lastSummarySig = msg
+				debuglog.Info("live", "%s", msg)
+				debuglog.Snapshot(event, map[string]any{"msg": msg})
+			}
+		}
+
 		for {
+			// Step 1: auto-wait for WizardGraphicalClient.exe and attach read-only.
+			if pr == nil {
+				var (
+					pid uint32
+					err error
+				)
+				if *pidFlag != "" {
+					if _, e := fmt.Sscanf(*pidFlag, "%d", &pid); e != nil || pid == 0 {
+						pid, err = proc.FindPID(*pidFlag)
+					}
+				} else {
+					pid, err = proc.FindPID(*procName)
+				}
+				if err != nil {
+					publishStatus("waiting_game", fmt.Sprintf("Waiting for Wizard101 (%s)", *procName))
+					time.Sleep(2 * time.Second)
+					continue
+				}
+				pr, err = proc.Attach(pid)
+				if err != nil {
+					publishStatus("attach_error", fmt.Sprintf("Attach failed for pid %d (try Run as Administrator): %v", pid, err))
+					time.Sleep(3 * time.Second)
+					continue
+				}
+				lo, hi := pr.Bounds()
+				debuglog.Info("live", "attached pid=%d exe=%q base=%#x bounds=[%#x..%#x]", pid, pr.ExePath(), pr.ImageBase(), lo, hi)
+
+				// Step 2: harvest schema automatically from running process or standard paths.
+				exe := resolveExePath(pr.ExePath())
+				if sch == nil || (exe != "" && exe != schPath) {
+					loaded, serr := loadSchemaFrom(exe)
+					if serr != nil {
+						publishStatus("schema_error", fmt.Sprintf("Schema load failed: %v", serr))
+						pr.Close()
+						pr = nil
+						time.Sleep(3 * time.Second)
+						continue
+					}
+					sch = loaded
+					schPath = exe
+				}
+				rd, err = duel.NewReader(pr, sch)
+				if err != nil {
+					publishStatus("reader_error", fmt.Sprintf("Reader init failed: %v", err))
+					pr.Close()
+					pr = nil
+					time.Sleep(3 * time.Second)
+					continue
+				}
+				publishStatus("attached", "Waiting for live duel")
+			}
+
+			// Step 3: locate an active duel object.
 			if addr == 0 {
-				srv.Publish(&duel.Snapshot{Err: "no active duel (waiting for battle...)"})
+				scanAttempt++
+				debuglog.Debug("live", "LocateDuel attempt #%d…", scanAttempt)
 				found, locErr := duel.LocateDuel(pr, rd)
 				if locErr != nil {
+					// Verify game process is still alive.
+					if _, e := proc.U32(pr, pr.ImageBase()); e != nil {
+						debuglog.Warn("live", "lost process connection (%v) — detaching and waiting for Wizard101", e)
+						pr.Close()
+						pr = nil
+						rd = nil
+						scanAttempt = 0
+						continue
+					}
+					publishStatus("locate_miss", fmt.Sprintf("Waiting for live duel (scan #%d)", scanAttempt))
 					time.Sleep(2 * time.Second)
 					continue
 				}
 				addr = found
-				fmt.Printf("duel @ %#x\n", addr)
+				debuglog.Info("live", "locked onto duel @ %#x (attempt #%d)", addr, scanAttempt)
 			}
 
-			if !pinned && !rd.ValidateDuelCandidate(addr).Valid {
-				fmt.Printf("duel @ %#x ended or invalidated; waiting for next battle\n", addr)
-				addr = 0
-				continue
-			}
-
-			d, readErr := rd.ReadDuel(addr)
-			if readErr != nil {
-				if !pinned {
-					fmt.Printf("duel @ %#x unreadable (%v); waiting for next battle\n", addr, readErr)
+			if !pinned {
+				rep := rd.ValidateDuelCandidate(addr)
+				if !rep.Valid {
+					debuglog.Warn("live", "duel @ %#x invalidated (%s); waiting for next battle", addr, rep.Rejection)
 					addr = 0
+					publishStatus("duel_invalidated", "Waiting for live duel")
 					continue
 				}
-				srv.Publish(&duel.Snapshot{Err: readErr.Error()})
+			}
+
+			pollCount++
+			d, readErr := rd.ReadDuel(addr)
+			if readErr != nil {
+				debuglog.Warn("live.poll", "ReadDuel @ %#x failed: %v", addr, readErr)
+				if !pinned {
+					addr = 0
+					publishStatus("read_error", "Waiting for live duel")
+					continue
+				}
+				publishStatus("read_error", readErr.Error())
 				time.Sleep(*poll)
 				continue
 			}
 			if !pinned && d.Phase == 7 {
-				fmt.Printf("duel @ %#x ended (phase=Ended); waiting for next battle\n", addr)
+				debuglog.Info("live", "duel @ %#x ended (phase=Ended); waiting for next battle", addr)
 				addr = 0
+				publishStatus("duel_ended", "Waiting for live duel")
 				continue
 			}
 
@@ -459,10 +596,33 @@ func runLive() {
 					}
 				}
 			}
-			srv.Publish(eng.ProcessSnapshot(d, caster))
+			snap := eng.ProcessSnapshot(d, caster)
+			sig := fmt.Sprintf("ok|addr=%#x|id=%#x|r=%d|ph=%d(%s)|parts=%d|caster=%#x|preds=%d",
+				addr, d.DuelID, d.Round, d.Phase, d.PhaseName, len(d.Participants), caster, len(snap.Predictions))
+			if sig != lastSummarySig {
+				lastSummarySig = sig
+				debuglog.Info("live.poll", "poll #%d state changed: %s", pollCount, sig)
+				for idx, p := range d.Participants {
+					debuglog.Debug("live.poll", "  part[%d] addr=%#x gid=%#x team=%d player=%v monster=%v minion=%v school=%d hp=%d/%d pips=(n=%d p=%d s=%d) effects=%d hand=%d statDmg=%.1f statRes=%.1f statPrc=%.1f",
+						idx, p.Addr, p.GID, p.TeamID, p.IsPlayer, p.IsMonster, p.IsMinion, p.SchoolID,
+						p.HP, p.MaxHP, p.Pips.Normal, p.Pips.Power, p.Pips.Shadow, len(p.Effects), len(p.Hand),
+						p.Stats.StatDamage, p.Stats.StatResist, p.Stats.StatPierce)
+					if p.IsPlayer && len(p.Hand) > 0 {
+						var ids []string
+						for _, c := range p.Hand {
+							ids = append(ids, fmt.Sprintf("#%d(%s,enc=%d,pips=%d)", c.TemplateID, c.Name, c.EnchantID, c.PipCost))
+						}
+						debuglog.Debug("live.poll", "  player hand (%d): %s", len(p.Hand), strings.Join(ids, ", "))
+					}
+				}
+				debuglog.Snapshot("duel_change", snap)
+			}
+			srv.Publish(snap)
 			time.Sleep(*poll)
 		}
 	}()
+
+	fmt.Printf("Duel Oracle ready — open http://%s in your browser (press Ctrl+C to quit).\n", *listen)
 	if err := srv.Run(); err != nil {
 		fatal("server: %v", err)
 	}
@@ -629,6 +789,10 @@ func runDemoLive() {
 }
 
 func fatal(format string, args ...any) {
+	debuglog.Error("fatal", format, args...)
+	if s := debuglog.Current(); s != nil {
+		s.Close()
+	}
 	fmt.Fprintf(os.Stderr, "oracle: "+format+"\n", args...)
 	os.Exit(1)
 }

@@ -223,12 +223,29 @@ const standaloneBattle = {
 };
 
 let liveSnap = null;
-let waitingMsg = "";
+let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
+let lastClientLog = "";
 let selectedTargetId = "nightshade";
 let pinnedCardKey = "helephant";
 let previewCardKey = null;
 let view = "math";
 const dialog = $("dialog");
+
+function isWaitingForLive() {
+  return engineTransport && !isLiveMode();
+}
+
+function reportClient(event, detail) {
+  if (!engineTransport) return;
+  const key = `${event}|${detail || ""}`;
+  if (key === lastClientLog) return;
+  lastClientLog = key;
+  fetch("/api/debug/client", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ event, detail, ts: new Date().toISOString() }),
+  }).catch(() => {});
+}
 
 // Standalone /api/forecast response cache.
 const engineCache = new Map();
@@ -485,6 +502,7 @@ function activeCard() {
     const key = previewCardKey ?? pinnedCardKey;
     return cards.find(c => c.key === key) || cards[0] || null;
   }
+  if (isWaitingForLive()) return null;
   const key = previewCardKey ?? pinnedCardKey;
   return standaloneBattle.hand.find(c => c.id === key) || standaloneBattle.hand[0];
 }
@@ -504,9 +522,11 @@ function updateTopbar() {
     statusEl.hidden = false;
     dotEl.className = "status-dot live";
     txtEl.textContent = parts.length ? parts.join(" · ") : "Live duel";
-  } else if (waitingMsg) {
-    titleEl.textContent = standaloneBattle.enemies[0]?.name || "Practice Duel";
-    const humanMsg = /^no data yet$/i.test(waitingMsg.trim()) ? "Waiting for live duel" : waitingMsg;
+  } else if (isWaitingForLive()) {
+    titleEl.textContent = "Standing by";
+    const humanMsg = !waitingMsg || /^no data yet$/i.test(waitingMsg.trim())
+      ? "Waiting for live duel"
+      : waitingMsg;
     statusEl.hidden = false;
     dotEl.className = "status-dot waiting";
     txtEl.textContent = humanMsg;
@@ -521,6 +541,44 @@ function renderBattle() {
   const enemiesEl = $("enemies");
   const hitLabelsEl = $("hit-labels");
   const targetSel = $("target");
+  const casterEl = document.querySelector(".actor.caster");
+  const playerPlate = $("player");
+  const orderEl = $("order");
+  let waitBanner = $("stage-waiting");
+
+  if (isWaitingForLive()) {
+    if (casterEl) casterEl.hidden = true;
+    if (playerPlate) { playerPlate.hidden = true; playerPlate.innerHTML = ""; }
+    if (orderEl) { orderEl.hidden = true; orderEl.innerHTML = ""; }
+    enemiesEl.innerHTML = "";
+    hitLabelsEl.innerHTML = "";
+    targetSel.innerHTML = `<option value="">No target</option>`;
+    if (!waitBanner) {
+      waitBanner = document.createElement("div");
+      waitBanner.id = "stage-waiting";
+      waitBanner.className = "stage-waiting";
+      document.querySelector(".stage")?.append(waitBanner);
+    }
+    const humanMsg = !waitingMsg || /^no data yet$/i.test(waitingMsg.trim())
+      ? "Waiting for a live battle"
+      : waitingMsg;
+    waitBanner.hidden = false;
+    waitBanner.innerHTML = `<strong>${escapeHTML(humanMsg)}</strong>
+      <p>Enter a battle in Wizard101 to mirror your live hand and stats.</p>`;
+    $("count").textContent = "0 cards";
+    $("spells").innerHTML = `<div class="hand-empty">No cards &mdash; your live deck appears here once you enter a battle.</div>`;
+    $("inspect").innerHTML = "";
+    $("forecast").innerHTML = `<p class="stamp">Standing by</p>
+      <div class="unsupported-box">No active duel yet.</div>`;
+    $("results").innerHTML = `<p class="footnote">Battle math and inferred enemy stats appear automatically once a live duel starts.</p>`;
+    reportClient("waiting", humanMsg);
+    return;
+  }
+
+  if (waitBanner) waitBanner.hidden = true;
+  if (casterEl) casterEl.hidden = false;
+  if (playerPlate) playerPlate.hidden = false;
+  if (orderEl) orderEl.hidden = false;
 
   if (isLiveMode()) {
     const { player, enemies, allies, cards } = liveContext();
@@ -562,8 +620,8 @@ function renderBattle() {
     // Render hand cards.
     if (!cards.some(c => c.key === pinnedCardKey) && cards.length) pinnedCardKey = cards[0].key;
     const ready = cards.filter(c => livePipTotal(player, c.school) >= c.cost).length;
-    $("count").textContent = `${ready} of ${cards.length} ready`;
-    $("spells").innerHTML = cards.map((c, idx) => {
+    $("count").textContent = cards.length ? `${ready} of ${cards.length} ready` : "0 cards";
+    $("spells").innerHTML = cards.length ? cards.map((c, idx) => {
       const short = Math.max(0, c.cost - livePipTotal(player, c.school));
       if (c.artPath) {
         const badge = c.enchanted ? `<span class="card-badge">Ench</span>` : "";
@@ -572,7 +630,8 @@ function renderBattle() {
       }
       return `<button class="spell synth-card ${short ? "unready" : ""}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
         aria-label="${escapeHTML(c.name)}">${synthCardInner(c)}</button>`;
-    }).join("");
+    }).join("") : `<div class="hand-empty">In battle &mdash; no cards decoded in hand yet.</div>`;
+    reportClient("duel", `round=${liveSnap.duel.round} parts=${liveSnap.duel.participants.length} hand=${cards.length}`);
   } else {
     const { wizard, enemies, hand } = standaloneBattle;
     const casterImg = document.querySelector(".actor.caster img");
@@ -852,6 +911,7 @@ function renderLiveAnalysis(card, ctx) {
 }
 
 function updatePreview() {
+  if (isWaitingForLive()) return;
   const card = activeCard();
   for (const btn of $("spells").children) {
     btn.classList.toggle("preview", card && btn.dataset.card === (isLiveMode() ? card.key : card.id));
@@ -1080,9 +1140,20 @@ function applySnapshot(snap) {
     waitingMsg = "";
     renderBattle();
   } else if (snap.err) {
+    const wasLive = liveSnap !== null;
     liveSnap = null;
     waitingMsg = snap.err;
-    updateTopbar();
+    if (wasLive || $("spells").querySelector(".spell") || !$("stage-waiting")) {
+      renderBattle();
+    } else {
+      updateTopbar();
+      const banner = $("stage-waiting");
+      if (banner) {
+        const humanMsg = /^no data yet$/i.test(waitingMsg.trim()) ? "Waiting for a live battle" : waitingMsg;
+        banner.querySelector("strong").textContent = humanMsg;
+      }
+      reportClient("waiting", waitingMsg);
+    }
   }
 }
 
@@ -1094,9 +1165,11 @@ function startLiveStream() {
     .catch(() => {});
   if (typeof EventSource === "function") {
     const es = new EventSource("/events");
+    es.onopen = () => reportClient("sse_open", "connected");
     es.onmessage = ev => {
-      try { applySnapshot(JSON.parse(ev.data)); } catch {}
+      try { applySnapshot(JSON.parse(ev.data)); } catch (e) { reportClient("sse_parse_error", String(e)); }
     };
+    es.onerror = () => reportClient("sse_error", `readyState=${es.readyState}`);
   }
 }
 

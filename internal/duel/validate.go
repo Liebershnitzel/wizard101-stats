@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
+	"wizoracle/internal/debuglog"
 	"wizoracle/internal/proc"
 )
 
@@ -339,6 +341,7 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 	}
 	regs, err := pr.CommittedRegions()
 	if err != nil {
+		debuglog.Error("duel.locate", "CommittedRegions failed: %v", err)
 		return nil, err
 	}
 	roundOff := int(rd.duelOff("m_roundNum", 0xc0))
@@ -349,15 +352,33 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 	if sdOff+4 > minSpan {
 		minSpan = sdOff + 4
 	}
-	var out []CandidateReport
+	debuglog.Locate("=== LocateDuelCandidates start: regions=%d roundOff=+%#x phaseOff=+%#x pvpOff=+%#x sdOff=+%#x ===",
+		len(regs), roundOff, phaseOff, pvpOff, sdOff)
+
+	var (
+		out            []CandidateReport
+		skippedLarge   int
+		readErrors     int
+		bytesScanned   uint64
+		prefilterHits  int
+		nearMissLogged int
+		rejectHist     = map[string]int{}
+	)
 	for _, reg := range regs {
 		if reg.Size > 64<<20 {
+			skippedLarge++
+			debuglog.Locate("skip large region base=%#x size=%#x (%.1f MB)", reg.Base, reg.Size, float64(reg.Size)/(1024*1024))
 			continue
 		}
 		mem, err := pr.ReadRegion(reg)
 		if err != nil {
+			readErrors++
+			if readErrors <= 20 {
+				debuglog.Locate("read error region base=%#x size=%#x: %v", reg.Base, reg.Size, err)
+			}
 			continue
 		}
+		bytesScanned += uint64(len(mem))
 		for i := 0; i+minSpan <= len(mem); i += 8 {
 			phase := u32at(mem, i+phaseOff)
 			if phase > 6 {
@@ -374,11 +395,24 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 			if !saneFloat(sd, 0.05, 20.0, true) {
 				continue
 			}
+			prefilterHits++
 			obj := reg.Base + uint64(i)
 			rep := rd.ValidateDuelCandidate(obj)
 			if !rep.Valid {
+				bucket := rep.Rejection
+				if idx := strings.IndexAny(bucket, ":=0123456789"); idx > 0 {
+					bucket = strings.TrimSpace(bucket[:idx])
+				}
+				rejectHist[bucket]++
+				if rep.ParticipantCount >= 1 && nearMissLogged < 30 {
+					nearMissLogged++
+					debuglog.Locate("NEAR-MISS obj=%#x round=%d phase=%d(%s) duelID=%#x parts=%d teams=%d player=%v checks=%v REJECT=%q",
+						rep.Addr, rep.Round, rep.Phase, rep.PhaseName, rep.DuelID, rep.ParticipantCount, rep.TeamCount, rep.HasPlayer, rep.Checks, rep.Rejection)
+				}
 				continue
 			}
+			debuglog.Locate("VALID obj=%#x score=%d round=%d phase=%d(%s) duelID=%#x parts=%d teams=%d player=%v gamestats=%v checks=%v",
+				rep.Addr, rep.Score, rep.Round, rep.Phase, rep.PhaseName, rep.DuelID, rep.ParticipantCount, rep.TeamCount, rep.HasPlayer, rep.HasValidGameStats, rep.Checks)
 			out = append(out, rep)
 		}
 	}
@@ -390,6 +424,37 @@ func LocateDuelCandidates(pr *proc.ProcessReader, rd *Reader, maxResults int) ([
 	})
 	if len(out) > maxResults {
 		out = out[:maxResults]
+	}
+
+	// Log summary + top rejection reasons to locate log.
+	type kv struct {
+		k string
+		v int
+	}
+	var reasons []kv
+	for k, v := range rejectHist {
+		reasons = append(reasons, kv{k, v})
+	}
+	sort.Slice(reasons, func(i, j int) bool { return reasons[i].v > reasons[j].v })
+	var topReasons []string
+	for i, r := range reasons {
+		if i >= 12 {
+			break
+		}
+		topReasons = append(topReasons, fmt.Sprintf("%s=%d", r.k, r.v))
+	}
+	debuglog.Locate("scan summary: scanned=%.1fMB regions=%d skippedLarge=%d readErr=%d prefilterHits=%d valid=%d topRejects=[%s]",
+		float64(bytesScanned)/(1024*1024), len(regs), skippedLarge, readErrors, prefilterHits, len(out), strings.Join(topReasons, ", "))
+	if len(out) > 0 {
+		best := out[0]
+		debuglog.Info("duel.locate", "found %d valid duel(s); best=%#x score=%d round=%d phase=%s parts=%d teams=%d player=%v",
+			len(out), best.Addr, best.Score, best.Round, best.PhaseName, best.ParticipantCount, best.TeamCount, best.HasPlayer)
+		if dump, err := proc.ReadBytes(rd.R, best.Addr, 0x100); err == nil {
+			debuglog.Locate("hex dump of best duel @%#x:\n%s", best.Addr, debuglog.HexDump(best.Addr, dump))
+		}
+	} else {
+		debuglog.Debug("duel.locate", "no valid duel found (scanned=%.1fMB prefilterHits=%d topRejects=[%s])",
+			float64(bytesScanned)/(1024*1024), prefilterHits, strings.Join(topReasons, ", "))
 	}
 	return out, nil
 }

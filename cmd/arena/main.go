@@ -6,13 +6,19 @@ import (
 	"fmt"
 	"log"
 
+	"wizoracle/internal/debuglog"
 	"wizoracle/internal/server"
 )
 
 func main() {
 	port := flag.Int("port", 7357, "local dashboard port")
 	combatdbPath := flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then ./combatdb.json.gz, ./.cache/combatdb.json.gz, exe-dir and user-cache variants)")
+	logDir := flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
 	flag.Parse()
+	if sess, err := debuglog.Init(*logDir, "arena"); err == nil && sess != nil {
+		defer sess.Close()
+		debuglog.Info("boot", "arena starting on port %d (logs: %s)", *port, sess.Dir)
+	}
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	fmt.Println("Duel Oracle - practice arena: press Ctrl+C to quit.")
 

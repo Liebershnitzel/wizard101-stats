@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 
+	"wizoracle/internal/debuglog"
 	"wizoracle/internal/proc"
 	"wizoracle/internal/schema"
 )
@@ -40,28 +41,54 @@ func NewReader(r proc.Reader, sch *schema.Schema) (*Reader, error) {
 		EffectLay: DefaultEffectLayout(),
 		CardLay:   DefaultCardLayout(),
 	}
-	resolve := func(desc uint64, signature ...string) Layout {
+	resolve := func(label string, desc uint64, signature ...string) Layout {
 		l := Layout{}
 		if sch == nil {
 			return l
 		}
 		c, ok := sch.ClassForDesc(desc)
+		usedFallback := false
 		if !ok && len(signature) > 0 {
 			if found := sch.FindClassByFields(signature...); len(found) > 0 {
 				c = found[0]
 				ok = true
+				usedFallback = true
 			}
 		}
 		if ok {
 			for n, f := range c.Fields {
 				l[n] = FieldOff{Off: f.Offset, Tag: f.Tag}
 			}
+			if usedFallback {
+				debuglog.Warn("duel.schema", "%s descriptor %#x shifted; resolved via field signature %v -> desc=%#x (%d fields)",
+					label, desc, signature, c.Desc, len(l))
+			} else {
+				debuglog.Info("duel.schema", "%s resolved by descriptor %#x (%d fields)", label, desc, len(l))
+			}
+		} else {
+			debuglog.Error("duel.schema", "%s layout unresolved (desc=%#x sig=%v)", label, desc, signature)
 		}
 		return l
 	}
-	rd.Duel = resolve(DuelDesc, "m_flatParticipantList", "m_roundNum")
-	rd.Participant = resolve(ParticipantDesc, "m_playerHealth", "m_maxPlayerHealth", "m_hangingEffects")
-	rd.Stats = resolve(StatBlockDesc, "m_dmgBonusPercent", "m_dmgBonusPercentAll")
+	if sch != nil {
+		debuglog.Info("duel.schema", "NewReader: schema has %d classes, %d sites, registrar=%#x", len(sch.Classes), sch.Sites, sch.Registrar)
+	}
+	rd.Duel = resolve("Duel", DuelDesc, "m_flatParticipantList", "m_roundNum")
+	rd.Participant = resolve("CombatParticipant", ParticipantDesc, "m_playerHealth", "m_maxPlayerHealth", "m_hangingEffects")
+	rd.Stats = resolve("WizGameStats", StatBlockDesc, "m_dmgBonusPercent", "m_dmgBonusPercentAll")
+	logOffsets := func(label string, l Layout, names ...string) {
+		var parts []string
+		for _, n := range names {
+			if o, ok := l.off(n); ok {
+				parts = append(parts, fmt.Sprintf("%s=+%#x", n, o))
+			} else {
+				parts = append(parts, fmt.Sprintf("%s=MISSING", n))
+			}
+		}
+		debuglog.Debug("duel.schema", "%s offsets: %v", label, parts)
+	}
+	logOffsets("Duel", rd.Duel, "m_duelID.m_full", "m_flatParticipantList", "m_combatResolver", "m_roundNum", "m_duelPhase", "m_bPVP", "m_bBattleground", "m_bRaid", "m_planningTimer", "m_scalarDamage", "m_scalarPierce", "m_damageLimit", "m_resistLimit")
+	logOffsets("CombatParticipant", rd.Participant, "m_ownerID.m_full", "m_templateID.m_full", "m_isPlayer", "m_teamID", "m_primaryMagicSchoolID", "m_pipCount", "m_playerHealth", "m_maxPlayerHealth", "m_maxHandSize", "m_pHand", "m_pGameStats", "m_hangingEffects", "m_statDamage", "m_statResist", "m_statPierce")
 	if len(rd.Duel) == 0 || len(rd.Participant) == 0 {
 		return nil, errors.New("core duel layouts not in schema")
 	}

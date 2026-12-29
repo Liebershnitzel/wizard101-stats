@@ -1395,3 +1395,40 @@ dialog.wide { width: min(760px, 95vw); }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Live waiting state (no cards shown until in battle) */
+.stage-waiting {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 24px;
+  pointer-events: none;
+}
+.stage-waiting strong {
+  font-family: var(--title);
+  font-size: clamp(20px, 2vw, 28px);
+  color: var(--champagne);
+  text-shadow: 0 2px 8px #09061a;
+}
+.stage-waiting p {
+  font-size: 15px;
+  color: #dcdff0;
+  max-width: 440px;
+  text-shadow: 0 1px 4px #09061a;
+}
+.hand-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}

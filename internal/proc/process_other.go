@@ -26,6 +26,9 @@ func (pr *ProcessReader) ReadAt(va uint64, buf []byte) error {
 // ImageBase returns the stub base.
 func (pr *ProcessReader) ImageBase() uint64 { return pr.Base }
 
+// ExePath returns the empty string on non-Windows platforms.
+func (pr *ProcessReader) ExePath() string { return "" }
+
 // Bounds returns the stub bounds.
 func (pr *ProcessReader) Bounds() (uint64, uint64) { return pr.Base, pr.Base }
 

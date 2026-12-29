@@ -4,11 +4,13 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 	"time"
 
 	"wizoracle/internal/combatlog"
+	"wizoracle/internal/debuglog"
 	"wizoracle/internal/duel"
 	"wizoracle/internal/infer"
 	"wizoracle/internal/spelldb"
@@ -21,6 +23,11 @@ type Server struct {
 	last []byte
 	subs map[chan []byte]struct{}
 	addr string
+
+	pubCount   uint64
+	lastPubAt  time.Time
+	lastSnapOK bool
+	lastErr    string
 
 	spellMu       sync.RWMutex
 	spells        *spelldb.DB
@@ -105,13 +112,32 @@ func (s *Server) Publish(snap *duel.Snapshot) {
 	b = s.enrichSnapshotJSON(b)
 	s.mu.Lock()
 	s.last = b
+	s.pubCount++
+	s.lastPubAt = time.Now()
+	s.lastSnapOK = snap != nil && snap.Duel != nil
+	if snap != nil {
+		s.lastErr = snap.Err
+	} else {
+		s.lastErr = "nil snapshot"
+	}
+	subCount := len(s.subs)
+	dropped := 0
 	for ch := range s.subs {
 		select {
 		case ch <- b:
 		default: // slow client: drop frame
+			dropped++
 		}
 	}
+	pubNum := s.pubCount
+	lastErr := s.lastErr
 	s.mu.Unlock()
+	if dropped > 0 {
+		debuglog.Warn("server.sse", "Publish #%d dropped %d/%d slow SSE client frames", pubNum, dropped, subCount)
+	}
+	if pubNum == 1 || pubNum%50 == 0 {
+		debuglog.HTTP("Publish #%d bytes=%d subs=%d hasDuel=%v err=%q", pubNum, len(b), subCount, snap != nil && snap.Duel != nil, lastErr)
+	}
 }
 
 // LastSnapshot for the /api/snapshot endpoint.
@@ -126,9 +152,34 @@ func (s *Server) LastSnapshot() []byte {
 
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		b := s.LastSnapshot()
+		debuglog.HTTP("GET /api/snapshot remote=%s bytes=%d", r.RemoteAddr, len(b))
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Write(s.LastSnapshot())
+		w.Write(b)
+	})
+	mux.HandleFunc("/api/debug/status", func(w http.ResponseWriter, r *http.Request) {
+		s.mu.RLock()
+		status := map[string]any{
+			"addr":         s.addr,
+			"pub_count":    s.pubCount,
+			"last_pub_at":  s.lastPubAt,
+			"last_snap_ok": s.lastSnapOK,
+			"last_err":     s.lastErr,
+			"sse_clients":  len(s.subs),
+		}
+		s.mu.RUnlock()
+		if sess := debuglog.Current(); sess != nil {
+			status["log_dir"] = sess.Dir
+			status["log_files"] = sess.Files
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(status)
+	})
+	mux.HandleFunc("/api/debug/client", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 8192))
+		debuglog.HTTP("CLIENT %s remote=%s body=%s", r.Method, r.RemoteAddr, string(body))
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/api/forecast", s.handleForecast)
 	mux.HandleFunc("/api/forecast/aoe", s.handleForecastAOE)
@@ -158,11 +209,15 @@ func (s *Server) routes(mux *http.ServeMux) {
 		s.mu.Lock()
 		s.subs[ch] = struct{}{}
 		last := s.last
+		subTotal := len(s.subs)
 		s.mu.Unlock()
+		debuglog.HTTP("SSE connect remote=%s subs=%d hasInitial=%v", r.RemoteAddr, subTotal, last != nil)
 		defer func() {
 			s.mu.Lock()
 			delete(s.subs, ch)
+			rem := len(s.subs)
 			s.mu.Unlock()
+			debuglog.HTTP("SSE disconnect remote=%s subs=%d", r.RemoteAddr, rem)
 		}()
 		if last != nil {
 			fmt.Fprintf(w, "data: %s\n\n", last)
@@ -201,5 +256,6 @@ func (s *Server) run(dashboard http.Handler) error {
 	s.routes(mux)
 	mux.Handle("/", dashboard)
 	fmt.Printf("dashboard: http://%s\n", s.addr)
+	debuglog.Info("server", "listening on http://%s", s.addr)
 	return http.ListenAndServe(s.addr, mux)
 }
