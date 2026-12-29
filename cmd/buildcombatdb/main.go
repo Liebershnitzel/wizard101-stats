@@ -13,28 +13,17 @@ import (
 	"strings"
 
 	"wizoracle/internal/combatdb"
+	"wizoracle/internal/gamedata"
 )
 
-func wadCandidates() []string {
-	return []string{
-		"/mnt/c/ProgramData/KingsIsle Entertainment/Wizard101/Data/GameData/Root.wad",
-		"/home/kali/wizard-101-decompile/staging/data/Root.wad",
-		"/mnt/c/Program Files (x86)/Steam/steamapps/common/Wizard101/Data/GameData/Root.wad",
-		"/mnt/c/Program Files (x86)/Steam/steamapps/common/Wizard101/Root.wad",
-		"/mnt/c/Program Files (x86)/KingsIsle Entertainment/Wizard101/Data/GameData/Root.wad",
-		"/mnt/d/SteamLibrary/steamapps/common/Wizard101/Data/GameData/Root.wad",
-		"/mnt/e/SteamLibrary/steamapps/common/Wizard101/Data/GameData/Root.wad",
-	}
-}
-
 func defaultWAD() string {
-	if v := os.Getenv("WIZARD101_ROOT_WAD"); v != "" {
-		return v
+	if path := gamedata.FindRootWAD(); path != "" {
+		return path
 	}
-	for _, p := range wadCandidates() {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			return p
-		}
+	// Keep the builder's legacy staging directory out of automatic app startup.
+	const staged = "/home/kali/wizard-101-decompile/staging/data/Root.wad"
+	if st, err := os.Stat(staged); err == nil && st.Mode().IsRegular() {
+		return staged
 	}
 	return ""
 }

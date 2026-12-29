@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"wizoracle/internal/combatdb"
 	"wizoracle/internal/combatlog"
+	"wizoracle/internal/debuglog"
+	"wizoracle/internal/gamedata"
 	"wizoracle/internal/spelldb"
 )
 
@@ -47,18 +51,36 @@ func (s *Server) spellDBState() (db *spelldb.DB, path string, searched []string)
 //
 // Resolution order: explicit argument (typically a flag), then the
 // WIZORACLE_COMBATDB environment variable, then the default candidate
-// locations (working directory, executable directory, user cache).  When no
-// database exists anywhere the server simply stays in the offline
-// configuration and err is nil.  An explicit or env path that fails to load
-// is an error, because the operator asked for it.
+// locations (working directory, executable directory, user cache). If none
+// exists, build once from an installed game before the live engine starts.
 func LoadSpellDB(s *Server, explicit string) (db *spelldb.DB, path string, err error) {
 	raw, path, searched, err := spelldb.LoadResolved(explicit)
 	if err != nil {
 		return nil, path, err
 	}
 	if raw == nil {
-		s.SetSpellDB(nil, "", searched)
-		return nil, "", nil
+		wad := gamedata.FindRootWAD()
+		if wad == "" {
+			s.SetSpellDB(nil, "", searched)
+			return nil, "", nil
+		}
+		debuglog.Info("combatdb", "Building Combat DB from %s for first use…", wad)
+		raw, err = combatdb.Build(combatdb.Options{WADPath: wad, NoCache: true, IncludeCreatures: true})
+		if err != nil {
+			return nil, "", fmt.Errorf("build Combat DB from %s: %w", wad, err)
+		}
+		if err := spelldb.Validate(raw); err != nil {
+			return nil, "", fmt.Errorf("validate Combat DB from %s: %w", wad, err)
+		}
+		cache, cacheErr := os.UserCacheDir()
+		if cacheErr == nil {
+			path = filepath.Join(cache, "wizoracle", "combatdb.json.gz")
+			cacheErr = combatdb.WriteDatabaseFile(path, raw, false)
+		}
+		if cacheErr != nil {
+			debuglog.Warn("combatdb", "Could not save Combat DB, using in-memory copy: %v", cacheErr)
+			path = wad + " (in memory)"
+		}
 	}
 	db = spelldb.New(raw)
 	s.SetSpellDB(db, path, searched)
@@ -346,7 +368,7 @@ func (s *Server) handleCombatDBStatus(w http.ResponseWriter, r *http.Request) {
 			"loaded":   false,
 			"searched": searched,
 			"env":      spelldb.EnvPath,
-			"hint":     "generate one with: go run ./cmd/buildcombatdb -out .cache/combatdb.json.gz",
+			"hint":     "For custom installations, set WIZARD101_ROOT_WAD to the path of Root.wad and restart.",
 		})
 		return
 	}
