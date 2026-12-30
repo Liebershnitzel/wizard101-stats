@@ -39,6 +39,27 @@ export function recentAction(snap, gid) {
     : null);
 }
 
+// The resolver confirms a cast first, then reports each hit or effect.
+// Scope evidence to this occurrence, even for repeated copies of a spell.
+export function castRecipients(events, cast) {
+  const recipients = new Map();
+  if (cast?.kind !== "cast" || cast.source !== "client_log") return recipients;
+  const start = events.indexOf(cast);
+  if (start < 0) return recipients;
+  if (cast.target_gid) recipients.set(cast.target_gid, []);
+  for (let i = start + 1; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.source !== "client_log" || ev.duel_id !== cast.duel_id) continue;
+    if (ev.kind === "cast" || ev.kind === "pass") break;
+    if (ev.round !== cast.round || ev.caster_gid !== cast.caster_gid ||
+        ev.spell_name !== cast.spell_name || !ev.target_gid) continue;
+    if (!["damage", "heal", "effect_added", "effect_removed", "blade_applied", "pips_changed"].includes(ev.kind)) continue;
+    if (!recipients.has(ev.target_gid)) recipients.set(ev.target_gid, []);
+    recipients.get(ev.target_gid).push(ev);
+  }
+  return recipients;
+}
+
 // A visible hand is evidence of possibilities, not a locked-in cast. Rank
 // by the normal opening hit on this target, after any earlier wizard acted.
 export function estimateAttack(snap, ally, choices, localIndex, target) {

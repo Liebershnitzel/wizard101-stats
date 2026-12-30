@@ -1,6 +1,6 @@
 import {
   adaptEngineForecast, applyHydration, combatRequest, forecast, forecastKey, isEngineForecast, pipValue, spells,
-  duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
 
@@ -1237,8 +1237,39 @@ function hitExplanation(ev, withEstimate = true) {
   return [estimate, hp, stages.length > 1 && path].filter(Boolean).join(" · ");
 }
 
+function castResult(ev) {
+  if (ev.kind === "damage") return `Damage ${recordedHit(ev)}`;
+  if (ev.kind === "heal") return `Heal ${recordedHit(ev)}`;
+  const mod = ev.modifier;
+  if (!mod) return "";
+  if (ev.kind === "effect_removed") return `Removed ${effectDescription(mod)}`;
+  if (mod.kind === "ward" && mod.type === "kModifyIncomingDamage" && mod.param > 0) {
+    const school = mod.damage_school && mod.damage_school !== "All" ? mod.damage_school : "";
+    return [`+${mod.param}%`, school, "trap"].filter(Boolean).join(" ");
+  }
+  return effectDescription(mod);
+}
+
+function castTargets(action, events = liveSnap.combat_log) {
+  const recipients = castRecipients(events, action);
+  const targets = [];
+  for (const [gid, results] of recipients) {
+    const fallback = results[0]?.target_name || (gid === action.target_gid && action.target_name);
+    const name = gid === action.caster_gid && gid !== lastLocalGID ? "Self" : resolveTargetName(gid, fallback);
+    const target = { gid, name, results };
+    if (gid === lastLocalGID) targets.unshift(target);
+    else targets.push(target);
+  }
+  return targets;
+}
+
+function castDestination(action) {
+  const names = castTargets(action).map(t => t.name);
+  return names.length ? " → " + names.join(", ") : "";
+}
+
 function actionLabel(action) {
-  if (action.kind === "cast") return `Cast ${action.spell_name}`;
+  if (action.kind === "cast") return `Cast ${action.spell_name}${castDestination(action)}`;
   return action.kind === "pass" ? "Passed" : "No cast observed";
 }
 
@@ -1250,9 +1281,22 @@ function lastCastHTML(unit, standalone = false) {
   const action = recentAction(liveSnap, unit.gid);
   if (!action) return "";
   if (action.kind !== "cast") return `<span class="last-cast">R${action.round} · ${actionLabel(action)}</span>`;
+  const attrs = `${castAttributes(action)} ${standalone ? 'tabindex="0"' : ""}`;
   const image = spellIcon(action.spell_name, "", "", false);
-  return `<span class="last-cast" ${castAttributes(action)} ${standalone ? 'tabindex="0"' : ""}>
-    R${action.round} · Cast ${image}${escapeHTML(action.spell_name)}</span>`;
+  const targets = castTargets(action);
+  if (!targets.length) {
+    return `<span class="last-cast" ${attrs}>
+      R${action.round} · Cast ${image}${escapeHTML(action.spell_name)}</span>`;
+  }
+  const names = targets.map(t => t.name);
+  const summary = names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(", ");
+  const report = targets.map(({ name, results }) =>
+    [name, ...results.map(castResult).filter(Boolean)].join(" · ")).join("\n");
+  return `<span class="last-cast targeted" ${attrs} data-report="${escapeHTML(report)}">
+    <span>R${action.round}</span>
+    <span class="cast-spell">${image}${escapeHTML(cleanCardTitle(action.spell_name))}</span>
+    <b class="cast-target ${targets[0].gid === lastLocalGID ? "on-you" : ""}">→ ${escapeHTML(summary)}</b>
+  </span>`;
 }
 
 function castEffects(effects) {
@@ -1265,7 +1309,7 @@ function castEffects(effects) {
   }).join("")}</ul>`;
 }
 
-function castTipHTML(name, detail) {
+function castTipHTML(name, detail, report) {
   const summary = detail?.summary || liveSnap?.combatdb?.spells?.[name];
   const spell = detail?.spell || summary;
   const damage = detail?.spell?.damage?.direct || summary?.damage;
@@ -1284,6 +1328,7 @@ function castTipHTML(name, detail) {
   return `<div aria-hidden="true" class="spell ${art ? "" : "synth-card"}">
     ${art ? `<img src="${art}" alt="">` : synthCardInner(card)}</div>
     <div><strong>${escapeHTML(name)}</strong>
+      ${report ? `<div class="cast-report">${escapeHTML(report)}</div>` : ""}
       <p>${escapeHTML(stats)}</p>
       ${card.high > 0 ? `<p>Base · ${range([card.low, card.high])} ${escapeHTML(damage.school || "")}</p>` : ""}
       ${effects || `<p>${fallback}</p>`}
@@ -1311,18 +1356,19 @@ function scheduleCastTip() {
   if (!castFrame) castFrame = requestAnimationFrame(updateCastTip);
 }
 
-async function loadCastTip(name) {
+async function loadCastTip(name, report = "") {
   castTip.dataset.name = name;
+  castTip.dataset.report = report;
   castTip.hidden = false;
   castTip.scrollTop = 0;
-  castTip.innerHTML = castTipHTML(name);
+  castTip.innerHTML = castTipHTML(name, undefined, report);
   if (!castDetails.has(name)) castDetails.set(name, lookupSpells([name]));
   const request = castDetails.get(name);
   const results = await request.catch(() => null);
   if (castDetails.get(name) !== request) return;
   if (!results) castDetails.delete(name);
-  if (castTip.hidden || castTip.dataset.name !== name) return;
-  castTip.innerHTML = castTipHTML(name, results?.[name.trim()]?.detail ?? null);
+  if (castTip.hidden || castTip.dataset.name !== name || castTip.dataset.report !== report) return;
+  castTip.innerHTML = castTipHTML(name, results?.[name.trim()]?.detail ?? null, report);
   scheduleCastTip();
 }
 
@@ -1346,7 +1392,8 @@ function updateCastTip() {
     castOwner = owner;
     owner.setAttribute("aria-describedby", castTip.id);
   }
-  if (castTip.hidden || castTip.dataset.name !== name) loadCastTip(name);
+  const report = trigger.dataset.report || "";
+  if (castTip.hidden || castTip.dataset.name !== name || castTip.dataset.report !== report) loadCastTip(name, report);
   const rect = trigger.getBoundingClientRect();
   const below = innerHeight - rect.bottom >= rect.top;
   castTip.style.left = Math.max(6, Math.min(rect.left, innerWidth - castTip.offsetWidth - 6)) + "px";
@@ -2160,7 +2207,9 @@ async function openLog() {
     const dTxt = ev.within_predicted === true ? "In range" : (hasDelta ? `${ev.delta_from_pred > 0 ? "+" : ""}${ev.delta_from_pred}` : "&mdash;");
     const tier = ev.source === "client_log" ? "decoded" : ev.inference_applied ? "inferred" : (ev.confidence || "assumed");
     const reveal = ev.kind === "card_revealed";
-    const targetName = reveal || !ev.target_gid && !ev.target_name ? "—" : resolveTargetName(ev.target_gid, ev.target_name);
+    const recipients = ev.kind === "cast" ? castTargets(ev, events).map(t => t.name).join(", ") : "";
+    const single = !reveal && (ev.target_gid || ev.target_name);
+    const targetName = recipients || (single ? resolveTargetName(ev.target_gid, ev.target_name) : "—");
     const source = ev.caster_gid ? ` · ${escapeHTML(resolveTargetName(ev.caster_gid, ev.caster_name))}${reveal ? " revealed during execution" : ""}` : "";
     return `<tr>
       <td>${spellIcon(ev.spell_name)}<b>${escapeHTML(ev.spell_name || ev.kind)}</b> <small style="color:var(--muted)">R${ev.round}${source}</small></td>
@@ -2654,7 +2703,7 @@ function formatFeedEvent(ev, ctx) {
       const caster = who(ev.caster_gid, ev.caster_name);
       return {
         cls: "feed-cast",
-        text: `<b>${escapeHTML(caster)}</b> cast <em>${escapeHTML(ev.spell_name || "a spell")}</em>`,
+        text: `<b>${escapeHTML(caster)}</b> cast <em>${escapeHTML(ev.spell_name || "a spell")}</em>${escapeHTML(castDestination(ev))}`,
         sub: ev.school || "",
       };
     }

@@ -2203,6 +2203,29 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 .ally-estimate strong { color: #e7d3ff; }
 .last-cast { display: block; color: var(--champagne); font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
 .last-cast[data-cast] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.last-cast.targeted {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.cast-spell, .cast-target {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cast-spell { text-decoration: underline dotted; text-underline-offset: 3px; }
+.cast-target { flex: none; max-width: 52%; color: #b5e2ff; }
+.cast-target.on-you { color: #ffb4a2; }
+.cast-report {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--gold);
+  background: #100f2880;
+  color: #fff2cf;
+  white-space: pre-line;
+  line-height: 1.45;
+}
 #cast-tip {
   position: fixed;
   z-index: 30;
