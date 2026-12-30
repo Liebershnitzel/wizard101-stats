@@ -699,6 +699,14 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 			if card["cloaked"] == true {
 				return
 			}
+			// Hanging effects carry the enchantment ID even after the card
+			// has left the hand. Keep its artwork available to the dashboard.
+			if id := templateID(card["enchant_id"]); id != 0 && card["enchant_name"] == nil {
+				if sp := db.SpellByTemplateID(id); sp != nil && sp.Name != "" {
+					card["enchant_name"] = sp.Name
+					tids[id] = true
+				}
+			}
 			if enchant, ok := card["enchant_name"].(string); ok && enchant != "" {
 				names[enchant] = true
 			}

@@ -159,6 +159,57 @@ function spellIcon(name, fallback = "", exactURL = "", showTitle = true) {
   return src ? `<img class="spell-icon" src="${escapeHTML(src)}"${title} alt="">` : fallback;
 }
 
+function enchantLabel(spell) {
+  if (spell.cloaked) return "";
+  return spell.enchant_name || (spell.enchant_id ? "Enchanted" : "");
+}
+
+// Pick the most prominent saturated hue, ignoring transparent edges and
+// neutral backgrounds. Keep the glow bright even on dark spell artwork.
+function enchantHue(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 24;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, 24, 24);
+  const pixels = ctx.getImageData(0, 0, 24, 24).data;
+  const weights = Array(24).fill(0);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b, alpha] = pixels.subarray(i, i + 4);
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (chroma < 32 || alpha < 128) continue;
+    const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b);
+    const bucket = Math.round(angle * 12 / Math.PI);
+    weights[(bucket + 24) % 24] += chroma * chroma;
+  }
+  const peak = Math.max(...weights);
+  return peak ? weights.indexOf(peak) * 15 : null;
+}
+
+// Share one sampled color across cards and effects, including those already
+// on screen when the icon loads. Missing artwork keeps the fallback palette.
+const enchantColors = new Map();
+function enchantColor(name) {
+  let fallback = "#ffce55";
+  if (/sharpen|primordial|radical/i.test(name)) fallback = "#62eba1";
+  else if (/potent|epic/i.test(name)) fallback = "#ff7963";
+  else if (/accuracy|accurate|precision|unstoppable|infallible|extraordinary/i.test(name)) fallback = "#6edbff";
+  else if (/aegis|indemnity|cloak/i.test(name)) fallback = "#ca93ff";
+  const src = liveSnap?.combatdb?.spells?.[name]?.icon_url;
+  if (!src?.startsWith("/api/icon?")) return fallback;
+  if (!enchantColors.has(src)) {
+    const property = `--enchant-icon-${enchantColors.size}`;
+    enchantColors.set(src, property);
+    const image = new Image();
+    image.onload = () => {
+      const hue = enchantHue(image);
+      if (hue != null) document.documentElement.style.setProperty(property, `hsl(${hue} 98% 67%)`);
+    };
+    image.src = src;
+  }
+  return `var(${enchantColors.get(src)}, ${fallback})`;
+}
+
 // Standalone fallback battle when no live duel snapshot has been pushed yet.
 // Single overall-battle view — no manual round-stepping or stat editing.
 const standaloneBattle = {
@@ -448,7 +499,7 @@ function liveContext(owner = "") {
       low: card.base_min || 0,
       high: card.base_max || 0,
       accuracy: card.accuracy || 0,
-      enchanted: Boolean(card.enchant_id),
+      enchantName: enchantLabel(card),
       spellType,
       supported: t0 ? t0.supported !== false : true,
       artPath: nativeIcon ? "" : cardArtPath(card.name),
@@ -603,6 +654,12 @@ function effectMatchesSchool(e, spellSchool) {
   return !es || es === "any" || es === spellSchool.toLowerCase();
 }
 
+function effectAttributes(effect, title) {
+  const enchant = enchantLabel(effect);
+  if (!enchant) return `title="${escapeHTML(title)}"`;
+  return `title="${escapeHTML(title + " · " + enchant)}" data-enchanted style="--enchant: ${enchantColor(enchant)}"`;
+}
+
 function effectMarkup(effects, highlightSchool = "", compact = false) {
   if (!Array.isArray(effects) || !effects.length) return "";
   const blades = [], traps = [], defense = [], prisms = [], auras = [], other = [];
@@ -629,7 +686,8 @@ function effectMarkup(effects, highlightSchool = "", compact = false) {
     const stacks = new Map();
     for (const { chips } of groups) {
       for (const { e, m } of chips) {
-        const key = `${m.cls}:${m.text}:${!!e.protected}`;
+        const enchant = e.cloaked ? "" : e.enchant_id || e.enchant_name || "";
+        const key = `${m.cls}:${m.text}:${!!e.protected}:${enchant}`;
         if (!stacks.has(key)) stacks.set(key, { e, m, titles: [] });
         stacks.get(key).titles.push(m.title);
       }
@@ -637,7 +695,7 @@ function effectMarkup(effects, highlightSchool = "", compact = false) {
     return Array.from(stacks.values(), ({ e, m, titles }) => {
       const count = titles.length > 1 ? ` ×${titles.length}` : "";
       const lock = e.protected ? '<i class="mod-lock" title="Protected">P</i>' : "";
-      return `<span class="mod-chip ${m.cls}" title="${escapeHTML(titles.join("\n"))}">${icon(m.icon)}${escapeHTML(m.text)}${count}${lock}</span>`;
+      return `<span class="mod-chip ${m.cls}" ${effectAttributes(e, titles.join("\n"))}>${icon(m.icon)}${escapeHTML(m.text)}${count}${lock}</span>`;
     }).join("");
   }
   return groups.map(({ label, chips, cls }) => {
@@ -645,7 +703,7 @@ function effectMarkup(effects, highlightSchool = "", compact = false) {
       const dim = highlightSchool && !effectMatchesSchool(e, highlightSchool) ? " mod-dim" : "";
       const prot = e.protected ? `<i class="mod-lock" title="Protected">P</i>` : "";
       const image = e.cloaked ? icon(m.icon) : spellIcon(e.name, icon(m.icon), e.icon_url);
-      return `<span class="mod-chip ${m.cls}${dim}" title="${escapeHTML(m.title)}">${image}<span>${escapeHTML(m.text)}</span>${prot}</span>`;
+      return `<span class="mod-chip ${m.cls}${dim}" ${effectAttributes(e, m.title)}>${image}<span>${escapeHTML(m.text)}</span>${prot}</span>`;
     }).join("");
     return `<div class="mod-strip ${cls}">
       ${label ? `<span class="mod-heading">${label}</span>` : ""}
@@ -783,8 +841,9 @@ function plateHTML(p, ctx) {
   const labelName = displayUnitName(p);
   const you = p === ctx.player && labelName !== "You" ? '<span class="you-label">You</span> ' : "";
   const roleTag = p === ctx.player || role === labelName ? "" : `<small>${role}</small>`;
+  const status = p.stunned ? '<span class="stun-tag">Stunned</span>' : roleTag;
   const effects = effectMarkup(p.effects, "", true);
-  return `<span class="unit-name">${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${roleTag}</span>
+  return `<span class="unit-name">${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${status}</span>
     <span class="health"><i class="hp-ghost" style="width:${ghostPct}%"></i><i class="hp-fill" style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
     <span class="plate-effects">
       <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effects}</span>
@@ -825,7 +884,7 @@ function synthCardInner(card, ctx = null) {
   const tf = cardTargetForecast(card, ctx);
   let valText = card.high > 0 ? range([card.low, card.high]) : escapeHTML(fam || card.school);
   let footCls = "";
-  let sub = card.enchanted ? "Enchanted" : (card.accuracy ? `${Math.round(card.accuracy)}% acc` : card.school);
+  let sub = card.enchantName || (card.accuracy ? `${Math.round(card.accuracy)}% acc` : card.school);
   if (tf) {
     const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
     valText = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]);
@@ -836,7 +895,7 @@ function synthCardInner(card, ctx = null) {
       footCls = " heal";
       sub = "Heal";
     } else {
-      sub = card.enchanted ? (card.raw.enchant_name || "Enchanted") : "Live dmg";
+      sub = card.enchantName || "Live dmg";
     }
     if (tf.tp.forecast?.over_time) sub = `Total · ${tf.tp.forecast.over_time.ticks.length} ticks`;
   }
@@ -849,7 +908,7 @@ function synthCardInner(card, ctx = null) {
     <span class="sc-art sc-${escapeHTML(SCHOOL_GLYPH[key] ? key : "any")}">
       <span class="sc-pips">${escapeHTML(card.cost == null ? "?" : formatCardCostShort(card))}</span>
       ${artInner}
-      ${card.enchanted ? spellIcon(card.raw.enchant_name) : ""}
+      ${card.enchantName ? spellIcon(card.enchantName) : ""}
       ${roleBadge}
       ${fam ? `<span class="sc-fam">${escapeHTML(fam)}</span>` : ""}
     </span>
@@ -998,17 +1057,19 @@ function renderLiveHand(ctx) {
     button.classList.add("spell");
     button.classList.toggle("unready", !!short);
     button.classList.toggle("synth-card", !card.artPath);
+    button.toggleAttribute("data-enchanted", !!card.enchantName);
+    button.style.setProperty("--enchant", card.enchantName ? enchantColor(card.enchantName) : "");
     button.dataset.card = card.key;
     button.setAttribute("aria-keyshortcuts", index + 1);
-    button.setAttribute("aria-label", card.name);
+    button.setAttribute("aria-label", card.enchantName ? `${card.name} + ${card.enchantName}` : card.name);
     if (hand.children[index] !== button) hand.insertBefore(button, hand.children[index] || null);
   });
-  $("count").textContent = `${ready} of ${cards.length} ready`;
+  $("count").textContent = caster.stunned ? "Cannot cast" : `${ready} of ${cards.length} ready`;
 }
 
 function liveCardFace(card, ctx) {
   if (!card.artPath) return synthCardInner(card, ctx);
-  const badge = card.enchanted ? `<span class="card-badge">${escapeHTML(card.raw.enchant_name || "Ench")}</span>` : "";
+  const badge = card.enchantName ? `<span class="card-badge">${escapeHTML(card.enchantName)}</span>` : "";
   const face = `${badge}<img src="${card.artPath}" alt="${escapeHTML(card.name)}">`;
   const forecast = cardTargetForecast(card, ctx);
   if (!forecast) return face;
@@ -1023,6 +1084,9 @@ function renderBattle() {
   scheduleCastTip();
   updateTopbar();
   const ctx = isLiveMode() ? liveContext() : null;
+  const stun = $("hand-stun");
+  const warning = ctx?.player.stunned ? "You are stunned" : "";
+  if (stun.textContent !== warning) stun.textContent = warning;
   if (!ctx) $("pair-plan").hidden = true;
   renderPersonal(ctx);
   renderDraws(liveSnap?.draws);
@@ -1854,8 +1918,8 @@ function renderLiveAnalysis(card, ctx, targetP, isHeal) {
       : `<span class="thumb synth-thumb">${schoolBadge(card.school)}</span>`;
   const famLabel = card.isUtility ? card.typeName : (FAMILY_LABEL[card.spellType] || card.typeName || "");
   const famTxt = famLabel ? ` <b>&middot;</b> ${escapeHTML(famLabel)}` : "";
-  const enchant = card.raw.enchant_name
-    ? ` <span class="enchantment">+ ${spellIcon(card.raw.enchant_name)}${escapeHTML(card.raw.enchant_name)}</span>`
+  const enchant = card.enchantName
+    ? ` <span class="enchantment">+ ${spellIcon(card.enchantName)}${escapeHTML(card.enchantName)}</span>`
     : "";
   $("inspect").innerHTML = `${thumb}<span><strong>${escapeHTML(card.name)}${enchant}</strong>
     <small>${schoolBadge(card.school)}${escapeHTML(card.school)} <b>&middot;</b> ${escapeHTML(formatCardCostLong(card))}${famTxt}</small></span>${icon("magnifier")}`;
@@ -2567,7 +2631,7 @@ function renderGlobalBanner(d) {
   el.innerHTML = `<span class="global-tag">Bubble · ${escapeHTML(names.join(" / ") || "Active")}</span>${globals.map(g => {
     const m = effectChipMeta({ ...g, kind: "global" });
     const image = g.cloaked ? icon("spark") : spellIcon(g.name, icon("spark"), g.icon_url);
-    return `<span class="mod-chip mod-aura" title="${escapeHTML(m.title)}">${image}<span>${escapeHTML(m.text)}</span></span>`;
+    return `<span class="mod-chip mod-aura" ${effectAttributes(g, m.title)}>${image}<span>${escapeHTML(m.text)}</span></span>`;
   }).join("")}`;
 }
 
