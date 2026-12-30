@@ -7,6 +7,7 @@ import (
 	"wizoracle/internal/combat"
 	"wizoracle/internal/combatdb"
 	"wizoracle/internal/duel"
+	"wizoracle/internal/spelldb"
 )
 
 func actsBefore(me, ally duel.Participant) bool {
@@ -61,10 +62,14 @@ func modifier(sp *combatdb.Spell, mod *combatdb.Effect, param int32, kind string
 }
 
 func (e *Engine) enchantedParam(mod *combatdb.Effect, enchant uint64) int32 {
+	return enchantedParam(e.db, mod, enchant)
+}
+
+func enchantedParam(db *spelldb.DB, mod *combatdb.Effect, enchant uint64) int32 {
 	if enchant == 0 {
 		return mod.Param
 	}
-	sp := e.db.SpellByTemplateID(uint32(enchant))
+	sp := db.SpellByTemplateID(uint32(enchant))
 	if sp == nil {
 		return mod.Param
 	}
@@ -75,6 +80,18 @@ func (e *Engine) enchantedParam(mod *combatdb.Effect, enchant uint64) int32 {
 		}
 	}
 	return mod.Param
+}
+
+// CardModifiers returns the simple template effects with the same enchant
+// adjustments used for previews. Never modify the shared spell database.
+func CardModifiers(db *spelldb.DB, sp *combatdb.Spell, enchant uint64) []combatdb.Effect {
+	var out []combatdb.Effect
+	for _, mod := range simpleEffects(sp.Effects) {
+		m := *mod
+		m.Param = enchantedParam(db, mod, enchant)
+		out = append(out, m)
+	}
+	return out
 }
 
 func simpleEffects(mods []*combatdb.Effect) []*combatdb.Effect {

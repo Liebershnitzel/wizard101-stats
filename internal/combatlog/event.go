@@ -70,6 +70,7 @@ type Event struct {
 	NetHPOnly        bool              `json:"net_hp_only,omitempty"`
 	Critical         *bool             `json:"critical,omitempty"`
 	Blocked          *bool             `json:"blocked,omitempty"`
+	BaseCard         bool              `json:"base_card,omitempty"` // forecast reconstructed by spell name
 	PredictedMin     float64           `json:"predicted_min,omitempty"`
 	PredictedMax     float64           `json:"predicted_max,omitempty"`
 	PredictedCritMin float64           `json:"predicted_crit_min,omitempty"`

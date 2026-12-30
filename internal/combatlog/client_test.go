@@ -65,6 +65,8 @@ func TestConfirmedModifierEvents(t *testing.T) {
 		{"CombatParticipant::AddAuraEffect. Target:5 Effect:kModifyIncomingDamage Param:30", EventEffectAdded, "aura", 30},
 		{"CombatParticipant::RemoveCharmByDisposition. Target:5 Effect:kModifyOutgoingDamage Param:-20", EventEffectRemoved, "charm", -20},
 		{"CombatParticipant::RemoveWardByDisposition. Target:5 Effect:kModifyIncomingDamage Param:-50", EventEffectRemoved, "ward", -50},
+		{"CombatParticipant::RemoveWardByDisposition. REMOVED Target:5 Effect:kModifyIncomingDamage Param:-80", EventEffectRemoved, "ward", -80},
+		{"CombatParticipant::RemoveOverTimeByDisposition. REMOVED Target:5 Effect:kHealOverTime Param:2", EventEffectRemoved, "overtime", 2},
 		{"EffectTargetPairList::ProcessTargets. Caster:4 Target:5 Effect:kModifyPips Param:2", EventPipsChanged, "pip", 2},
 		{"EffectTargetPairList::ProcessTargets. Caster:4 Target:5 Effect:kRemoveAura Param:1", EventEffectRemoved, "aura", 0},
 	} {
@@ -72,6 +74,9 @@ func TestConfirmedModifierEvents(t *testing.T) {
 		if !ok || ev.CasterGID != 1 || ev.TargetGID != 2 || ev.Kind != tc.event || ev.Modifier == nil || ev.Modifier.Kind != tc.kind || ev.Modifier.Param != tc.amount {
 			t.Fatalf("unexpected event for %q: %+v", tc.line, ev)
 		}
+	}
+	if _, ok := log.parse(d, "[STAT] CombatDetails CombatParticipant::RemoveWardByDisposition. NOT REMOVED (not beneficial) Target:5 Effect:kModifyIncomingDamage Param:30"); ok {
+		t.Fatal("failed attempt removed a trap")
 	}
 }
 

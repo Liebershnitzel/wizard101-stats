@@ -14,6 +14,18 @@ export function pipValue(wizard, spell) {
   return wizard.normal + wizard.power * (wizard.school === spell.school ? 2 : 1);
 }
 
+// Both teams cast in ascending sub-circle order. On the near arc the first
+// seat is on the right, so only the controls facing the player are mirrored.
+export function duelLineup(duel, player) {
+  const bySeat = (a, b) => (a.sub_circle ?? 0) - (b.sub_circle ?? 0);
+  const allies = duel.participants.filter(p => p.team_id === player.team_id).sort(bySeat);
+  const enemies = duel.participants.filter(p => p.team_id !== player.team_id).sort(bySeat);
+  const near = allies.slice(0, 4).reverse();
+  const turns = duel.first_team == null ? [] : duel.first_team === player.team_id
+    ? [...allies, ...enemies] : [...enemies, ...allies];
+  return { allies, enemies, near, turns };
+}
+
 // The client log can arrive late. Prefer the current round even if an older
 // event was appended after it, and never infer a pass from a missing entry.
 export function recentAction(snap, gid) {

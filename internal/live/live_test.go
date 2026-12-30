@@ -10,6 +10,21 @@ import (
 	"wizoracle/internal/spelldb"
 )
 
+func TestShadowUsesUniversalBonusesAndUniformFlatResist(t *testing.T) {
+	damage := duel.FloatVector{Valid: true, Values: []float64{0.4, 0, 0, 0, 0, 0, 0, 0}}
+	flat := duel.FloatVector{Valid: true, Values: []float64{26, 26, 26, 26, 26, 26, 26, 26}}
+	p := duel.Participant{SchoolID: 1, Stats: duel.Stats{
+		UnitScale: "decimal_fraction", DamageByIndex: damage, DamageAllPct: 0.79,
+		PierceByIndex: damage, PierceAllPct: 0.1, ResistByIndex: damage, ResistAllPct: 0.7, ResistFlatByIndex: flat,
+	}}
+	c := CasterFromParticipant(p, nil)
+	target, _, _ := TargetFromParticipant(p, combat.SchoolShadow, nil)
+	if c.DamageBySchool[combat.SchoolShadow] != 79 || c.PierceBySchool[combat.SchoolShadow] != 10 ||
+		c.DamageBySchool[combat.SchoolFire] != 119 || target.Resist != 70 || target.FlatResist != 26 {
+		t.Fatalf("wrong bonuses: %+v %+v", c, target)
+	}
+}
+
 func TestRetainAttackAfterCastUntilNewDuel(t *testing.T) {
 	e := NewEngine(makeTestSpellDB(), nil, nil)
 	d := &duel.Duel{DuelID: 1, Round: 2, PhaseName: "Planning", Participants: []duel.Participant{

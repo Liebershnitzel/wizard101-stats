@@ -352,8 +352,15 @@ func (c *ClientLog) modifierEvent(d *duel.Duel, ev Event, msg string) (Event, bo
 		ev.Kind, m.Kind = EventEffectRemoved, "charm"
 	case "CombatParticipant::RemoveWardByDisposition":
 		ev.Kind, m.Kind = EventEffectRemoved, "ward"
+	case "CombatParticipant::RemoveOverTimeByDisposition":
+		ev.Kind, m.Kind = EventEffectRemoved, "overtime"
 	default:
 		return Event{}, false
+	}
+	if ev.Kind == EventEffectRemoved {
+		// Some resolver versions prefix successful removals. The anchored
+		// Target scan below also rejects "NOT REMOVED" attempts.
+		body = strings.TrimPrefix(body, "REMOVED ")
 	}
 	var seat int
 	if _, err := fmt.Sscanf(body, "Target:%d Effect:%s Param:%d", &seat, &m.Type, &m.Param); err != nil {

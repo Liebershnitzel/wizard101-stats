@@ -64,9 +64,6 @@
   </header>
 
   <main id="arena-view">
-    <nav class="jump" aria-label="Duel sections">
-      <a href="#stage">Duel</a><a href="#hand">Hand</a><a href="#analysis">Forecast</a><a href="#live-feed">Feed</a>
-    </nav>
     <div class="turn-rail">
       <div class="turns" id="order" aria-label="Turn order"></div>
       <div class="global-banner" id="global-banner" hidden></div>
@@ -79,64 +76,74 @@
       <div id="enemies" aria-label="Opponents"></div>
       <div id="combatants" aria-label="Combatants on the duel circle" hidden></div>
       <div id="hit-labels"></div>
-      <div id="party-actors" aria-label="Your team in seat order" hidden></div>
+      <div id="party-actors" aria-label="Your team from left to right" hidden></div>
+    </section>
+
+    <section id="personal" aria-label="Your battle stats and effects" hidden>
+      <button id="personal-stats" title="Open your wizard stats"></button>
+      <div id="personal-effects"></div>
     </section>
 
     <section class="hand" id="hand" aria-labelledby="hand-title">
       <div class="hand-top">
-        <button class="text-button" id="my-hand" hidden>My hand</button>
         <h2 id="hand-title"><svg class="icon"><use href="#cards"/></svg><span id="hand-label">Your hand</span></h2>
         <span id="count"></span>
         <span class="rule"></span>
+        <div id="hand-switcher" role="group" aria-label="View wizard hand" hidden></div>
         <span class="hover-hint">Hover to preview <b>&middot;</b> Click to pin</span>
         <span class="touch-hint">Tap a spell to preview</span>
       </div>
+      <div id="hand-forecast" hidden>
+        <button id="hand-inspect" title="Inspect spell"></button>
+        <label class="target-picker">
+          <svg class="icon"><use href="#reticle"/></svg>
+          Target
+          <select id="target" aria-label="Forecast target"></select>
+          <svg class="icon"><use href="#down"/></svg>
+        </label>
+        <div id="hand-outcome" aria-live="polite" aria-atomic="true"></div>
+      </div>
       <div id="spells" class="spells"></div>
-      <a id="hand-forecast" href="#analysis" hidden></a>
       <section id="ally-detail" aria-label="Teammate details" hidden></section>
-      <div id="draws" aria-live="polite" aria-atomic="true" hidden></div>
     </section>
 
-    <aside class="analysis" id="analysis" aria-label="Battle analysis" data-view="forecast">
-      <nav id="chapters" aria-label="Analysis panels">
-        <button data-view="forecast" aria-pressed="true"><svg class="icon"><use href="#spark"/></svg>Forecast</button>
-        <button data-view="party" aria-pressed="false" hidden><svg class="icon"><use href="#sword"/></svg>Team</button>
-        <button data-view="recap" aria-pressed="false" hidden><svg class="icon"><use href="#bars"/></svg>Last hits</button>
-      </nav>
-      <section id="round-recap" aria-label="Recent party attacks" hidden></section>
-      <h2 class="section-title" id="analysis-title">Spell analysis</h2>
-      <button id="inspect" class="spell-info" title="View full card"></button>
-      <label class="target-picker">
-        <svg class="icon"><use href="#reticle"/></svg>
-        Target
-        <select id="target" aria-label="Forecast target"></select>
-        <svg class="icon"><use href="#down"/></svg>
-      </label>
-      <section id="pair-plan" aria-label="Same-round attack preview" hidden>
-        <div id="pair-results" aria-live="polite"></div>
-        <details id="overrides">
-          <summary>Adjust estimates</summary>
-          <div id="party-picker"></div>
-        </details>
-      </section>
-      <p id="plan-hint">Hover an attack with an immediate hit to see team damage.</p>
-      <div class="forecast" aria-live="polite" aria-atomic="true" id="forecast"></div>
-      <button id="team-estimate" aria-label="View team damage details" hidden></button>
-      <div class="tabbar" role="tablist" aria-label="Analysis views">
-        <button role="tab" id="math-tab" aria-controls="results" aria-selected="true">
-          <svg class="icon"><use href="#math"/></svg>Damage math
-        </button>
-        <button role="tab" id="stats-tab" aria-controls="results" aria-selected="false" tabindex="-1">
-          <svg class="icon"><use href="#bars"/></svg>Battle stats
-        </button>
-      </div>
-      <section id="results" role="tabpanel" aria-labelledby="math-tab"></section>
-      <div class="analysis-actions">
-        <button class="text-button" id="formula">How is this calculated?</button>
-      </div>
-    </aside>
+    <details id="more">
+      <summary>Battle details</summary>
+      <aside class="analysis" id="analysis" aria-label="Battle analysis" data-view="forecast">
+        <nav id="chapters" aria-label="Analysis panels">
+          <button data-view="forecast" aria-pressed="true"><svg class="icon"><use href="#spark"/></svg>Forecast</button>
+          <button data-view="party" aria-pressed="false" hidden><svg class="icon"><use href="#sword"/></svg>Team estimates</button>
+          <button data-view="recap" aria-pressed="false" hidden><svg class="icon"><use href="#bars"/></svg>Last hits</button>
+        </nav>
+        <section id="round-recap" aria-label="Recent party attacks" hidden></section>
+        <h2 class="section-title" id="analysis-title">Spell analysis</h2>
+        <button id="inspect" class="spell-info" title="View full card"></button>
+        <section id="pair-plan" aria-label="Same-round attack preview" hidden>
+          <div id="pair-results" aria-live="polite"></div>
+          <details id="overrides">
+            <summary>Adjust estimates</summary>
+            <div id="party-picker"></div>
+          </details>
+        </section>
+        <p id="plan-hint">Hover an attack with an immediate hit to see team damage.</p>
+        <div class="forecast" aria-live="polite" aria-atomic="true" id="forecast"></div>
+        <div class="tabbar" role="tablist" aria-label="Analysis views">
+          <button role="tab" id="math-tab" aria-controls="results" aria-selected="true">
+            <svg class="icon"><use href="#math"/></svg>Damage math
+          </button>
+          <button role="tab" id="stats-tab" aria-controls="results" aria-selected="false" tabindex="-1">
+            <svg class="icon"><use href="#bars"/></svg>Battle stats
+          </button>
+        </div>
+        <section id="results" role="tabpanel" aria-labelledby="math-tab"></section>
+        <div class="analysis-actions">
+          <button class="text-button" id="formula">How is this calculated?</button>
+        </div>
+      </aside>
+      <div id="draws" aria-live="polite" aria-atomic="true" hidden></div>
+      <section class="live-feed" id="live-feed" aria-label="Battle feed" hidden></section>
+    </details>
   </main>
-  <section class="live-feed" id="live-feed" aria-label="Battle feed" aria-live="polite" hidden></section>
 
   <section id="stats-page" class="stats-page" aria-labelledby="stats-page-title" hidden>
     <div class="stats-shell">

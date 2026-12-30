@@ -49,6 +49,20 @@ func hit(gid, target uint64, name string) combatlog.Event {
 	return ev
 }
 
+func TestHiddenCardEstimateIsLabeled(t *testing.T) {
+	e, d := turnTestDuel()
+	member(d, 2).Hand = nil
+	e.ProcessSnapshot(d, 1)
+	events := []combatlog.Event{
+		cast(3, "Tower"), apply(3, 3, "Tower", "ward", "kModifyIncomingDamage", -50),
+		cast(2, "Fire Cat"), hit(2, 3, "Fire Cat"),
+	}
+	e.FinishTurn(events)
+	if !events[3].BaseCard || events[3].PredictedMin != 50 {
+		t.Fatalf("hidden hand estimate: %+v", events[3])
+	}
+}
+
 func TestTurnOrderAndConsumption(t *testing.T) {
 	e, d := turnTestDuel()
 	d.Participants[0].Hand = []duel.Card{{TemplateID: 1001}}
@@ -75,6 +89,31 @@ func TestTurnOrderAndConsumption(t *testing.T) {
 	}
 	if len(d.Participants[2].Effects) != 0 || first.Changes[3].Min != 102 {
 		t.Fatal("mutated inputs or earlier hit")
+	}
+}
+
+func TestConfirmedRemovalsBeforeNextHit(t *testing.T) {
+	e, d := turnTestDuel()
+	d.Participants[2].Effects = []duel.Effect{
+		{Kind: "ward", EffectType: 23, AmountPct: -80, Order: 1},
+		{Kind: "ward", EffectType: 23, AmountPct: 35, Order: 2},
+		{Kind: "overtime", EffectType: 76, RoundsLeft: 3, Order: 3},
+		{Kind: "overtime", EffectType: 76, RoundsLeft: 5, Order: 4},
+	}
+	e.ProcessSnapshot(d, 1)
+	remove := apply(2, 3, "Pierce", "ward", "kModifyIncomingDamage", -80)
+	remove.Kind = combatlog.EventEffectRemoved
+	dot := apply(2, 3, "Pierce", "overtime", "kDamageOverTime", 3)
+	dot.Kind = combatlog.EventEffectRemoved
+	e.FinishTurn([]combatlog.Event{cast(2, "Pierce"), remove, dot})
+	left := member(e.turn.current(), 3).Effects
+	if len(left) != 2 || left[0].AmountPct != 35 || left[1].RoundsLeft != 5 {
+		t.Fatalf("unexpected remaining effects %+v", left)
+	}
+	events := []combatlog.Event{cast(1, "Fire Cat"), hit(1, 3, "Fire Cat")}
+	e.FinishTurn(events)
+	if events[1].PredictedMin != 135 {
+		t.Fatalf("next attack: %+v", events[1])
 	}
 }
 

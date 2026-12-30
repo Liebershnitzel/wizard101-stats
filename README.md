@@ -10,12 +10,14 @@
 
 You can copy the same executable to another PC. It bundles the dashboard and builds Combat DB from that machine’s game files on first use. It loads the game artwork locally. For a custom installation, start the game first so Oracle can locate the running client.
 
-**Last attacks** keeps your pre-cast forecasts and each player's latest recorded hits visible after the cards leave your hand. Open **Battle log** for earlier rounds. Individual amounts come from the game's local `WizardClient.log` when available and can exceed the target's remaining HP. When individual results are unavailable, Oracle uses observed HP changes and labels ambiguous totals as net changes.
+**In-game hover** — During planning, hold the cursor still over a card for about 0.65 seconds. A click-through panel shows supported damage or healing ranges, critical chances, HP after the hit, modifiers and ticks by target. It scales to the game window and monitor. Longer forecasts rotate through pages. **Estimated slot** means Oracle inferred the card from cursor position. Check the spell name before relying on that forecast.
+
+**Battle details → Last hits** keeps pre-cast forecasts and each player's latest recorded hits available after the cards leave your hand. Open **Battle log** for earlier rounds. Individual amounts come from the game's local `WizardClient.log` when available and can exceed the target's remaining HP. When individual results are unavailable, Oracle uses observed HP changes and labels ambiguous totals as net changes.
 
 ## Wizard101 practice arena
 
 Run `go run ./cmd/arena` here and open <http://127.0.0.1:7357/>. On Windows,
-run `bin/arena.exe` and leave its console open. Use `-port 7360` if needed.
+run `dist/windows-amd64/arena.exe` and leave its console open. Use `-port 7360` if needed.
 The standalone build includes the art, fonts and calculator. No game, network
 connection or game files are needed. The existing `-demo` flag also serves
 this page when built from source; its sample JSON endpoints are independent.
@@ -163,6 +165,7 @@ When using flags, open the URL printed by Oracle.
 | `-dueladdr` | | skip scanning: known duel object VA (hex) |
 | `-listen` | `127.0.0.1:7357` | dashboard bind |
 | `-poll` | `50ms` | active duel poll interval |
+| `-hover` | `true` | Windows hand forecasts. Use `-hover=false` for the dashboard alone. |
 | `-caster` | auto | GID to predict for (auto uses player stats and hand visibility) |
 | `-demo` | | open the standalone practice UI with example rounds |
 | `-harvest` | | dump schema summary and exit |
@@ -174,19 +177,18 @@ When using flags, open the URL printed by Oracle.
 1. **Schema harvest** (`internal/schema`) — scans the exe's `.text` for the
    DMLRecord registrar calls (`call 0x140252xxx` variant A, `call 0x14148c690`
    variant B) and decodes `(classDescriptor, memberName, offset, typeTag)` —
-   219 classes / 2148 registration sites on this build. No hardcoded offsets:
-   the schema is re-harvested from whatever exe `-exe` points at, so layout
-   shifts across patches mostly self-heal.
+   219 classes / 2148 registration sites on this build. Oracle harvests the
+   schema from the supplied executable. Wizard names and hand bounds also
+   use version-specific UI offsets validated against the live control tree.
 2. **Attach** (`internal/proc`) — `OpenProcess(PROCESS_VM_READ|QUERY)` +
    `ReadProcessMemory`. Read-only; nothing is written, injected, or hooked.
 3. **Duel locate** (`internal/duel.LocateDuel`) — scans committed regions for
    objects matching the duel signature (sane round number, valid participant
    list, health bounds), then walks `m_flatParticipantList` → per-participant
    stats/effects/hand.
-4. **Damage** (`internal/damage`) — stages: enchant → stat% → blades →
-   weaknesses → duel scalars → pierce/resist → shields → traps → flat →
-   clamps. Stage order is data-driven (`damage.Order`) so it can be
-   re-sequenced when validated against observed hits.
+4. **Forecasts** (`internal/live` + `internal/combat`) — apply confirmed
+   changes in cast order and compute damage, healing and critical outcomes
+   for each target. The dashboard and hover panel share these predictions.
 5. **Dashboard** (`internal/server` + `web/`) — embedded SPA, SSE push,
    `/api/snapshot` polling fallback.
 
@@ -195,13 +197,11 @@ When using flags, open the URL printed by Oracle.
 - **List/card layout is heuristic** — the DML list container is decoded by
   trying plausible `{items,count}` layouts; card *names* need the spell
   template table (template IDs work today).
-- **Damage order is community-canonical**, not yet validated against live
-  hits. Compare predicted vs. observed numbers; if a discrepancy shows up,
-  reorder `damage.Order` (it's a slice, not compiled-in).
+- **Hidden cards** can leave a teammate's enchantment unknown. The battle
+  log labels forecasts reconstructed from a spell name as base-card estimates.
+  Some conditional spells lack a decoded formula.
 - **RTTI** exists only for third-party libs (CryptoPP/TinyXML/Opcode); KI
   classes are identified by signature + schema, not vtables.
-- **Hover overlay** (in-game tooltip injection) is intentionally not built:
-  read-only attach keeps this on the safe side of anti-cheat.
 
 ## Layout
 

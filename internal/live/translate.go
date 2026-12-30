@@ -226,7 +226,7 @@ func buildSchoolMap(vec duel.FloatVector, allVal float64, unitScale string, isPc
 	if !vec.Valid || len(vec.Values) == 0 {
 		return nil
 	}
-	out := make(map[combat.School]float64, len(positionalSchools))
+	out := make(map[combat.School]float64, len(positionalSchools)+4)
 	baseAll := allVal
 	if isPct {
 		baseAll = normGameStatPct(allVal, unitScale)
@@ -241,7 +241,25 @@ func buildSchoolMap(vec duel.FloatVector, allVal float64, unitScale string, isPc
 		}
 		out[sch] = baseAll + v
 	}
+	// Non-core slots aren't mapped reliably. Keep universal bonuses, plus
+	// any uniform vector (e.g. flat resist applied to every school).
+	universal := baseAll
+	if len(vec.Values) > len(positionalSchools) && allEqual(vec.Values) {
+		universal = out[combat.SchoolFire]
+	}
+	for _, school := range []combat.School{combat.SchoolShadow, combat.SchoolSun, combat.SchoolMoon, combat.SchoolStar} {
+		out[school] = universal
+	}
 	return out
+}
+
+func allEqual(values []float64) bool {
+	for _, value := range values[1:] {
+		if value != values[0] {
+			return false
+		}
+	}
+	return true
 }
 
 type convertedEffects struct {

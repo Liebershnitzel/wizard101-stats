@@ -408,6 +408,10 @@ func TestMapForecastInputDirectHybridDrainPerPipAndNonDamage(t *testing.T) {
 	}
 
 	complexMapped := MapForecastInput(byID("Nested Hit"))
+	unknownAttack := MapForecastInput(&combatdb.Spell{TypeName: "Damage"})
+	if unknownAttack.Supported || unknownAttack.Type != InputComplex {
+		t.Fatalf("unresolved attack mapped as %+v", unknownAttack)
+	}
 	if complexMapped.Supported || complexMapped.Type != InputComplex {
 		t.Fatalf("complex supported=%v type=%s", complexMapped.Supported, complexMapped.Type)
 	}

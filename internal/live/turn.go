@@ -229,10 +229,17 @@ func (e *Engine) applyModifier(live *duel.Duel, ev *combatlog.Event) {
 		}
 		for i := len(target.Effects) - 1; i >= 0; i-- {
 			old := target.Effects[i]
-			if !isHangingSource(old) || old.EffectType != duel.EffectTypeID(m.Type) {
+			if old.EffectType != duel.EffectTypeID(m.Type) {
 				continue
 			}
-			if old.EffectType == 26 || old.EffectType == 30 {
+			if m.Kind == "overtime" {
+				// The resolver reports remaining rounds, after the start-of-turn tick.
+				if old.Kind != "overtime" || (old.RoundsLeft != int(m.Param) && old.RoundsLeft-1 != int(m.Param)) {
+					continue
+				}
+			} else if !isHangingSource(old) {
+				continue
+			} else if old.EffectType == 26 || old.EffectType == 30 {
 				if old.ConvertTo != duel.ConversionSchool(m.Param) {
 					continue
 				}
@@ -411,6 +418,7 @@ func (e *Engine) resolveHit(ev *combatlog.Event) {
 		for _, t := range c.targets {
 			if t.GID == ev.TargetGID {
 				ev.Changes = t.Changes
+				ev.BaseCard = len(ev.Changes) > 0 && c.card.TemplateID == 0
 				if len(ev.Changes) > 0 && (t.SpellType == "direct_damage" || t.SpellType == "drain" || t.SpellType == "healing" || sp.PerPip != nil && sp.PerPip.OverTimeRounds == 0) {
 					ev.PredictedMin, ev.PredictedMax = t.Min, t.Max
 					ev.PredictedCritMin, ev.PredictedCritMax = t.CritMin, t.CritMax

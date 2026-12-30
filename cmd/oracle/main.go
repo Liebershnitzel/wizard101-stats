@@ -523,6 +523,7 @@ func runLive() {
 			lastRefresh     time.Time
 			lastLive        *duel.Snapshot
 			localWizard     wizardSelector
+			controls        combatControls
 			gamePID         uint32
 		)
 		defer func() {
@@ -601,6 +602,7 @@ func runLive() {
 				}
 				lo, hi := pr.Bounds()
 				gamePID = pid
+				controls = combatControls{}
 				debuglog.Info("live", "attached pid=%d exe=%q base=%#x bounds=[%#x..%#x]", pid, pr.ExePath(), pr.ImageBase(), lo, hi)
 
 				// Step 2: harvest schema automatically from running process or standard paths.
@@ -711,6 +713,7 @@ func runLive() {
 				time.Sleep(*poll)
 				continue
 			}
+			controls.apply(gamePID, d, rd.Participant, *hoverHUD)
 			results := clientLog.Read(d)
 			// Compare the full decoded state before forecast expansion. A card
 			// swap or a changed modifier can leave every list length identical.
@@ -792,7 +795,18 @@ func runLive() {
 			}
 			srv.Publish(snap)
 			if *hoverHUD {
-				hud.Store(makeHand(gamePID, snap))
+				hand := makeHand(gamePID, snap, srv.SpellDB())
+				if !controls.hand.Found() && controls.pending != nil {
+					// Wait for the control scan before falling back to estimated slots.
+					hand = nil
+				} else if hand != nil && controls.hand.Found() {
+					size, boxes := controls.hand.Bounds(pr, snap.Predictions)
+					hand.setBounds(size.X, size.Y, boxes)
+					if size.X == 0 || (!hand.hasVisibleCard() && time.Now().After(controls.retry)) {
+						controls.hand = duel.HandControls{}
+					}
+				}
+				hud.Store(hand)
 			}
 			time.Sleep(*poll - time.Since(started))
 		}
