@@ -3,7 +3,8 @@ import {
   duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
-import { partySheets } from "./guide.js";
+import { partySheets, battleRecord, enemyProfile, guideKey, indexCreatures } from "./guide.js";
+import { encounters } from "./encounters.js";
 
 const $ = id => document.getElementById(id);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -206,7 +207,11 @@ function resetParty() {
 let lastFeedSeq = 0;
 let feedCollapsed = false;
 let selectedStatsGID = "";
-let activePage = window.location.hash === "#stats" ? "stats" : "arena";
+let activePage = window.location.hash.slice(1);
+let lastBattle = null;
+let selectedEnemy = "";
+let creatureIndex = new Map();
+let guideLoading = false;
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
 let lastClientLog = "";
 let selectedTargetId = "nightshade";
@@ -329,8 +334,9 @@ function hydrateStandaloneSpells() {
 const isLiveMode = () => Boolean(liveSnap && liveSnap.duel && Array.isArray(liveSnap.duel.participants) && liveSnap.duel.participants.length > 0);
 // JSON.parse normally rounds the high 64-bit IDs used by nearby enemies.
 function parseBattleJSON(raw) {
-  return JSON.parse(raw, (key, value, context) => {
-    if (context?.source && /^(?:.*_)?gid$|^duel_id$/.test(key) && typeof value === "number" && !Number.isSafeInteger(value)) {
+  return JSON.parse(raw, function (key, value, context) {
+    const participantTemplate = key === "template_id" && "team_id" in this;
+    if (context?.source && (participantTemplate || /^(?:.*_)?gid$|^duel_id$/.test(key)) && typeof value === "number" && !Number.isSafeInteger(value)) {
       return BigInt(context.source);
     }
     return value;
@@ -1223,7 +1229,7 @@ function castResult(ev) {
   return effectDescription(mod);
 }
 
-function castTargets(action, events = liveSnap.combat_log) {
+function castTargets(action, events = liveSnap?.combat_log || lastBattle?.events || []) {
   const recipients = castRecipients(events, action);
   const targets = [];
   for (const [gid, results] of recipients) {
@@ -2376,19 +2382,20 @@ $("personal-stats").onclick = () => {
 
 function setPage(page) {
   scheduleCastTip();
-  activePage = page === "stats" ? "stats" : "arena";
-  const arenaEl = $("arena-view");
-  const statsEl = $("stats-page");
-  const btn = $("wizard-stats-btn");
-  if (arenaEl) arenaEl.hidden = activePage !== "arena";
-  if (statsEl) statsEl.hidden = activePage !== "stats";
-  if (btn) btn.setAttribute("aria-pressed", activePage === "stats");
-  if (activePage === "stats") {
-    if (window.location.hash !== "#stats") history.replaceState(null, "", "#stats");
-    renderStatsPage();
-  } else if (window.location.hash === "#stats") {
-    history.replaceState(null, "", "#");
+  activePage = ["stats", "guide"].includes(page) ? page : "arena";
+  $("arena-view").hidden = activePage !== "arena";
+  $("stats-page").hidden = activePage !== "stats";
+  $("guide-page").hidden = activePage !== "guide";
+  $("wizard-stats-btn").setAttribute("aria-pressed", activePage === "stats");
+  $("guide-btn").setAttribute("aria-pressed", activePage === "guide");
+  if (activePage === "stats") renderStatsPage();
+  if (activePage === "guide") {
+    renderGuide();
+    loadGuide();
   }
+  const hash = activePage === "arena" ? "" : activePage;
+  if (window.location.hash.slice(1) !== hash) history.replaceState(null, "", "#" + hash);
+  window.scrollTo(0, 0);
 }
 
 function renderStatsPage() {
@@ -2439,8 +2446,6 @@ function renderStatsPage() {
   }
 
   const st = unit.stats || {};
-  const scale = st.unit_scale || "";
-  const pct = v => percentText(pctFromStat(v, scale));
   const schoolName = SCHOOL_IDS[unit.school_id] || "Wizard";
   const level = unit.mob_level || Math.round(st.reference_level || 0);
   if (sub) {
@@ -2449,22 +2454,49 @@ function renderStatsPage() {
       : (unit.stats === characterStats ? "Live character stats (out of battle)." : "Last observed in battle");
   }
 
+  const masteryList = Object.entries(st.mastery || {}).filter(([, on]) => on).map(([s]) => s.charAt(0).toUpperCase() + s.slice(1));
+  const hpHeadline = unit.max_hp && unit.max_hp >= unit.hp
+    ? `${int(unit.hp)} / ${int(unit.max_hp)} HP`
+    : `${int(unit.hp || unit.max_hp)} HP`;
+  const hpSub = unit.stats !== characterStats && st.base_hitpoints
+    ? `Base HP ${int(st.base_hitpoints)} (before gear)`
+    : "Current / Max HP";
+
+  body.innerHTML = `
+    <div class="wiz-hero">
+      <div class="wiz-portrait">${portraitMarkup(unit)}</div>
+      <div class="wiz-meta">
+        <h3>${escapeHTML(displayUnitName(unit, list))}</h3>
+        <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
+      </div>
+      <div class="wiz-hp">
+        <strong>${hpHeadline}</strong>
+        <span>${hpSub}</span>
+      </div>
+    </div>
+    ${statTables(st)}`;
+}
+
+function statTables(st) {
+  const scale = st.unit_scale || "";
+  const pct = v => Number.isFinite(v) ? percentText(pctFromStat(v, scale)) : "&mdash;";
+  const scalar = v => Number.isFinite(v) ? int(v) : "&mdash;";
   const universalRows = [
-    ["Universal damage", pct(st.damage_all_pct ?? st.damage_pct ?? 0)],
-    ["Flat damage (all)", int(st.damage_flat_all ?? st.damage_flat ?? 0)],
-    ["Universal resist", pct(st.resist_all_pct ?? st.resist_pct ?? 0)],
-    ["Flat resist (all)", int(st.resist_flat_all ?? st.resist_flat ?? 0)],
-    ["Universal accuracy", pct(st.accuracy_all_pct ?? st.accuracy ?? 0)],
-    ["Universal pierce", pct(st.pierce_all_pct ?? st.pierce ?? 0)],
-    ["Critical rating (all)", int(st.crit_rating_all ?? st.crit_rating ?? 0)],
-    ["Block rating (all)", int(st.block_rating_all ?? st.block_rating ?? 0)],
-    ["Outgoing healing", pct(st.heal_out_all_pct ?? st.heal_out_pct ?? 0)],
-    ["Incoming healing", pct(st.heal_in_all_pct ?? st.heal_in_pct ?? 0)],
+    ["Universal damage", pct(st.damage_all_pct ?? st.damage_pct)],
+    ["Flat damage (all)", scalar(st.damage_flat_all ?? st.damage_flat)],
+    ["Universal resist", pct(st.resist_all_pct ?? st.resist_pct)],
+    ["Flat resist (all)", scalar(st.resist_flat_all ?? st.resist_flat)],
+    ["Universal accuracy", pct(st.accuracy_all_pct ?? st.accuracy)],
+    ["Universal pierce", pct(st.pierce_all_pct ?? st.pierce)],
+    ["Critical rating (all)", scalar(st.crit_rating_all ?? st.crit_rating)],
+    ["Block rating (all)", scalar(st.block_rating_all ?? st.block_rating)],
+    ["Outgoing healing", pct(st.heal_out_all_pct ?? st.heal_out_pct)],
+    ["Incoming healing", pct(st.heal_in_all_pct ?? st.heal_in_pct)],
     Number.isFinite(st.power_pip_chance)
       ? ["Power pip chance", `${probabilityText(st.power_pip_chance)}<small>${probabilityText(st.power_pip_base)} base · ${probabilityText(st.power_pip_bonus_all)} bonus</small>`]
       : ["Power pip bonus", Number.isFinite(st.power_pip_bonus_all) ? probabilityText(st.power_pip_bonus_all) : "&mdash;"],
-    ["Shadow pip rating", st.shadow_pip_rating ? trimNumber(st.shadow_pip_rating, 1) : pct(st.shadow_pip_bonus ?? 0)],
-    ["Stun resist", pct(st.stun_resist ?? 0)],
+    ["Shadow pip rating", st.shadow_pip_rating ? trimNumber(st.shadow_pip_rating, 1) : pct(st.shadow_pip_bonus)],
+    ["Stun resist", pct(st.stun_resist)],
     ["Archmastery", st.archmastery_base || st.archmastery_flat ? `${trimNumber((st.archmastery_base || 0) + (st.archmastery_flat || 0), 1)}` : "&mdash;"],
   ];
 
@@ -2501,30 +2533,7 @@ function renderStatsPage() {
     </tr>`;
   }).join("");
 
-  const masteryList = st.mastery
-    ? Object.entries(st.mastery).filter(([, on]) => on).map(([s]) => s.charAt(0).toUpperCase() + s.slice(1))
-    : [];
-
-  const hpHeadline = unit.max_hp && unit.max_hp >= unit.hp
-    ? `${int(unit.hp)} / ${int(unit.max_hp)} HP`
-    : `${int(unit.hp || unit.max_hp)} HP`;
-  const hpSub = unit.stats !== characterStats && st.base_hitpoints
-    ? `Base HP ${int(st.base_hitpoints)} (before gear)`
-    : "Current / Max HP";
-
-  body.innerHTML = `
-    <div class="wiz-hero">
-      <div class="wiz-portrait">${portraitMarkup(unit)}</div>
-      <div class="wiz-meta">
-        <h3>${escapeHTML(displayUnitName(unit, list))}</h3>
-        <p>${schoolBadge(schoolName)}<span>${escapeHTML(schoolName)}</span>${level ? `<span>&middot; Level ${level}</span>` : ""}${masteryList.length ? `<span>&middot; Mastery: ${escapeHTML(masteryList.join(", "))}</span>` : ""}</p>
-      </div>
-      <div class="wiz-hp">
-        <strong>${hpHeadline}</strong>
-        <span>${hpSub}</span>
-      </div>
-    </div>
-
+  return `
     <div>
       <h3 class="base-section-title">Base &amp; universal stats</h3>
       <div class="base-grid">
@@ -2896,6 +2905,11 @@ function applySnapshot(snap) {
       if (snap.duel.phase_name === "Planning") showChapter("forecast");
     }
     liveSnap = snap;
+    if (lastBattle?.duel.duel_id !== snap.duel.duel_id) {
+      selectedEnemy = "";
+      $("guide-encounter").value = "";
+    }
+    lastBattle = battleRecord(lastBattle, snap);
     if (lastDuelID !== snap.duel.duel_id || lastLocalGID !== snap.local_player_gid) {
       if (lastDuelID !== snap.duel.duel_id || selectedStatsGID === String(lastLocalGID)) {
         selectedStatsGID = "";
@@ -2929,6 +2943,7 @@ function applySnapshot(snap) {
     renderBattle();
     triggerLiveAnimations(snap.duel);
     if (activePage === "stats") renderStatsPage();
+    if (activePage === "guide") renderGuide();
   } else if (snap.err || snap.player_stats) {
     characterStats = snap.player_stats || null;
     const wasLive = liveSnap !== null;
@@ -2952,6 +2967,7 @@ function applySnapshot(snap) {
       reportClient("waiting", waitingMsg);
     }
     if (activePage === "stats") renderStatsPage();
+    if (activePage === "guide" && wasLive) renderGuide();
   }
 }
 
@@ -3089,10 +3105,195 @@ for (const tab of ["math", "stats"]) {
 }
 $("help").onclick = help;
 $("log").onclick = openLog;
+async function loadGuide() {
+  if (guideLoading || creatureIndex.size) return;
+  guideLoading = true;
+  try {
+    const response = await fetch("creatures.json");
+    if (!response.ok) throw new Error(response.statusText);
+    creatureIndex = indexCreatures((await response.json()).entries);
+  } catch (error) {
+    console.warn("Creature index unavailable", error);
+  } finally {
+    guideLoading = false;
+  }
+  if (activePage === "guide") renderGuide();
+}
+
+function guideSection(title, content) {
+  return content ? `<section><h4 class="base-section-title">${title}</h4>${content}</section>` : "";
+}
+
+function guideRules(title, rules, fallback = "") {
+  const content = rules?.length ? `<dl class="guide-rules">${rules.map(([trigger, result]) =>
+    `<div><dt>${escapeHTML(trigger)}</dt><dd>${escapeHTML(result)}</dd></div>`).join("")}</dl>` : fallback;
+  return guideSection(title, content);
+}
+
+function guideEffects(effects) {
+  return (effects || []).map(effect => {
+    const meta = effectChipMeta(effect);
+    return `<div class="guide-effect">${icon(meta.icon || "spark")}${escapeHTML(effect.cloaked ? "Cloaked effect" : meta.title || meta.text)}</div>`;
+  }).join("");
+}
+
+function guideHistory(battle, enemy) {
+  const rows = [];
+  for (const ev of battle.events.slice().reverse()) {
+    if (enemy && ev.caster_gid !== enemy.gid && ev.target_gid !== enemy.gid) continue;
+    if (["round_change", "phase_change", "card_revealed"].includes(ev.kind)) continue;
+    const line = formatFeedEvent(ev, { player: battle.local });
+    if (!line) continue;
+    rows.push(`<div><span>R${int(ev.round)}</span><div>${line.text}${line.sub ? `<small>${escapeHTML(line.sub)}</small>` : ""}</div></div>`);
+    if (rows.length === 24) break;
+  }
+  return guideSection("Recent battle events", rows.length
+    ? `<div class="guide-history">${rows.join("")}</div>` : "No events recorded yet.");
+}
+
+function guideSpells(names) {
+  return names?.length ? `<div class="guide-spells">${names.map(name =>
+    `<span>${spellIcon(name)}${escapeHTML(name)}</span>`).join("")}</div>` : "";
+}
+
+function guideLink(url, label) {
+  return `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(label)}</a>`;
+}
+
+function guideReferences(encounter, entry) {
+  const sources = new Set(encounter?.sources || []);
+  if (entry?.profile.source) sources.add(entry.profile.source);
+  const links = [...sources].map(url => guideLink(url, new URL(url).hostname.replace(/^www\./, "")));
+  if (entry?.name && !entry.unit?.is_player && !entry.unknownName) {
+    const title = encodeURIComponent(entry.name.replaceAll(" ", "_"));
+    const wiki = "https://wiki.wizard101central.com/wiki/Creature:" + title;
+    if (!sources.has(wiki)) links.push(guideLink(wiki, "Wiki · drops & more"));
+  }
+  if (entry?.profile.slug) {
+    links.push(guideLink("https://wizard101.hivearchy.com/creatures/" + entry.profile.slug, "Hivearchy Wiki · adapted data"));
+    links.push(guideLink("https://creativecommons.org/licenses/by-sa/4.0/", "CC BY-SA 4.0"));
+  }
+  return links.length ? `<footer class="guide-links">${links.join("")}</footer>` : "";
+}
+
+function guideEnemy(entry, battle, encounter) {
+  const { unit, profile, name } = entry;
+  const current = battle?.duel.participants.includes(unit);
+  const level = unit?.mob_level || unit?.stats?.reference_level || profile.level;
+  const school = profile.school || SCHOOL_IDS[unit?.school_id];
+  const info = [unit?.is_boss ? "Boss" : unit?.is_minion ? "Minion" : "", school, level && `Level ${level}`,
+    unit?.stunned && "Stunned", unit?.untargetable && "Untargetable"].filter(Boolean);
+  const hp = unit?.max_hp ? `${int(unit.hp)} / ${int(unit.max_hp)} HP` : profile.hp ? `${int(profile.hp)} HP · Guide` : "";
+  const subtitle = [info.join(" · "), hp, profile.place || encounter?.place].filter(Boolean);
+  const personal = guideRules("Enemy cheats", profile.rules, encounter?.rules
+    ? "See the shared mechanics below." : "No verified cheat entry for this enemy yet.");
+  let html = `<header class="guide-heading"><h3>${escapeHTML(name)}</h3>
+    ${subtitle.map(line => `<p>${escapeHTML(line)}</p>`).join("")}</header>
+    ${personal}${guideRules("Battle-wide cheats", encounter?.rules)}${guideReferences(encounter, entry)}`;
+  if (unit) {
+    const state = current && liveSnap ? "Current effects" : "Last observed effects";
+    const pips = unit.pips ? `<div class="pips">${pipMarkup(unit.pips, unit.archmastery)}</div>` : "";
+    const dots = (unit.active_dots || []).map(dot =>
+      `<p>${escapeHTML(dot.name)} · ${int(dot.next_tick_damage)} next · ${int(dot.total_remaining)} ${dot.is_heal ? "healing" : "damage"} remaining</p>`).join("");
+    html += guideSection(state, pips + (guideEffects(unit.effects) || "No effects observed.") + dots);
+    const casts = battle.events.filter(ev => ev.kind === "cast" && ev.caster_gid === unit.gid && ev.spell_name);
+    html += guideSection("Observed casts", guideSpells([...new Set(casts.map(ev => ev.spell_name))]) || "No casts recorded yet.");
+  }
+  html += guideSection("Reference deck", guideSpells(profile.spells));
+  if (unit) {
+    const stats = unit.stats;
+    const decoded = stats && (stats.damage_by_index?.valid || stats.resist_by_index?.valid || stats.reference_level ||
+      stats.resist_all_pct || stats.damage_all_pct || stats.power_pip_chance != null);
+    html += decoded ? statTables(stats) : guideSection("Combat stats", "Detailed stats unavailable for this enemy.");
+    const belief = findBelief(battle, unit);
+    const estimates = [];
+    for (const [school, values] of Object.entries(belief?.schools || {})) {
+      if (values.resist?.constrained) estimates.push([school + " resist", formatCandidateRanges(values.resist) + "%"]);
+      if (values.flat_resist?.constrained) estimates.push([school + " flat resist", formatCandidateRanges(values.flat_resist)]);
+    }
+    if (belief?.block?.constrained) estimates.push(["Block", formatCandidateRanges(belief.block)]);
+    html += guideRules("Inferred from hits", estimates) + guideHistory(battle, unit);
+  }
+  return html;
+}
+
+function renderGuide() {
+  const picker = $("guide-encounter");
+  const preset = encounters.find(item => item.title === picker.value);
+  const battle = preset ? null : lastBattle;
+  picker.options[0].textContent = liveSnap || !lastBattle ? "Current battle" : "Last battle";
+  const entries = preset ? preset.enemies.map(profile => ({
+    key: String(profile.id), name: profile.name, profile,
+  })) : [...(battle?.enemies.values() || [])].map(unit => {
+    const profile = unit.is_player ? {} : enemyProfile(unit, creatureIndex);
+    const name = unit.name && !isHexName(unit.name) ? unit.name : profile.name;
+    return { unit, profile, name, key: guideKey(unit) };
+  });
+  const encounter = preset || entries.find(entry => entry.profile.encounter)?.profile.encounter;
+  const selected = entries.find(entry => entry.key === selectedEnemy);
+  const duel = battle?.duel;
+  $("guide-sub").textContent = duel
+    ? [liveSnap ? "Live" : "Last observed", "Round " + duel.round, duel.phase_name, duel.is_raid && "Raid", duel.is_pvp && "PvP"].filter(Boolean).join(" · ")
+    : preset ? "Encounter reference" : "Join a duel or select an encounter to browse its mechanics.";
+  const roster = $("guide-roster");
+  const body = $("guide-body");
+  if (!duel && !preset) {
+    roster.innerHTML = "";
+    body.innerHTML = `<div class="stats-empty"><strong>No battle loaded</strong><p>Choose an encounter above to look up boss cheats before a fight.</p></div>`;
+    return;
+  }
+  const nav = `<button data-guide="" aria-pressed="${!selected}">${icon("sword")}Battle overview</button>` +
+    entries.map(({ unit, profile, name, key }) => {
+      const label = unit && !isHexName(unit.name) && unit.name ? displayUnitName(unit) : name || displayUnitName(unit);
+      const status = unit && !duel.participants.includes(unit) ? "Last seen" : unit?.stunned ? "Stunned" : "";
+      const hp = unit?.max_hp ? `${int(unit.hp)} / ${int(unit.max_hp)} HP` : "";
+      const details = [status, SCHOOL_IDS[unit?.school_id] || profile.school, hp].filter(Boolean);
+      return `<button data-guide="${escapeHTML(key)}" aria-pressed="${key === selectedEnemy}">
+        <span class="guide-face">${unit ? portraitMarkup(unit) : profile.school ? schoolBadge(profile.school.split(" / ")[0]) : icon("sword")}</span>
+        <span>${escapeHTML(label)}<small>${escapeHTML(details.join(" · "))}</small></span>
+      </button>`;
+    }).join("");
+  const focused = roster.contains(document.activeElement) && document.activeElement.dataset.guide;
+  if (roster.innerHTML !== nav) {
+    roster.innerHTML = nav;
+    if (typeof focused === "string") [...roster.children].find(b => b.dataset.guide === focused)?.focus({ preventScroll: true });
+  }
+  if (selected) {
+    body.innerHTML = guideEnemy({ ...selected, unknownName: !selected.name, name: selected.name || displayUnitName(selected.unit) }, battle, encounter);
+    return;
+  }
+  const title = encounter?.title || entries.find(entry => entry.unit.is_boss)?.name || "Battle overview";
+  const party = duel?.participants.filter(p => p.team_id === battle.team).map(p => displayUnitName(p)) || [];
+  const rules = entries.filter(({ profile }) => profile.rules?.length).map(entry =>
+    guideRules(escapeHTML(entry.name || "Enemy") + " · Cheats", entry.profile.rules) +
+    (entry.profile.slug && !entry.profile.encounter ? guideReferences(null, entry) : "")
+  ).join("");
+  body.innerHTML = `<header class="guide-heading"><h3>${escapeHTML(title)}</h3>
+    <p>${escapeHTML(encounter?.place || entries.find(e => e.profile.place)?.profile.place || "")}</p>
+    ${party.length ? `<p>Party · ${escapeHTML(party.join(", "))}</p>` : ""}</header>
+    ${guideRules("Battle-wide cheats", encounter?.rules, "No shared rules documented for this lineup.")}
+    ${rules}${guideReferences(encounter)}
+    ${duel ? guideSection("Global effects", guideEffects(duel.globals) || "No active global observed.") + guideHistory(battle) : ""}`;
+}
+
+for (const entry of encounters) $("guide-encounter").add(new Option(entry.title, entry.title));
+$("guide-encounter").onchange = () => {
+  selectedEnemy = "";
+  renderGuide();
+};
+$("guide-roster").onclick = event => {
+  const button = event.target.closest("[data-guide]");
+  if (!button) return;
+  selectedEnemy = button.dataset.guide;
+  renderGuide();
+};
+$("guide-btn").onclick = () => setPage(activePage === "guide" ? "arena" : "guide");
+$("guide-back").onclick = () => setPage("arena");
+
 $("wizard-stats-btn").onclick = () => setPage(activePage === "stats" ? "arena" : "stats");
 $("back-to-arena").onclick = () => setPage("arena");
 $("stats-unit").onchange = event => { selectedStatsGID = event.target.value; renderStatsPage(); };
-window.addEventListener("hashchange", () => setPage(window.location.hash === "#stats" ? "stats" : "arena"));
+window.addEventListener("hashchange", () => setPage(window.location.hash.slice(1)));
 $("inspect").onclick = inspectSpell;
 $("formula").onclick = explain;
 $("close").onclick = () => dialog.close();
@@ -3102,7 +3303,7 @@ dialog.onclick = event => {
   if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
 };
 document.addEventListener("keydown", event => {
-  if (dialog.open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches("select, input")) return;
+  if (activePage !== "arena" || dialog.open || event.altKey || event.ctrlKey || event.metaKey || event.target.matches("select, input")) return;
   if (/^[1-7]$/.test(event.key)) {
     const idx = Number(event.key) - 1;
     const btn = $("spells").children[idx];
