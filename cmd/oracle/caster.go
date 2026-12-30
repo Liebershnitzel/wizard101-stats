@@ -106,8 +106,8 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		return prior
 	case prior != 0 && prior == s.confirmed:
 		return prior
-	case multiCardHands == 1 && (d.PhaseName == "Planning" || s.previous == 0):
-		if d.PhaseName == "Planning" && candidate == best && bestStats >= 60 {
+	case d.PhaseName == "Planning" && multiCardHands == 1:
+		if candidate == best && bestStats >= 60 {
 			s.confirmed = candidate
 		}
 		best = candidate
@@ -121,7 +121,7 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		s.confirmed = 0
 	}
 	s.previous = best
-	s.handSelected = bestHasCards && (d.PhaseName == "Planning" || multiCardHands == 1)
+	s.handSelected = d.PhaseName == "Planning" && bestHasCards
 	return best
 }
 

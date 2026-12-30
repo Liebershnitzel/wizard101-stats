@@ -74,6 +74,24 @@ func TestPlanningRecoversWhenConfirmedWizardLeaves(t *testing.T) {
 	}
 }
 
+func TestJoiningDuringAnimationPrefersMatchingStats(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Execution", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, Hand: cards},
+		{GID: 20, IsPlayer: true, GameStatsAddr: 100},
+	}}
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("animation reveal overrode the stats match, got %d", got)
+	}
+	d.PhaseName = "Planning"
+	d.Participants[0].Hand = nil
+	d.Participants[1].Hand = cards[:1]
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("wrong owner after one-card refill, got %d", got)
+	}
+}
+
 func TestPlanningWizardSurvivesOtherPhases(t *testing.T) {
 	var selector wizardSelector
 	storm := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, SchoolID: 3}
