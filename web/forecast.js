@@ -14,6 +14,81 @@ export function pipValue(wizard, spell) {
   return wizard.normal + wizard.power * (wizard.school === spell.school ? 2 : 1);
 }
 
+// The client log can arrive late. Prefer the current round even if an older
+// event was appended after it, and never infer a pass from a missing entry.
+export function recentAction(snap, gid) {
+  const duel = snap?.duel;
+  if (!gid || !duel?.duel_id || !(duel.round > 0)) return null;
+  const actionIn = round => snap.combat_log?.findLast(ev =>
+    ev.duel_id === duel.duel_id && ev.round === round && ev.caster_gid === gid &&
+    ev.source === "client_log" && (ev.kind === "pass" || (ev.kind === "cast" && ev.spell_name)));
+  return actionIn(duel.round) || (duel.round > 1
+    ? actionIn(duel.round - 1) || { kind: "unobserved", round: duel.round - 1 }
+    : null);
+}
+
+// A visible hand is evidence of possibilities, not a locked-in cast. Rank
+// by the normal opening hit on this target, after any earlier wizard acted.
+export function estimateAttack(snap, ally, choices, localIndex, target) {
+  if (ally.hp <= 0 || ally.stunned || snap.duel.phase_name !== "Planning") return null;
+  const action = recentAction(snap, ally.gid);
+  if (action?.round === snap.duel.round) return null;
+  let best = null;
+  let bestDamage = -1;
+  for (const choice of choices) {
+    const { preview, short } = choice;
+    if (short || preview.manual || preview.caster_gid !== ally.gid) continue;
+    const pair = preview.pairs.find(p => p.local_index === localIndex && p.target_gid === target);
+    if (!pair) continue;
+    const hit = pair.ally_first ? pair.first : pair.second;
+    if (hit.accuracy === 0) continue;
+    if (best && !best.preview.repeat && preview.repeat) continue;
+    if (!best || best.preview.repeat && !preview.repeat || hit.min > bestDamage) {
+      best = choice;
+      bestDamage = hit.min;
+    }
+  }
+  return best;
+}
+
+// A missing tick is unknown, whereas a fully absorbed tick really is zero.
+function tickAmount(value) {
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function tickSum(values) {
+  return values.includes(null) ? null : values.reduce((sum, value) => sum + value, 0);
+}
+
+export function summarizeOverTime(dots, isHeal = false) {
+  if (!Array.isArray(dots)) return null;
+  const effects = dots.filter(dot => dot && Boolean(dot.is_heal) === isHeal);
+  if (!effects.length) return null;
+
+  // The live engine resolves wards in application order and puts any
+  // remainder on the last tick. Never extrapolate from the first tick.
+  const sources = effects.map(dot => {
+    const ticks = new Map();
+    for (const tick of Array.isArray(dot.ticks) ? dot.ticks : []) {
+      if (Number.isInteger(tick?.tick) && tick.tick >= 1 && tick.tick <= 12) ticks.set(tick.tick, tick);
+    }
+    const duration = Number.isInteger(dot.rounds_left) && dot.rounds_left > 0 && dot.rounds_left <= 12
+      ? dot.rounds_left : Math.max(0, ...ticks.keys());
+    const amounts = Array.from({ length: duration || 1 }, (_, i) => {
+      const amount = tickAmount(ticks.get(i + 1)?.damage);
+      return i === 0 ? amount ?? tickAmount(dot.next_tick_damage) : amount;
+    });
+    const total = tickAmount(dot.total_remaining) ?? (duration ? tickSum(amounts) : null);
+    return { dot, duration, amounts, ticks, total };
+  });
+  const length = Math.max(...sources.map(source => source.amounts.length));
+  const rounds = Array.from({ length }, (_, i) => tickSum(sources
+    .filter(source => !source.duration || i < source.duration)
+    .map(source => source.amounts[i] ?? null)));
+  const duration = sources.every(source => source.duration) ? length : null;
+  return { sources, rounds, duration, total: tickSum(sources.map(source => source.total)) };
+}
+
 // ---- combatdb hydration ----
 //
 // The classic printed values above are the offline fallback.  When the Go
@@ -871,6 +946,33 @@ export function combatRequest(spell, wizard, enemy) {
   };
 }
 
+// Conditional on both attacks landing. A lethal opener ends the sequence,
+// even when the second wizard selected a card first.
+export function partyOutcomes(hits, hp) {
+  if (!hits?.length || !(hp > 0)) return [];
+  let rows = [{ min: 0, max: 0, crits: [] }];
+  for (const hit of hits) {
+    rows = rows.flatMap(row => {
+      if (row.min >= hp) return [row];
+      const variants = [];
+      if (hit.critical_chance < 1) variants.push({ min: row.min + hit.min, max: row.max + hit.max, crits: [...row.crits, false] });
+      if (hit.critical_chance > 0) variants.push({ min: row.min + hit.crit_min, max: row.max + hit.crit_max, crits: [...row.crits, true] });
+      return variants;
+    });
+  }
+  return rows.map(row => ({
+    ...row, hpMin: Math.max(0, hp - row.max), hpMax: Math.max(0, hp - row.min),
+    ko: row.min >= hp, possible: row.max >= hp,
+  }));
+}
+
+export function pairOutcomes(pair, hp) {
+  if (!pair || !(hp > 0)) return [];
+  return partyOutcomes([pair.first, pair.second], hp).map(row => ({
+    ...row, firstCrit: row.crits[0], secondCrit: !!row.crits[1], alone: row.crits.length === 1,
+  }));
+}
+
 // Keep a local pin tied to the same card copy across hand reordering.
 // The server only sends alternatives that change a later wizard's hit.
 export function plannedBlade(snap, player, pin) {
@@ -881,8 +983,30 @@ export function plannedBlade(snap, player, pin) {
   if (!selected || selected.card.cloaked) return null;
   const option = snap.blade_options?.find(b => b.hand_index === selected.index);
   if (!option) return null;
-  const previews = option.previews.filter(p => option.team || String(p.caster_gid) === pin.recipient);
-  return { name: selected.card.name, team: option.team, previews };
+  const target = option.target || "caster";
+  let previews = option.previews;
+  if (!option.team && target === "caster") {
+    previews = previews.filter(p => String(p.caster_gid) === pin.recipient);
+  } else if (!option.team) {
+    // A single-target ward changes one row of an AoE. Keep the full
+    // original math for all the other targets, including repeat estimates.
+    previews = previews.flatMap(p => {
+      const base = p.repeat
+        ? snap.ally_previews?.find(b => b.repeat && b.caster_gid === p.caster_gid)
+        : snap.ally_predictions?.[p.caster_gid]?.[p.hand_index];
+      const selected = p.targets.find(t => String(t.gid) === pin.recipient);
+      const before = base?.targets?.find(t => t.gid === selected?.gid);
+      if (!before || !forecastChanged(before, selected)) return [];
+      const targets = base.targets.map(t => t.gid === selected.gid ? selected : t);
+      return [{ ...p, targets }];
+    });
+  }
+  return { name: selected.card.name, team: option.team, target, previews };
+}
+
+export function forecastChanged(a, b) {
+  return ["min", "max", "crit_min", "crit_max", "critical_chance", "accuracy", "final_school"]
+    .some(key => a[key] !== b[key]);
 }
 
 export function projectedAttack(blade, gid, index, repeat = false) {

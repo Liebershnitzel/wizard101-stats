@@ -22,6 +22,7 @@ const (
 	EventBlock         EventKind = "block"
 	EventAbsorb        EventKind = "absorb"
 	EventCast          EventKind = "cast"
+	EventPass          EventKind = "pass"
 	EventBladeApplied  EventKind = "blade_applied"
 	EventCardRevealed  EventKind = "card_revealed"
 	EventEffectAdded   EventKind = "effect_added"
@@ -45,37 +46,48 @@ const (
 
 // Event is one battle-log row surfaced in the dashboard and comparison table.
 type Event struct {
-	Hit              *HitDetails `json:"hit,omitempty"`
-	ID               string      `json:"id"`
-	Seq              int         `json:"seq"`
-	Timestamp        time.Time   `json:"timestamp"`
-	DuelID           uint64      `json:"duel_id,omitempty"`
-	Round            int         `json:"round"`
-	Phase            string      `json:"phase,omitempty"`
-	Kind             EventKind   `json:"kind"`
-	Source           EventSource `json:"source"`
-	Confidence       string      `json:"confidence"` // high|medium|low
-	CasterGID        uint64      `json:"caster_gid,omitempty"`
-	CasterName       string      `json:"caster_name,omitempty"`
-	TargetGID        uint64      `json:"target_gid,omitempty"`
-	TargetName       string      `json:"target_name,omitempty"`
-	SpellTemplateID  uint64      `json:"spell_template_id,omitempty"`
-	SpellName        string      `json:"spell_name,omitempty"`
-	School           string      `json:"school,omitempty"`
-	ObservedAmount   float64     `json:"observed_amount,omitempty"`
-	PossibleRevive   bool        `json:"possible_revive,omitempty"`
-	NetHPOnly        bool        `json:"net_hp_only,omitempty"`
-	Critical         *bool       `json:"critical,omitempty"`
-	Blocked          *bool       `json:"blocked,omitempty"`
-	PredictedMin     float64     `json:"predicted_min,omitempty"`
-	PredictedMax     float64     `json:"predicted_max,omitempty"`
-	PredictedCritMin float64     `json:"predicted_crit_min,omitempty"`
-	PredictedCritMax float64     `json:"predicted_crit_max,omitempty"`
-	DeltaFromPred    float64     `json:"delta_from_pred,omitempty"`
-	WithinPredicted  *bool       `json:"within_predicted,omitempty"`
-	InferenceApplied bool        `json:"inference_applied,omitempty"`
-	ConsumedEffects  []string    `json:"consumed_effects,omitempty"`
-	Notes            []string    `json:"notes,omitempty"`
+	Modifier         *Modifier         `json:"modifier,omitempty"`
+	Changes          []duel.TurnChange `json:"changes,omitempty"`
+	Hit              *HitDetails       `json:"hit,omitempty"`
+	ID               string            `json:"id"`
+	Seq              int               `json:"seq"`
+	Timestamp        time.Time         `json:"timestamp"`
+	DuelID           uint64            `json:"duel_id,omitempty"`
+	Round            int               `json:"round"`
+	Phase            string            `json:"phase,omitempty"`
+	Kind             EventKind         `json:"kind"`
+	Source           EventSource       `json:"source"`
+	Confidence       string            `json:"confidence"` // high|medium|low
+	CasterGID        uint64            `json:"caster_gid,omitempty"`
+	CasterName       string            `json:"caster_name,omitempty"`
+	TargetGID        uint64            `json:"target_gid,omitempty"`
+	TargetName       string            `json:"target_name,omitempty"`
+	SpellTemplateID  uint64            `json:"spell_template_id,omitempty"`
+	SpellName        string            `json:"spell_name,omitempty"`
+	School           string            `json:"school,omitempty"`
+	ObservedAmount   float64           `json:"observed_amount,omitempty"`
+	PossibleRevive   bool              `json:"possible_revive,omitempty"`
+	NetHPOnly        bool              `json:"net_hp_only,omitempty"`
+	Critical         *bool             `json:"critical,omitempty"`
+	Blocked          *bool             `json:"blocked,omitempty"`
+	PredictedMin     float64           `json:"predicted_min,omitempty"`
+	PredictedMax     float64           `json:"predicted_max,omitempty"`
+	PredictedCritMin float64           `json:"predicted_crit_min,omitempty"`
+	PredictedCritMax float64           `json:"predicted_crit_max,omitempty"`
+	DeltaFromPred    float64           `json:"delta_from_pred,omitempty"`
+	WithinPredicted  *bool             `json:"within_predicted,omitempty"`
+	InferenceApplied bool              `json:"inference_applied,omitempty"`
+	ConsumedEffects  []string          `json:"consumed_effects,omitempty"`
+	Notes            []string          `json:"notes,omitempty"`
+}
+
+// Modifier captures only what the resolver reports. The spell template
+// supplies the school, which is absent from AddHangingEffect.
+type Modifier struct {
+	School string `json:"damage_school,omitempty"`
+	Type   string `json:"type"`
+	Param  int32  `json:"param"`
+	Kind   string `json:"kind"`
 }
 
 // HitDetails records the resolver's actual amounts before and after each

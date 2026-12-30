@@ -56,7 +56,7 @@ func TestExistingBladeDoesNotStackWithItself(t *testing.T) {
 	e, d := bladeTestDuel()
 	d.Participants[1].Effects = []duel.Effect{{Name: "Fireblade", EffectType: 28, Kind: "charm", SpellID: 11, DamageType: 1, AmountPct: 35}}
 	s := e.ProcessSnapshot(d, 1)
-	if len(s.BladeOptions) != 2 || s.BladeOptions[0].HandIndex != 1 || s.AllyPreviews[0].Targets[0].Min != 135 {
+	if len(s.BladeOptions) != 2 || s.BladeOptions[0].HandIndex != 1 || s.AllyPreviews[1].HandIndex != 1 || s.AllyPreviews[1].Targets[0].Min != 135 {
 		t.Fatal("already active variant counted twice or sharpened variant dropped")
 	}
 }

@@ -20,7 +20,7 @@ type Engine struct {
 	log         *combatlog.Detector
 	lastPreds   []duel.Prediction
 	preview     attackHistory
-	blades      bladeHistory
+	turn        turnHistory
 	draws       drawHistory
 	bubble      []duel.Effect
 	bubbleRound int
@@ -73,7 +73,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	if d.DuelID != e.preview.duelID || e.lastHits == nil {
 		e.lastPreds = nil
 		e.preview = attackHistory{duelID: d.DuelID}
-		e.blades = bladeHistory{}
+		e.turn = turnHistory{}
 		e.draws = drawHistory{}
 		e.bubble = nil
 		e.lastHits = make(map[uint64]string)
@@ -82,8 +82,10 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	EnrichDuel(d, e.db)
 	EvaluateActiveOverTimes(d, e.tracker)
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
-	e.preview.capture(d, casterGID, results)
-	e.observeBlades(casterGID, results)
+	if prev, ok := e.turn.attacks[casterGID]; !ok || prev.Round != d.Round {
+		e.preview.capture(d, casterGID, results)
+	}
+	e.resolveTurn(d, results)
 	for _, result := range results {
 		if result.DuelID != d.DuelID {
 			continue
@@ -91,12 +93,14 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		if result.Kind == combatlog.EventDamage && result.CasterGID != 0 && result.SpellName != "" {
 			e.lastHits[result.CasterGID] = result.SpellName
 		}
-		e.preview.compare(&result)
+		if len(result.Changes) == 0 {
+			e.preview.compare(&result)
+		}
 		e.log.AppendEvent(result)
 	}
 
 	for _, hit := range hits {
-		if !hit.Confident || !hit.IsDirectHit || hit.Event.ObservedAmount <= 0 {
+		if !hit.Confident || !hit.IsDirectHit || hit.Event.ObservedAmount <= 0 || e.turn.changedIn(hit.Event.Round) {
 			continue
 		}
 		sp, _, dbMatched, supported := resolveCardSpell(hit.Card, hit.Caster, e.db)
@@ -161,19 +165,21 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.log.MarkInferenceApplied(hit.Event.ID, summary)
 	}
 
-	preds := PredictDuel(d, casterGID, e.db, e.tracker)
-	if d.PhaseName == "Planning" && len(preds) > 0 {
+	forecastState := e.turn.forecastState(d)
+	preds := PredictDuel(forecastState, casterGID, e.db, e.tracker)
+	if d.PhaseName == "Planning" && !e.turn.resolving(d) {
+		e.turn.remember(d)
 		e.preview.planning = preds
 		e.preview.round = d.Round
 		e.preview.caster = casterGID
 	}
 	e.lastPreds = preds
-	allyPredictions, previews, blades := e.allyForecasts(d, casterGID)
+	allyPredictions, previews, options := e.allyForecasts(forecastState, casterGID, preds)
 	return &duel.Snapshot{
 		Duel: d, Predictions: preds, LastAttack: e.preview.last,
 		AllyPredictions: allyPredictions,
-		BladeOptions:    blades,
-		BladedAttacks:   e.blades.attacks,
+		BladeOptions:    options,
+		BladedAttacks:   e.turn.attacks,
 		AllyPreviews:    previews,
 		Draws:           e.draws.observe(d, casterGID, e.db),
 	}

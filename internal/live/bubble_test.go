@@ -26,8 +26,8 @@ func TestVisibleAllyCardsUseCasterForecasts(t *testing.T) {
 	}}
 	s := e.ProcessSnapshot(d, ally-1)
 	got := s.AllyPredictions[ally]
-	if len(s.Predictions) != 0 || len(s.AllyPredictions) != 1 || len(got) != 4 || len(s.AllyPreviews) != 2 {
-		t.Fatal("expected only the four visible ally cards and two attack summaries")
+	if len(s.Predictions) != 0 || len(s.AllyPredictions) != 1 || len(got) != 4 || len(s.AllyPreviews) != 3 || !isHealing(s.AllyPreviews[2].Targets[0]) {
+		t.Fatal("expected the four visible ally cards, two attacks and one heal")
 	}
 	all := PredictDuel(d, ally, db, e.tracker)
 	if !reflect.DeepEqual(got, []duel.Prediction{all[0], all[2], all[3], all[4]}) {

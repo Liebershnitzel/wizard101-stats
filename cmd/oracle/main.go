@@ -55,6 +55,7 @@ var (
 	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
 	poll      = flag.Duration("poll", 50*time.Millisecond, "state poll interval")
+	hoverHUD  = flag.Bool("hover", true, "show a Windows forecast on a long hover over the hand area")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
 	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
@@ -501,6 +502,10 @@ func runLive() {
 	attachCombatDB(srv)
 	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
 
+	var hud hoverData
+	if *hoverHUD {
+		go runHover(&hud)
+	}
 	go func() {
 		var (
 			sch             *schema.Schema
@@ -518,6 +523,7 @@ func runLive() {
 			lastRefresh     time.Time
 			lastLive        *duel.Snapshot
 			localWizard     wizardSelector
+			gamePID         uint32
 		)
 		defer func() {
 			if pr != nil {
@@ -547,6 +553,7 @@ func runLive() {
 		}
 
 		publishStatus := func(event, msg string) {
+			hud.Store(nil)
 			lastFrame = nil
 			ps := readPlayerStats(event == "locate_miss")
 			status := &duel.Snapshot{
@@ -557,7 +564,7 @@ func runLive() {
 			if lastLive != nil {
 				status.LastAttack = lastLive.LastAttack
 				status.LocalPlayerGID = lastLive.LocalPlayerGID
-				status.BladedAttacks = eng.FinishTurn(lastLive.LocalPlayerGID, clientLog.Read(lastLive.Duel))
+				status.BladedAttacks = eng.FinishTurn(clientLog.Read(lastLive.Duel))
 			}
 			srv.Publish(status)
 			if msg != lastSummarySig {
@@ -593,13 +600,15 @@ func runLive() {
 					continue
 				}
 				lo, hi := pr.Bounds()
+				gamePID = pid
 				debuglog.Info("live", "attached pid=%d exe=%q base=%#x bounds=[%#x..%#x]", pid, pr.ExePath(), pr.ImageBase(), lo, hi)
 
 				// Step 2: harvest schema automatically from running process or standard paths.
 				exe := resolveExePath(pr.ExePath())
 				if pr.ExePath() != "" {
-					clientLog.Path = filepath.Join(filepath.Dir(pr.ExePath()), "WizardClient.log")
+					clientLog = combatlog.ClientLog{Path: filepath.Join(filepath.Dir(pr.ExePath()), "WizardClient.log")}
 				}
+				localWizard = wizardSelector{}
 				if sch == nil || (exe != "" && exe != schPath) {
 					loaded, serr := loadSchemaFrom(exe)
 					if serr != nil {
@@ -624,11 +633,13 @@ func runLive() {
 			}
 
 			// Step 3: locate an active duel object.
+			battle := clientLog.LocalBattle()
 			if addr == 0 {
 				scanAttempt++
 				debuglog.Debug("live", "LocateDuel attempt #%d…", scanAttempt)
-				found, locErr := duel.LocateDuel(pr, rd)
-				if locErr != nil {
+				candidates, locErr := duel.LocateDuelCandidates(pr, rd, 32)
+				found := localDuel(candidates, battle, *casterGID, rd.ReadDuel)
+				if locErr != nil || found == 0 {
 					// Verify game process is still alive.
 					if _, e := proc.U32(pr, pr.ImageBase()); e != nil {
 						debuglog.Warn("live", "lost process connection (%v) — detaching and waiting for Wizard101", e)
@@ -672,9 +683,10 @@ func runLive() {
 				time.Sleep(*poll)
 				continue
 			}
-			if !pinned && d.Phase == 7 {
+			if !pinned && (d.Phase == 7 || !participating(d, battle, *casterGID, localWizard.duelID)) {
 				debuglog.Info("live", "duel @ %#x ended (phase=Ended); waiting for next battle", addr)
 				addr = 0
+				localWizard = wizardSelector{}
 				publishStatus("duel_ended", "Waiting for live duel")
 				continue
 			}
@@ -693,6 +705,11 @@ func runLive() {
 					localWizard = wizardSelector{}
 					caster = localWizard.choose(d, ps, playerStatsAddr)
 				}
+			}
+			if caster == 0 && !pinned {
+				publishStatus("waiting_for_player", "Waiting for your wizard")
+				time.Sleep(*poll)
+				continue
 			}
 			results := clientLog.Read(d)
 			// Compare the full decoded state before forecast expansion. A card
@@ -774,6 +791,9 @@ func runLive() {
 				debuglog.Snapshot("duel_change", snap)
 			}
 			srv.Publish(snap)
+			if *hoverHUD {
+				hud.Store(makeHand(gamePID, snap))
+			}
 			time.Sleep(*poll - time.Since(started))
 		}
 	}()

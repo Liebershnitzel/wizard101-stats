@@ -324,6 +324,7 @@ type Prediction struct {
 }
 
 type TargetPredict struct {
+	Changes              []TurnChange     `json:"changes,omitempty"`
 	GID                  uint64           `json:"gid"`
 	Min                  float64          `json:"min"`
 	Max                  float64          `json:"max"`
@@ -374,9 +375,23 @@ type DrawPreview struct {
 	Next      []Card `json:"next,omitempty"`
 }
 
-// BladeOption compares one local card against the current attack summaries.
-// Targets are independent alternatives for single-target charms.
+// TurnChange records the forecast immediately after an earlier action.
+// The first entry is the original planning estimate.
+type TurnChange struct {
+	Name           string  `json:"name"`
+	Min            float64 `json:"min"`
+	Max            float64 `json:"max"`
+	CritMin        float64 `json:"crit_min"`
+	CritMax        float64 `json:"crit_max"`
+	School         string  `json:"school,omitempty"`
+	Accuracy       float64 `json:"accuracy"`
+	CriticalChance float64 `json:"critical_chance"`
+}
+
+// Keep the original blade wire format for existing clients. Single-target
+// wards and prisms use the selected target instead of the acting wizard.
 type BladeOption struct {
+	Target    string        `json:"target,omitempty"`
 	HandIndex int           `json:"hand_index"`
 	Team      bool          `json:"team"`
 	Previews  []AllyPreview `json:"previews,omitempty"`
@@ -384,11 +399,32 @@ type BladeOption struct {
 
 // AllyPreview is a what-if forecast, kept separate from the actual hand.
 type AllyPreview struct {
+	Pairs     []AttackPair    `json:"pairs,omitempty"`
 	HandIndex int             `json:"hand_index"`
 	CasterGID uint64          `json:"caster_gid"`
 	SpellName string          `json:"spell_name"`
 	Repeat    bool            `json:"repeat"`
 	Targets   []TargetPredict `json:"targets"`
+}
+
+// AttackPair assumes both cards land on the same enemy. Only immediate
+// damage counts toward a KO before that enemy's next turn.
+type AttackPair struct {
+	LocalIndex int      `json:"local_index"`
+	TargetGID  uint64   `json:"target_gid"`
+	AllyFirst  bool     `json:"ally_first"`
+	First      HitRange `json:"first"`
+	Second     HitRange `json:"second"`
+}
+
+type HitRange struct {
+	Min            float64 `json:"min"`
+	Max            float64 `json:"max"`
+	CritMin        float64 `json:"crit_min"`
+	CritMax        float64 `json:"crit_max"`
+	CriticalChance float64 `json:"critical_chance"`
+	Accuracy       float64 `json:"accuracy"`
+	Initial        bool    `json:"initial,omitempty"`
 }
 
 // AttackPreview retains the pre-cast ranges even after the card, wards,

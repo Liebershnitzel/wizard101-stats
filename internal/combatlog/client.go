@@ -15,11 +15,49 @@ import (
 // already contains the whole turn's result before either spell animates.
 type ClientLog struct {
 	Path      string
-	file      os.FileInfo
-	offset    int64
+	resolver  logCursor
+	phases    logCursor
+	local     LocalBattle
 	duelID    uint64
 	action    clientAction
 	modifiers []appliedModifier
+}
+
+type logCursor struct {
+	file   os.FileInfo
+	offset int64
+}
+
+// The planning window prints the low 32 bits of the resolver's duel ID.
+// A nearby duel can have a perfectly valid participant list and stats too.
+type LocalBattle struct {
+	ID    uint32
+	Ended bool
+}
+
+func (c *ClientLog) LocalBattle() LocalBattle {
+	c.phases.read(c.Path, func() { c.local = LocalBattle{} }, func(line []byte) {
+		if !bytes.Contains(line, []byte(", Local Player's Duel)")) {
+			return
+		}
+		_, msg, ok := strings.Cut(string(line), "] ClientDuel ")
+		if !ok {
+			return
+		}
+		header, phase, ok := strings.Cut(strings.TrimSpace(msg), ": CombatPlanningPhaseWindow::HandleCombatPhase(kPhase_")
+		if !ok {
+			return
+		}
+		id, err := strconv.ParseUint(strings.TrimPrefix(header, "Duel "), 10, 32)
+		if err != nil || id == 0 {
+			return
+		}
+		phase, _, ok = strings.Cut(phase, ", Local Player's Duel)")
+		if ok {
+			c.local = LocalBattle{ID: uint32(id), Ended: phase == "Ended"}
+		}
+	})
+	return c.local
 }
 
 type clientAction struct {
@@ -47,31 +85,48 @@ func (c *ClientLog) Read(d *duel.Duel) []Event {
 	if d == nil || d.DuelID == 0 || c.Path == "" {
 		return nil
 	}
-	f, err := os.Open(c.Path)
+	if c.duelID != d.DuelID {
+		c.resolver = logCursor{}
+		c.duelID = d.DuelID
+	}
+	var events []Event
+	c.resolver.read(c.Path, func() {
+		c.action = clientAction{}
+		c.modifiers = nil
+	}, func(line []byte) {
+		if !bytes.Contains(line, []byte("CombatDetails")) && !bytes.Contains(line, []byte("CombatResolver")) && !bytes.Contains(line, []byte("CORE_SEER")) {
+			return
+		}
+		if ev, ok := c.parse(d, strings.TrimSpace(string(line))); ok {
+			events = append(events, ev)
+		}
+	})
+	return events
+}
+
+func (c *logCursor) read(path string, reset func(), consume func([]byte)) {
+	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return nil
+		return
 	}
 	const window = 16 << 20
-	if c.duelID != d.DuelID || c.file == nil || !os.SameFile(info, c.file) || info.Size() < c.offset || info.Size()-c.offset > window {
+	if c.file == nil || !os.SameFile(info, c.file) || info.Size() < c.offset || info.Size()-c.offset > window {
 		c.offset = max(0, info.Size()-window)
-		c.action = clientAction{}
-		c.modifiers = nil
-		c.duelID = d.DuelID
+		reset()
 	}
 	c.file = info
 	if c.offset == info.Size() {
-		return nil
+		return
 	}
 	data, err := io.ReadAll(io.NewSectionReader(f, c.offset, info.Size()-c.offset))
 	if err != nil {
-		return nil
+		return
 	}
-	var events []Event
 	for {
 		line, rest, ok := bytes.Cut(data, []byte{'\n'})
 		if !ok {
@@ -79,14 +134,10 @@ func (c *ClientLog) Read(d *duel.Duel) []Event {
 		}
 		c.offset += int64(len(line) + 1)
 		data = rest
-		if len(line) > 2048 || !bytes.Contains(line, []byte("CombatDetails")) && !bytes.Contains(line, []byte("CombatResolver")) && !bytes.Contains(line, []byte("CORE_SEER")) {
-			continue
-		}
-		if ev, ok := c.parse(d, strings.TrimSpace(string(line))); ok {
-			events = append(events, ev)
+		if len(line) <= 2048 {
+			consume(line)
 		}
 	}
-	return events
 }
 
 // The resolver prints sub-circle seats for casters and the low 32 bits
@@ -137,18 +188,11 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 	}
 	ev := Event{DuelID: d.DuelID, Round: a.round, Phase: "Execution", Source: SourceClientLog, Confidence: "high", CasterGID: a.caster, SpellName: a.spell}
 	if channel == "CombatDetails" && a.confirmed {
-		if strings.HasPrefix(msg, "CombatParticipant::AddHangingEffect.") {
-			var seat, percent int
-			_, err := fmt.Sscanf(msg, "CombatParticipant::AddHangingEffect. Target:%d Effect:kModifyOutgoingDamage Charm:Yes Param:%d", &seat, &percent)
-			if err == nil && percent > 0 {
-				ev.TargetGID = participantID(d, func(p duel.Participant) bool { return p.SubCircle == seat })
-				ev.Kind = EventBladeApplied
-				ev.ObservedAmount = float64(percent)
-				return ev, ev.TargetGID != 0
-			}
+		if strings.HasPrefix(msg, "CombatParticipant::") {
+			return c.modifierEvent(d, ev, msg)
 		}
-		c.observeEffect(d, msg)
-		return Event{}, false
+		c.observeEffect(d, msg, &ev)
+		return ev, ev.Modifier != nil && ev.TargetGID != 0
 	}
 	if channel == "CombatResolver" && a.target != 0 && strings.HasPrefix(msg, "StatRebalance. Target SC[") {
 		var seat int
@@ -190,6 +234,11 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 		*a = clientAction{}
 		c.modifiers = nil
 	case strings.HasPrefix(msg, "{IsSim:0} Participant (sc "):
+		if a.caster != 0 && a.spell == "None" && msg == fmt.Sprintf("{IsSim:0} Participant (sc %d) chose to pass.", a.seat) {
+			ev.Kind, ev.SpellName = EventPass, ""
+			*a = clientAction{}
+			return ev, true
+		}
 		prefix := fmt.Sprintf("{IsSim:0} Participant (sc %d) cast spell ", a.seat)
 		if a.caster != 0 && !a.confirmed && msg == prefix+a.spell && a.spell != "None" {
 			a.confirmed = true
@@ -281,6 +330,63 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 	return Event{}, false
 }
 
+func (c *ClientLog) modifierEvent(d *duel.Duel, ev Event, msg string) (Event, bool) {
+	operation, body, _ := strings.Cut(msg, ". ")
+	m := &Modifier{}
+	ev.Kind = EventEffectAdded
+	switch operation {
+	case "CombatParticipant::AddAuraEffect":
+		m.Kind = "aura"
+	case "CombatParticipant::AddHangingEffect":
+		switch {
+		case strings.Contains(body, " Charm:Yes "):
+			m.Kind = "charm"
+			body = strings.Replace(body, " Charm:Yes", "", 1)
+		case strings.Contains(body, " Charm:No "):
+			m.Kind = "ward"
+			body = strings.Replace(body, " Charm:No", "", 1)
+		default:
+			return Event{}, false
+		}
+	case "CombatParticipant::RemoveCharmByDisposition":
+		ev.Kind, m.Kind = EventEffectRemoved, "charm"
+	case "CombatParticipant::RemoveWardByDisposition":
+		ev.Kind, m.Kind = EventEffectRemoved, "ward"
+	default:
+		return Event{}, false
+	}
+	var seat int
+	if _, err := fmt.Sscanf(body, "Target:%d Effect:%s Param:%d", &seat, &m.Type, &m.Param); err != nil {
+		return Event{}, false
+	}
+	ev.TargetGID = participantID(d, func(p duel.Participant) bool { return p.SubCircle == seat })
+	if ev.TargetGID == 0 {
+		return Event{}, false
+	}
+	ev.Modifier = m
+	if m.Type == "kModifyOutgoingDamage" && m.Kind == "charm" && m.Param > 0 && ev.Kind == EventEffectAdded {
+		ev.Kind, ev.ObservedAmount = EventBladeApplied, float64(m.Param)
+	}
+	if m.Type == "kModifyIncomingDamage" {
+		aura := m.Kind == "aura"
+		if aura || ev.Kind == EventEffectRemoved {
+			for i := len(c.modifiers) - 1; i >= 0; i-- {
+				old := c.modifiers[i]
+				if old.target == ev.TargetGID && old.aura == aura && (aura || old.percent == int(m.Param)) {
+					c.modifiers = append(c.modifiers[:i], c.modifiers[i+1:]...)
+					if !aura {
+						break
+					}
+				}
+			}
+		}
+		if ev.Kind == EventEffectAdded {
+			c.modifiers = append(c.modifiers, appliedModifier{ev.TargetGID, ev.SpellName, aura, int(m.Param)})
+		}
+	}
+	return ev, true
+}
+
 func (a *clientAction) defenseLabel(fallback string) string {
 	if a.resist == "" {
 		return fallback
@@ -299,7 +405,7 @@ func (a *clientAction) addStage(name string, amount int) {
 
 // Track the resolver's per-target value. An aura or ward placed by an
 // earlier actor can already be gone by the time the HP snapshot arrives.
-func (c *ClientLog) observeEffect(d *duel.Duel, msg string) {
+func (c *ClientLog) observeEffect(d *duel.Duel, msg string, ev *Event) {
 	a := &c.action
 	operation, body, ok := strings.Cut(msg, ". ")
 	if !ok {
@@ -308,14 +414,6 @@ func (c *ClientLog) observeEffect(d *duel.Duel, msg string) {
 	var seat, param, caster int
 	var effect string
 	switch operation {
-	case "CombatParticipant::AddAuraEffect", "CombatParticipant::AddHangingEffect":
-		body = strings.Replace(body, " Charm:No", "", 1)
-		if _, err := fmt.Sscanf(body, "Target:%d Effect:%s Param:%d", &seat, &effect, &param); err != nil || effect != "kModifyIncomingDamage" {
-			return
-		}
-		target := participantID(d, func(p duel.Participant) bool { return p.SubCircle == seat })
-		c.modifiers = append(c.modifiers, appliedModifier{target, a.spell, operation == "CombatParticipant::AddAuraEffect", param})
-		return
 	case "EffectTargetPairList::ProcessTargets", "CombatResolver::ProcessMultiroundWards", "CombatResolver::ProcessWards":
 	default:
 		return
@@ -330,6 +428,12 @@ func (c *ClientLog) observeEffect(d *duel.Duel, msg string) {
 		a.target = 0
 		a.critical, a.blocked = nil, nil
 		switch effect {
+		case "kModifyPips", "kModifyPowerPips":
+			ev.Kind, ev.TargetGID = EventPipsChanged, target
+			ev.Modifier = &Modifier{Type: effect, Param: int32(param), Kind: "pip"}
+		case "kRemoveAura":
+			ev.Kind, ev.TargetGID = EventEffectRemoved, target
+			ev.Modifier = &Modifier{Type: effect, Kind: "aura"}
 		case "kDamage", "kDamageNoCrit", "kStealHealth", "kHeal", "kHealPercent":
 			a.target = target
 			a.addStage("Outgoing", param)

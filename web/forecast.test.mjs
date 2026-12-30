@@ -2,8 +2,136 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyHydration, combatRequest, forecast, forecastCombat, forecastKey, hydrateSpell, pipValue, spells,
-  plannedBlade, projectedAttack,
+  plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
 } from "./forecast.js";
+
+test("automatic team estimates use affordable visible hits per target before repeat guesses", () => {
+  const snap = { duel: { duel_id: 7, round: 3, phase_name: "Planning" } };
+  const ally = { gid: 9007199254740993n, hp: 900 };
+  const attack = (min, other, flags = {}) => ({ preview: {
+    caster_gid: ally.gid, ...flags, pairs: [
+      { local_index: 0, target_gid: 5, ally_first: true, first: { min }, second: { min: 200 } },
+      { local_index: 0, target_gid: 6, ally_first: false, first: { min: 200 }, second: { min: other } },
+    ],
+  } });
+  const a = attack(100, 500);
+  const b = attack(300, 250);
+  const repeat = attack(900, 900, { repeat: true });
+  const choices = [repeat, a, b, { ...attack(1000, 1000), short: "1 pip" },
+    attack(700, 700, { manual: true }), attack(800, 800, { caster_gid: 4 })];
+  assert.equal(estimateAttack(snap, ally, choices, 0, 5), b);
+  assert.equal(estimateAttack(snap, ally, choices, 0, 6), a);
+  assert.equal(estimateAttack(snap, ally, choices, 1, 5), null);
+  assert.equal(estimateAttack(snap, ally, [], 0, 5), null);
+  assert.equal(estimateAttack(snap, ally, [repeat], 0, 5), repeat);
+  assert.equal(estimateAttack(snap, { ...ally, stunned: true }, choices, 0, 5), null);
+  snap.combat_log = [{ duel_id: 7, round: 3, caster_gid: ally.gid, source: "client_log", kind: "pass" }];
+  assert.equal(estimateAttack(snap, ally, choices, 0, 5), null);
+  snap.duel.round++;
+  assert.equal(estimateAttack(snap, ally, choices, 0, 5), b);
+  snap.duel.phase_name = "Execution";
+  assert.equal(estimateAttack(snap, ally, choices, 0, 5), null);
+});
+
+test("a pass replaces Medusa and a missing round never implies a pass", () => {
+  const gid = 9007199254740993n;
+  const cast = { duel_id: 4, caster_gid: gid, round: 8, source: "client_log", kind: "cast", spell_name: "Medusa" };
+  const snap = { duel: { duel_id: 4, round: 9 }, combat_log: [cast] };
+  assert.equal(recentAction(snap, gid), cast);
+  snap.duel.round = 10;
+  snap.combat_log.push(
+    { ...cast, round: 9, kind: "card_revealed" },
+    { ...cast, round: 9, source: "snapshot_diff" },
+    { ...cast, round: 9, kind: "pass", caster_gid: gid - 1n },
+    { ...cast, round: 10, duel_id: 5 },
+    { ...cast, round: 11 },
+  );
+  assert.deepEqual(recentAction(snap, gid), { kind: "unobserved", round: 9 });
+  const pass = { ...cast, kind: "pass", round: 9, spell_name: "" };
+  snap.combat_log.push(pass);
+  assert.equal(recentAction(snap, gid), pass);
+  const current = { ...cast, round: 10, spell_name: "Aeon of Atavus - Attack" };
+  snap.combat_log.push(current, pass);
+  assert.equal(recentAction(snap, gid), current);
+  snap.combat_log.push({ ...pass, round: 10 });
+  assert.equal(recentAction(snap, gid).kind, "pass");
+});
+
+test("before the first cast there is no previous round to report", () => {
+  const snap = { duel: { duel_id: 7, round: 1 } };
+  assert.equal(recentAction(snap, 12), null);
+  snap.duel.round = 2;
+  assert.deepEqual(recentAction(snap, 12), { kind: "unobserved", round: 1 });
+  assert.equal(recentAction(snap, undefined), null);
+});
+
+test("stacked DoTs add each active spell once per round, including duplicate casts", () => {
+  const dot = (...amounts) => ({
+    name: "Fire Elf", rounds_left: amounts.length,
+    ticks: amounts.map((damage, i) => ({ tick: i + 1, damage })),
+  });
+  const dots = [dot(202), dot(202), dot(303, 303), dot(201, 201, 201, 201),
+    { ...dot(100, 115), is_heal: true }];
+  const damage = summarizeOverTime(dots);
+  assert.equal(damage.sources.length, 4);
+  assert.equal(damage.duration, 4);
+  assert.deepEqual(damage.rounds, [908, 504, 201, 201]);
+  assert.equal(damage.total, 1814);
+  assert.deepEqual(summarizeOverTime(dots, true).rounds, [100, 115]);
+  assert.equal(summarizeOverTime([dots[4]]), null);
+  assert.equal(summarizeOverTime([]), null);
+});
+
+test("round numbers preserve ward consumption, absorbed hits and final remainders", () => {
+  const summary = summarizeOverTime([
+    { rounds_left: 3, ticks: [{ tick: 3, damage: 606 }, { tick: 1, damage: 604 }, { tick: 2, damage: 604 }] },
+    { rounds_left: 1, ticks: [{ tick: 1, damage: 0, consumed_wards: ["Absorb"] }] },
+  ]);
+  assert.deepEqual(summary.rounds, [604, 604, 606]);
+  assert.equal(summary.total, 1814);
+  assert.deepEqual(summary.sources[1].ticks.get(1).consumed_wards, ["Absorb"]);
+});
+
+test("incomplete schedules keep reported totals and leave gaps unknown", () => {
+  const dots = [
+    { rounds_left: 3, next_tick_damage: 20, total_remaining: 70, ticks: [{ tick: 3, damage: 30 }] },
+    { rounds_left: 2, next_tick_damage: 0, total_remaining: 15 },
+  ];
+  const summary = summarizeOverTime(dots);
+  assert.deepEqual(summary.rounds, [20, null, 30]);
+  assert.equal(summary.total, 85);
+  const partial = summarizeOverTime([...dots, { next_tick_damage: null, total_remaining: NaN }]);
+  assert.deepEqual(partial.rounds, [null, null, null]);
+  assert.equal(partial.total, null);
+  assert.equal(partial.duration, null);
+});
+
+test("four party attacks stop when earlier hits guarantee a KO", () => {
+  const hits = Array(4).fill({ min: 100, max: 110, crit_min: 150, crit_max: 165, critical_chance: .7 });
+  const rows = partyOutcomes(hits, 530);
+  assert.equal(rows.length, 16);
+  assert.equal(rows[0].hpMax, 130);
+  assert.ok(rows.at(-1).ko);
+  assert.ok(partyOutcomes(hits, 300).some(r => r.crits.length === 2 && r.min === 300));
+});
+
+test("pair shows HP and KO for each possible crit combination in seat order", () => {
+  const first = { min: 4000, max: 4000, crit_min: 6000, crit_max: 6000, critical_chance: .7 };
+  const second = { min: 2000, max: 2500, crit_min: 3000, crit_max: 3750, critical_chance: .4 };
+  const rows = pairOutcomes({ first, second }, 7500);
+  assert.deepEqual(rows.map(r => [r.firstCrit, r.secondCrit, r.hpMin, r.hpMax, r.ko, r.possible]), [
+    [false, false, 1000, 1500, false, false],
+    [false, true, 0, 500, false, true],
+    [true, false, 0, 0, true, true],
+    [true, true, 0, 0, true, true],
+  ]);
+  const solo = pairOutcomes({ first, second }, 4000);
+  assert.deepEqual(solo.map(r => [r.alone, r.min, r.max]), [[true, 4000, 4000], [true, 6000, 6000]]);
+  const fixed = pairOutcomes({ first: { ...first, critical_chance: 0 }, second: { ...second, critical_chance: 1 } }, 7000);
+  assert.equal(fixed.length, 1);
+  assert.equal(fixed[0].ko, true);
+  assert.deepEqual(pairOutcomes({ first, second }, 0), []);
+});
 
 test("blade preview follows the pinned copy, recipient, attack slot and round", () => {
   const gid = 9007199254740993n;
@@ -27,6 +155,27 @@ test("blade preview follows the pinned copy, recipient, attack slot and round", 
   assert.equal(plannedBlade(snap, player, pin), null);
   snap.duel = { round: 4, phase_name: "Planning" };
   assert.equal(plannedBlade(snap, player, pin), null);
+});
+
+test("single-target preview changes just that AoE row, including a repeat estimate", () => {
+  const gid = 9007199254740993n;
+  const player = { hand: [{ template_id: 3, name: "Trap" }] };
+  const pin = { round: 1, template: 3, enchant: 0, copy: 0, recipient: String(gid) };
+  const targets = [{ gid, min: 100 }, { gid: gid + 1n, min: 70 }];
+  const boosted = targets.map(t => ({ ...t, min: t.min * 2 }));
+  const attack = { caster_gid: 7, hand_index: 0, targets: boosted };
+  const repeat = { ...attack, caster_gid: 8, repeat: true };
+  const option = { hand_index: 0, target: "enemy", previews: [attack, repeat] };
+  const snap = { duel: { round: 1, phase_name: "Planning" }, blade_options: [option],
+    ally_predictions: { 7: [{ targets }] }, ally_previews: [{ ...repeat, targets }] };
+  for (const p of plannedBlade(snap, player, pin).previews) {
+    assert.deepEqual(p.targets.map(t => t.min), [200, 70]);
+  }
+  pin.recipient = String(gid + 1n);
+  assert.deepEqual(plannedBlade(snap, player, pin).previews[0].targets.map(t => t.min), [100, 140]);
+  option.team = true;
+  assert.deepEqual(plannedBlade(snap, player, pin).previews[0].targets.map(t => t.min), [200, 140]);
+  assert.equal(targets[0].min, 100);
 });
 
 const wizard = {
