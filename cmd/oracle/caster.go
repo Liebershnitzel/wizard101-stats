@@ -104,7 +104,7 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		// Animation phases can reveal a teammate's cards. Keep the hand
 		// owner until planning resumes, even if a stats scan favors an ally.
 		return prior
-	case s.confirmed != 0:
+	case prior != 0 && prior == s.confirmed:
 		return prior
 	case multiCardHands == 1 && (d.PhaseName == "Planning" || s.previous == 0):
 		if d.PhaseName == "Planning" && candidate == best && bestStats >= 60 {
@@ -116,6 +116,9 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		// A partial poll can omit the local participant entirely. Skip it
 		// rather than temporarily relabeling a teammate as the local wizard.
 		return prior
+	}
+	if s.confirmed != best {
+		s.confirmed = 0
 	}
 	s.previous = best
 	s.handSelected = bestHasCards && (d.PhaseName == "Planning" || multiCardHands == 1)

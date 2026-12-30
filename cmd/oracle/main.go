@@ -704,7 +704,7 @@ func runLive() {
 						time.Sleep(*poll - time.Since(started))
 						continue
 					}
-					if !localWizard.handSelected {
+					if !localWizard.handSelected || d.PhaseName == "Planning" {
 						localWizard = wizardSelector{}
 						caster = localWizard.choose(d, ps, playerStatsAddr)
 					}

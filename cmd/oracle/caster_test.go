@@ -60,6 +60,20 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(10)
 }
 
+func TestPlanningRecoversWhenConfirmedWizardLeaves(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	ally := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, Hand: cards}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{ally}}
+	if got := selector.choose(d, &ally.Stats, 100); got != ally.GID {
+		t.Fatal("expected initial hand and stats match")
+	}
+	d.Participants = []duel.Participant{{GID: 20, IsPlayer: true, Hand: cards}}
+	if got := selector.choose(d, nil, 0); got != 20 {
+		t.Fatalf("selected %d after the previous wizard left, want 20", got)
+	}
+}
+
 func TestPlanningWizardSurvivesOtherPhases(t *testing.T) {
 	var selector wizardSelector
 	storm := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, SchoolID: 3}
