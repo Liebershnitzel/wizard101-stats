@@ -2,6 +2,7 @@ package duel
 
 import (
 	"errors"
+	"reflect"
 	"sort"
 	"time"
 
@@ -41,12 +42,21 @@ func (rd *Reader) ReadCharacterStats(addr uint64, recent *Duel) (*Stats, error) 
 	if recent != nil {
 		for i := range recent.Participants {
 			p := &recent.Participants[i]
-			if p.GameStatsAddr == addr && p.Stats.ReferenceLevel == s.ReferenceLevel && p.Stats.BaseHitpoints == s.BaseHitpoints {
+			if p.GameStatsAddr == addr && sameGearStats(p.Stats, *s) {
 				return nil, ErrNoPlayerStats
 			}
 		}
 	}
 	return s, nil
+}
+
+func sameGearStats(previous, current Stats) bool {
+	// Only the participant carries rolled-up combat caches. Healing alone
+	// and changes to diagnostics don't indicate a new character sheet.
+	previous.StatDamage, previous.StatResist, previous.StatPierce = current.StatDamage, current.StatResist, current.StatPierce
+	previous.CurrentHitpoints = current.CurrentHitpoints
+	previous.Decode = current.Decode
+	return reflect.DeepEqual(previous, current)
 }
 
 // StatsCandidate describes one validated WizGameStats instance found in memory.

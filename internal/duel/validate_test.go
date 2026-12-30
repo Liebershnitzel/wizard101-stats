@@ -335,6 +335,11 @@ func TestValidateAndReadDuelEndToEnd(t *testing.T) {
 		t.Fatal("the last duel's combat copy should be skipped after combat")
 	}
 	// The game can reuse a combat address for the standalone character.
+	b.f32(gs1+0x38, .49)
+	if sheet, err := rd.ReadCharacterStats(gs1, d); err != nil || sheet.PowerPipChance == nil || math.Abs(*sheet.PowerPipChance-.89) > 1e-6 {
+		t.Fatalf("pip-only gear change at the same level and HP: %+v, %v", sheet, err)
+	}
+	b.f32(gs1+0x38, .57)
 	b.u32(gs1+0x58, 8509)
 	sheet, err := rd.ReadCharacterStats(gs1, d)
 	if err != nil || sheet.PowerPipChance == nil || math.Abs(*sheet.PowerPipChance-.97) > 1e-6 {
