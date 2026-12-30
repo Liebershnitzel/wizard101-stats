@@ -704,7 +704,9 @@ func runLive() {
 						time.Sleep(*poll - time.Since(started))
 						continue
 					}
-					if !localWizard.handSelected || d.PhaseName == "Planning" {
+					// A partial planning read can last past the grace period.
+					// choose already handles a new multi-card planning hand.
+					if !localWizard.handSelected {
 						localWizard = wizardSelector{}
 						caster = localWizard.choose(d, ps, playerStatsAddr)
 					}
