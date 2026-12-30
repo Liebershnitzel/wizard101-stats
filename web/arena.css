@@ -2574,14 +2574,13 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   visibility: hidden;
 }
 /* The local wizard stays visible while inspecting a teammate. */
-#personal, #personal-stats, #personal-effects, #personal-stats strong {
+#personal, #personal-stats, #personal-stats strong {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
 }
 #personal {
-  gap: 7px 24px;
   padding: 8px var(--gutter);
   border-bottom: 1px solid var(--line);
   background: #10132c;
@@ -2593,10 +2592,6 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 #personal-stats:enabled:hover strong { text-decoration: underline; }
 #personal-stats img { width: 22px; height: 22px; }
 #personal-stats b { color: white; font-size: 16px; margin-left: 3px; }
-#personal-effects { gap: 5px; }
-#personal-effects strong { color: #edeafb; margin-right: 3px; }
-#personal-effects .mod-chip { font-size: 14px; padding: 4px 7px; }
-#personal-effects .icon { width: 15px; height: 15px; }
 
 .in-duel .hand {
   background: linear-gradient(105deg, #100d28e8, #211c3abd, #100d28e8);
@@ -2752,7 +2747,6 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   #personal { padding-inline: 8px; }
   #personal-stats { gap: 4px 10px; font-size: 13px; }
   #personal-stats b { font-size: 14px; }
-  #personal-effects .mod-chip { font-size: 13px; }
 }
 @media (max-width: 620px) {
   .spells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -2769,7 +2763,7 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   .in-duel .stage { padding-block: 4px; gap: 3px; }
   .in-duel .plate { padding: 4px 7px; }
   .in-duel .health { margin-block: 2px; }
-  .in-duel #personal { padding-block: 4px; row-gap: 3px; }
+  .in-duel #personal { padding-block: 4px; }
   .in-duel .hand { padding-block: 5px 9px; }
   .in-duel .hand-top { display: none; }
   .in-duel #hand-forecast { margin-bottom: 6px; }
@@ -2823,13 +2817,6 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
   .in-duel #hand-outcome { grid-column: 1 / -1; }
   .in-duel #personal { max-height: 58px; }
   .in-duel #personal-stats strong { display: none; }
-  .in-duel #personal-effects {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-  .in-duel #personal-effects > * { flex-shrink: 0; }
   .in-duel .spells { gap: 3px; }
   .in-duel .card-live-dmg { font-size: 9px; max-width: 100%; white-space: normal; }
   .in-duel .sc-foot small, .in-duel .sc-fam { display: none; }

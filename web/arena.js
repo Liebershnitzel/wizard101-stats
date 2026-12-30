@@ -786,7 +786,7 @@ function plateHTML(p, ctx) {
   const labelName = displayUnitName(p);
   const you = p === ctx.player && labelName !== "You" ? '<span class="you-label">You</span> ' : "";
   const roleTag = p === ctx.player || role === labelName ? "" : `<small>${role}</small>`;
-  const effects = p === ctx.player ? "" : effectMarkup(p.effects, "", true);
+  const effects = effectMarkup(p.effects, "", true);
   return `<span class="unit-name">${turnBadge(ctx, p)}${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${roleTag}</span>
     <span class="health"><i class="hp-ghost" style="width:${ghostPct}%"></i><i class="hp-fill" style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
     <span class="plate-effects">
@@ -2361,16 +2361,10 @@ function renderPersonal(ctx) {
     ["Damage", percentText(player.damage)], ["Pierce", percentText(player.pierce)],
     ["Accuracy", percentText(player.accuracy)],
   ];
-  const effects = ctx ? player.effects : [
-    { kind: "charm", amount_pct: player.blade, damage_type: 1 },
-    { kind: "charm", amount_pct: -player.weakness },
-  ].filter(e => e.amount_pct);
   const button = $("personal-stats");
   button.innerHTML = `<strong>${school ? schoolBadge(school) : ""}My ${school || "wizard"} stats</strong>
     ${stats.map(([label, value]) => `<span>${label} <b>${value}</b></span>`).join("")}`;
   button.disabled = !ctx;
-  const chips = effectMarkup(effects, "", true);
-  $("personal-effects").innerHTML = `<strong>On you</strong>${chips || "<span>No active modifiers</span>"}`;
 }
 
 $("personal-stats").onclick = () => {
