@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,7 @@ import (
 	"wizoracle/internal/schema"
 	"wizoracle/internal/server"
 	"wizoracle/internal/spelldb"
+	"wizoracle/internal/update"
 )
 
 var (
@@ -87,8 +89,31 @@ func attachCombatDB(srv *server.Server) {
 	}
 }
 
+var restarted bool
+
+func oracleServer() *server.Server {
+	srv := server.New(*listen)
+	srv.Updates = func(addr net.Addr) http.Handler {
+		return update.New(addr, restarted, func() {
+			if sess := debuglog.Current(); sess != nil {
+				sess.Close()
+			}
+			os.Exit(0)
+		})
+	}
+	return srv
+}
+
 func main() {
 	flag.Parse()
+	addr, err := update.Resume()
+	if err != nil {
+		fatal("update restart: %v", err)
+	}
+	if addr != "" {
+		*listen = addr
+		restarted = true
+	}
 	if sess, err := debuglog.Init(*logDir, "oracle"); err != nil {
 		fmt.Fprintf(os.Stderr, "oracle: warning: failed to init logs in %q: %v\n", *logDir, err)
 	} else if sess != nil {
@@ -498,7 +523,7 @@ func runLive() {
 			os.Setenv("WIZARD101_EXE", path)
 		}
 	}
-	srv := server.New(*listen)
+	srv := oracleServer()
 	attachCombatDB(srv)
 	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
 
@@ -829,7 +854,7 @@ func runLive() {
 		}
 	}()
 
-	autoOpen := runtime.GOOS == "windows" && len(os.Args) == 1
+	autoOpen := runtime.GOOS == "windows" && len(os.Args) == 1 && !restarted
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil && autoOpen {
 		listener, err = net.Listen("tcp", "127.0.0.1:0")
@@ -973,7 +998,7 @@ func runDemoLive() {
 	}
 	d.Participants = []duel.Participant{caster, e1, e2}
 
-	srv := server.New(*listen)
+	srv := oracleServer()
 	attachCombatDB(srv)
 	if srv.SpellDB() == nil {
 		srv.SetSpellDB(builtInDemoSpellDB(), "built-in demo", nil)

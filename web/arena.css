@@ -823,6 +823,19 @@ dialog[open] { animation: rise .16s ease-out; }
 #content h3 { font-size: 17px; margin: 20px 0 6px; }
 #content b { color: var(--champagne); }
 .about img { width: 126px; margin: 0 auto 13px; }
+.oracle-update:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.oracle-update .gold-button { font-size: 15px; padding: 10px 12px; }
+.oracle-update button:disabled { opacity: .7; cursor: progress; }
+.oracle-update span:not(:empty) { flex-basis: 100%; overflow-wrap: anywhere; }
+.oracle-update span:empty { display: none; }
 .inspect { display: grid; grid-template-columns: 42% 1fr; gap: 20px; align-items: center; }
 .inspect img { width: 100%; }
 .inspect .gold-button { font-size: 15px; padding: 10px 12px; }

@@ -2375,6 +2375,74 @@ function explain() {
     <p><b>Hidden enemy stats:</b> when enemy resist or block isn't visible, each landed hit narrows the possible range automatically. Open <b>Battle log</b> to review hit-by-hit comparisons.</p>`);
 }
 
+// Keep the operation and its feedback alive when the About dialog closes.
+const updatePanel = document.createElement("div");
+updatePanel.className = "oracle-update";
+
+async function waitForRestart(tag, status) {
+  status.textContent = "Waiting for Oracle to restart…";
+  for (let attempt = 0; attempt < 45; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    try {
+      const response = await fetch("/api/update/version", { cache: "no-store", signal: AbortSignal.timeout(2000) });
+      if (response.ok && (await response.json()).current === tag) {
+        location.reload();
+        return;
+      }
+    } catch {
+      // The listener closes briefly while Windows restarts Oracle.
+    }
+  }
+  status.textContent = "Could not reconnect. Check the Oracle console and reopen the executable. If startup fails, close Oracle and restore the .previous backup beside it.";
+  const retry = updatePanel.querySelector("button");
+  retry.textContent = "Reload dashboard";
+  retry.onclick = () => location.reload();
+  retry.disabled = false;
+}
+
+async function loadUpdater() {
+  let current;
+  try {
+    const response = await fetch("/api/update/version", { cache: "no-store" });
+    if (!response.ok) return; // Offline arena or a non-local dashboard.
+    ({ current } = await response.json());
+  } catch {
+    return;
+  }
+  updatePanel.innerHTML = `<b></b><button type="button" class="gold-button">Check for updates</button><span role="status"></span>`;
+  updatePanel.querySelector("b").textContent = `Duel Oracle ${current}`;
+  const button = updatePanel.querySelector("button");
+  const status = updatePanel.querySelector("span");
+  let offer;
+  button.onclick = async () => {
+    if (offer && !window.confirm(`Install Duel Oracle ${offer} from GitHub and restart now? This clears your current battle history.`)) return;
+    button.disabled = true;
+    status.textContent = offer ? "Downloading and verifying oracle.exe…" : "Checking GitHub for a stable release…";
+    try {
+      const response = await fetch(offer ? "/api/update/install" : "/api/update/check", {
+        method: "POST", mode: "same-origin", headers: { "X-Oracle-Update": offer || "check" },
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        status.textContent = result.error || "Update failed. Please try again.";
+        offer = null;
+      } else if (result.restarting) {
+        return waitForRestart(result.latest, status);
+      } else {
+        offer = result.available ? result.latest : null;
+        status.textContent = offer ? `GitHub has a new stable release, ${offer}.`
+          : result.latest === current ? "You’re up to date." : `Your build is newer than the latest stable release (${result.latest}).`;
+      }
+    } catch {
+      // The old process may have exited before the response arrived.
+      if (offer) return waitForRestart(offer, status);
+      status.textContent = "Could not reach Oracle. Check the console and try again.";
+    }
+    button.textContent = offer ? `Install ${offer} and restart` : "Check for updates";
+    button.disabled = false;
+  };
+}
+
 function help() {
   show("About Duel Oracle", `<div class="about">
     <img src="art/wizard101.webp" alt="Wizard101">
@@ -2382,6 +2450,8 @@ function help() {
     <p><b>Controls:</b> hover a card to preview the selected target, click or press 1&ndash;7 to pin a spell, press [ or ] (or click an enemy plate) to switch targets, and open <b>Battle log</b> for hit comparisons.</p>
     <p><b>Wizard101 &copy; KingsIsle Entertainment, Inc.</b> Unofficial fan tool.</p>
   </div>`);
+  $("content").querySelector(".about").append(updatePanel);
+  if (!updatePanel.childElementCount) loadUpdater();
 }
 
 // Live-verified WizGameStats vector ordering:

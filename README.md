@@ -10,6 +10,8 @@
 
 You can copy the same executable to another PC. It bundles the dashboard and builds Combat DB from that machine’s game files on first use. It loads the game artwork locally. For a custom installation, start the game first so Oracle can locate the running client.
 
+**Updates** — In the local Windows dashboard, open **? → About Duel Oracle → Check for updates**. Confirm **Install and restart** between battles. Oracle downloads the latest newer stable `oracle.exe` from this repository’s GitHub Releases, verifies its size and SHA-256 against GitHub’s metadata and restarts on the same address. The dashboard reloads and battle history resets. Keep Oracle in a writable folder. If the replacement fails to launch, Oracle tries to restore the original. If startup fails afterward, close Oracle, move the new executable aside and remove the `.previous` suffix from the backup next to it.
+
 **In-game hover** — During planning, hold the cursor still over a card for about 0.65 seconds. A click-through panel shows supported damage or healing ranges, critical chances, HP after the hit, modifiers and ticks by target. It scales to the game window and monitor. Longer forecasts rotate through pages. **Estimated slot** means Oracle inferred the card from cursor position. Check the spell name before relying on that forecast.
 
 **Battle details → Last hits** keeps pre-cast forecasts and each player's latest recorded hits available after the cards leave your hand. Open **Battle log** for earlier rounds. Individual amounts come from the game's local `WizardClient.log` when available and can exceed the target's remaining HP. When individual results are unavailable, Oracle uses observed HP changes and labels ambiguous totals as net changes.
@@ -150,6 +152,8 @@ On any machine with Go 1.21+:
 # from wiz-oracle/
 GOOS=windows GOARCH=amd64 go build -o oracle.exe ./cmd/oracle
 ```
+
+For a stable release, set the exact GitHub tag at build time, for example `go build -ldflags "-X wizoracle/internal/update.Version=v1.7.0" -o oracle.exe ./cmd/oracle`. The updater checks that the new process reports the advertised version. Set the source default to the next planned tag with a `-preview` suffix during development. A preview accepts that stable tag or a higher version.
 
 Zero external dependencies — stdlib only (`debug/pe`, `syscall.LazyDLL`, SSE).
 
