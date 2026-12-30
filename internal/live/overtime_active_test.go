@@ -3,9 +3,34 @@ package live
 import (
 	"testing"
 
+	"wizoracle/internal/combat"
 	"wizoracle/internal/combatlog"
 	"wizoracle/internal/duel"
+	"wizoracle/internal/infer"
 )
+
+func TestActiveTickResistPrefersDecodedDefense(t *testing.T) {
+	estimate := infer.Candidate{Informative: true, Ranges: []infer.Range{{Min: 40, Max: 40}}}
+	belief := &infer.TargetBelief{Schools: map[combat.School]infer.SchoolBelief{
+		combat.SchoolFire: {Resist: estimate},
+	}}
+	for _, tc := range []struct {
+		stats     duel.Stats
+		fire, ice float64
+	}{
+		{duel.Stats{StatResist: 20}, 80, 80},
+		{duel.Stats{ResistByIndex: duel.FloatVector{Valid: true, Values: []float64{15, 25}}}, 85, 75},
+		{duel.Stats{}, 60, 100},
+	} {
+		target := activeTickTarget(duel.Participant{Stats: tc.stats}, belief)
+		for school, want := range map[combat.School]float64{combat.SchoolFire: tc.fire, combat.SchoolIce: tc.ice} {
+			got, _, _ := combat.ResolveDamageTick(school, 100, 0, target, combat.DefaultRules())
+			if got != want {
+				t.Errorf("%s tick = %v, want %v", school, got, want)
+			}
+		}
+	}
+}
 
 func TestEvaluateActiveOverTimes_FeintAndStackedTraps(t *testing.T) {
 	d := &duel.Duel{

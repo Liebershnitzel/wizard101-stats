@@ -122,6 +122,23 @@ func tickPierce(d *duel.Duel, team int, school combat.School, caster uint64) (fl
 	return pierce + c.AuraPierce, true
 }
 
+func activeTickTarget(p duel.Participant, belief *infer.TargetBelief) combat.Target {
+	target, _, _ := TargetFromParticipant(p, "", nil)
+	if belief == nil {
+		return target
+	}
+	// Nonempty school maps replace the scalar for every school, including
+	// after a prism. Only fill missing defenses from observations.
+	inferred, _, _ := TargetFromParticipant(duel.Participant{}, "", belief)
+	if target.Resist == 0 && len(target.ResistBySchool) == 0 {
+		target.ResistBySchool = inferred.ResistBySchool
+	}
+	if target.FlatResist == 0 && len(target.FlatResistBySchool) == 0 {
+		target.FlatResistBySchool = inferred.FlatResistBySchool
+	}
+	return target
+}
+
 // EvaluateActiveOverTimes computes live per-tick damage schedules for all active
 // hanging DoT/HoT effects on every combatant in d. Each remaining tick consumes
 // matching target-side wards/traps/shields/prisms in newest-first order (with
@@ -194,7 +211,7 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 				belief = &b
 			}
 		}
-		target, _, _ := TargetFromParticipant(*p, "", belief)
+		target := activeTickTarget(*p, belief)
 		// A second DoT can consume a duplicate trap before the first ticks again.
 		for t := 1; t <= maxRounds; t++ {
 			for i, source := range sources {
