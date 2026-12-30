@@ -1,6 +1,6 @@
 import {
   adaptEngineForecast, applyHydration, combatRequest, forecast, forecastKey, isEngineForecast, pipValue, spells,
-  duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, castRecipients, extraPetCasts, estimateAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
 import { partySheets, battleRecord, enemyProfile, guideKey, indexCreatures } from "./guide.js";
@@ -1089,6 +1089,7 @@ function renderBattle() {
   if (stun.textContent !== warning) stun.textContent = warning;
   if (!ctx) $("pair-plan").hidden = true;
   renderPersonal(ctx);
+  renderPetCasts();
   renderDraws(liveSnap?.draws);
   renderAllyDetail(ctx);
   $("arena-view").classList.toggle("in-duel", !!ctx);
@@ -1304,6 +1305,25 @@ function castTargets(action, events = liveSnap?.combat_log || lastBattle?.events
     else targets.push(target);
   }
   return targets;
+}
+
+function renderPetCasts() {
+  const panel = $("pet-casts");
+  const alerts = extraPetCasts(liveSnap).map(cast => {
+    const owner = resolveTargetName(cast.caster_gid, cast.caster_name);
+    const groups = new Map();
+    for (const { name, results } of castTargets(cast)) {
+      const effect = results.map(castResult).filter(Boolean).join(", ");
+      if (!groups.has(effect)) groups.set(effect, []);
+      groups.get(effect).push(name);
+    }
+    const targets = Array.from(groups, ([effect, names]) =>
+      [names.join(", "), effect].filter(Boolean).join(" · "));
+    const detail = targets.length ? " → " + targets.join(" / ") : "";
+    return `<span>${escapeHTML(owner)} · <b>${escapeHTML(cleanCardTitle(cast.spell_name))}</b>${escapeHTML(detail)}</span>`;
+  });
+  panel.hidden = !alerts.length;
+  renderCastGroup(panel, alerts.length ? `<strong>Pet cast</strong>${alerts.join("")}` : "");
 }
 
 function castDestination(action) {
