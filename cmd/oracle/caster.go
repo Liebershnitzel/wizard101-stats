@@ -57,9 +57,10 @@ func visibleCards(p duel.Participant) int {
 // A stats scan can select a teammate's block, especially when joining mid-fight.
 // Treat a hand-only choice as provisional until stats and hand agree.
 type wizardSelector struct {
-	duelID    uint64
-	confirmed uint64
-	previous  uint64
+	duelID       uint64
+	confirmed    uint64
+	previous     uint64
+	handSelected bool
 }
 
 func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint64) uint64 {
@@ -67,6 +68,7 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		*s = wizardSelector{duelID: d.DuelID}
 	}
 	var candidate, best, prior uint64
+	var bestHasCards bool
 	bestStats := 0
 	bestScore, multiCardHands, visibleHands := -1, 0, 0
 	for _, p := range d.Participants {
@@ -94,22 +96,29 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 			bestScore = score
 			bestStats = match
 			best = p.GID
+			bestHasCards = visible > 0
 		}
 	}
 	switch {
-	case prior != 0 && prior == s.confirmed:
+	case s.handSelected && d.PhaseName != "Planning":
+		// Animation phases can reveal a teammate's cards. Keep the hand
+		// owner until planning resumes, even if a stats scan favors an ally.
 		return prior
-	case d.PhaseName == "Planning" && multiCardHands == 1:
-		if candidate == best && bestStats >= 60 {
+	case s.confirmed != 0:
+		return prior
+	case multiCardHands == 1 && (d.PhaseName == "Planning" || s.previous == 0):
+		if d.PhaseName == "Planning" && candidate == best && bestStats >= 60 {
 			s.confirmed = candidate
 		}
 		best = candidate
+		bestHasCards = true
 	case multiCardHands == 0 && s.previous != 0 && (visibleHands < 2 || bestStats == 0):
 		// A partial poll can omit the local participant entirely. Skip it
 		// rather than temporarily relabeling a teammate as the local wizard.
 		return prior
 	}
 	s.previous = best
+	s.handSelected = bestHasCards && (d.PhaseName == "Planning" || multiCardHands == 1)
 	return best
 }
 

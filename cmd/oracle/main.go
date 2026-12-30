@@ -704,8 +704,10 @@ func runLive() {
 						time.Sleep(*poll - time.Since(started))
 						continue
 					}
-					localWizard = wizardSelector{}
-					caster = localWizard.choose(d, ps, playerStatsAddr)
+					if !localWizard.handSelected {
+						localWizard = wizardSelector{}
+						caster = localWizard.choose(d, ps, playerStatsAddr)
+					}
 				}
 			}
 			if caster == 0 && !pinned {
@@ -724,9 +726,14 @@ func runLive() {
 			}
 			lastFrame = frame
 			lastRefresh = time.Now()
+			statsAddr := playerStatsAddr
 			for i := range d.Participants {
 				p := &d.Participants[i]
 				if p.IsPlayer && caster != 0 && p.GID == caster {
+					// A standalone stats scan can belong to another wizard.
+					if p.GameStatsAddr != 0 {
+						ps, statsAddr = &p.Stats, p.GameStatsAddr
+					}
 					p.PlayDeck = rd.ReadPlayDeck(p.Addr)
 					break
 				}
@@ -736,7 +743,7 @@ func runLive() {
 			lastLive = snap
 			if ps != nil {
 				snap.PlayerStats = ps
-				snap.PlayerStatsAddr = playerStatsAddr
+				snap.PlayerStatsAddr = statsAddr
 			}
 			var partSig strings.Builder
 			for _, p := range d.Participants {

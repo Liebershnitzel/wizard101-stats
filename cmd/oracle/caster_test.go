@@ -60,6 +60,33 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(10)
 }
 
+func TestPlanningWizardSurvivesOtherPhases(t *testing.T) {
+	var selector wizardSelector
+	storm := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, SchoolID: 3}
+	death := duel.Participant{GID: 20, IsPlayer: true, GameStatsAddr: 200, SchoolID: 6,
+		Hand: []duel.Card{{TemplateID: 1}, {TemplateID: 2}}}
+	d := &duel.Duel{DuelID: 1, Participants: []duel.Participant{storm, death}}
+	check := func(phase string, want uint64) {
+		t.Helper()
+		d.PhaseName = phase
+		if got := selector.choose(d, &storm.Stats, storm.GameStatsAddr); got != want {
+			t.Fatalf("%s selected wizard %d, want %d", phase, got, want)
+		}
+	}
+	check("Planning", death.GID)
+	check("Execution", death.GID)
+	// During animations the client can reveal a teammate's cards, hide
+	// ours or leave our participant out of a partial poll entirely.
+	storm.Hand, death.Hand = death.Hand, nil
+	d.Participants = []duel.Participant{storm}
+	check("Execution", 0)
+	d.Participants = []duel.Participant{death, storm}
+	check("Execution", death.GID)
+	check("Resolution", death.GID)
+	check("PrePlanning", death.GID)
+	check("Planning", storm.GID)
+}
+
 func TestSingleCardHandsUseNewStatsEvidence(t *testing.T) {
 	var selector wizardSelector
 	card := []duel.Card{{TemplateID: 1}}
