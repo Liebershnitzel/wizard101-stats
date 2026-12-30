@@ -327,6 +327,20 @@ func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
 	near(t, otfIndep.KillOnHitProbability, 0.25, 1e-9)
 }
 
+func TestBlockedTickLeavesOlderPrismAndTrap(t *testing.T) {
+	target := Target{Effects: []Effect{
+		{Kind: Ward, School: SchoolIce, Amount: 30},
+		{Kind: Prism, School: SchoolFire, ConvertTo: SchoolIce},
+		{Kind: Ward, School: SchoolFire, Amount: -100},
+	}}
+	first, remaining, _ := ResolveDamageTick(SchoolFire, 100, 0, target, DefaultRules())
+	target.Effects = remaining
+	second, _, _ := ResolveDamageTick(SchoolFire, 100, 0, target, DefaultRules())
+	if first != 0 || second != 130 {
+		t.Fatalf("blocked and unblocked ticks = %g, %g, want 0, 130", first, second)
+	}
+}
+
 func TestMultiHitEnchantSplitAndCoupledCrit(t *testing.T) {
 	// Balance Hydra with +300 Epic -> +100 per head, Balance gear dmg applies to all 3 heads,
 	// Fireblade applies only to Fire head.

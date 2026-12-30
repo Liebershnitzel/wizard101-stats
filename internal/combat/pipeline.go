@@ -500,6 +500,9 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 	}
 targetEffectLoop:
 	for _, item := range indexedTarget {
+		if opts.isOverTimeTick && st.x <= 0 {
+			break
+		}
 		e := item.e
 		if e.OverTimeOnly && !opts.isOverTimeTick {
 			continue
