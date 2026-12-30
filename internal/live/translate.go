@@ -216,7 +216,7 @@ func RulesFromDuel(d *duel.Duel) combat.Rules {
 // Participant scalar caches (StatDamage/StatResist/StatPierce) are NOT passed
 // through this blindly if they are already percent points.
 func normGameStatPct(v float64, unitScale string) float64 {
-	if unitScale == "decimal_fraction" {
+	if unitScale == "decimal_fraction" || unitScale == "fraction" {
 		return v * 100.0
 	}
 	return v
@@ -617,6 +617,8 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 	}
 	if p.Stats.StatResist != 0 {
 		t.Resist = p.Stats.StatResist
+	} else if p.Stats.ResistAllPct != 0 {
+		t.Resist = normGameStatPct(p.Stats.ResistAllPct, us)
 	} else {
 		t.Resist = p.Stats.ResistPct
 	}
@@ -636,8 +638,6 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 		if v, ok := t.ResistBySchool[spellSchool]; ok {
 			t.Resist = v
 		}
-	} else if p.Stats.ResistAllPct != 0 && t.Resist == 0 {
-		t.Resist = normGameStatPct(p.Stats.ResistAllPct, us)
 	}
 	if p.Stats.ResistFlatByIndex.Valid {
 		t.FlatResistBySchool = buildSchoolMap(p.Stats.ResistFlatByIndex, p.Stats.ResistFlatAll, us, false)

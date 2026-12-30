@@ -19,6 +19,7 @@ func TestActiveTickResistPrefersDecodedDefense(t *testing.T) {
 		fire, ice float64
 	}{
 		{duel.Stats{StatResist: 20}, 80, 80},
+		{duel.Stats{UnitScale: "decimal_fraction", ResistPct: .2, ResistAllPct: .2}, 80, 80},
 		{duel.Stats{ResistByIndex: duel.FloatVector{Valid: true, Values: []float64{15, 25}}}, 85, 75},
 		{duel.Stats{}, 60, 100},
 	} {
