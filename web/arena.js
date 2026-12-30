@@ -3,6 +3,7 @@ import {
   duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
+import { partySheets } from "./guide.js";
 
 const $ = id => document.getElementById(id);
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`;
@@ -2428,8 +2429,7 @@ function renderStatsPage() {
   if (!body) return;
 
   // The last duel can outlive the equipment that was worn in it.
-  const list = characterStats ? [{
-    gid: 0,
+  const character = characterStats && {
     is_player: true,
     name: "Your Wizard",
     school_id: inferSchoolIDFromStats(characterStats),
@@ -2437,7 +2437,9 @@ function renderStatsPage() {
     max_hp: Math.round(characterStats.base_hitpoints || characterStats.current_hitpoints || 0),
     mob_level: Math.round(characterStats.reference_level || 0),
     stats: characterStats,
-  }] : (liveSnap?.duel?.participants || lastKnownParticipants);
+  };
+  const localGid = liveSnap?.local_player_gid || lastLocalGID;
+  const list = partySheets(liveSnap?.duel?.participants || lastKnownParticipants, localGid, character);
   if (!list.length) {
     if (pickerWrap) pickerWrap.hidden = true;
     if (sub) sub.textContent = "Waiting for Wizard101.";
@@ -2448,8 +2450,7 @@ function renderStatsPage() {
     return;
   }
 
-  const localGid = liveSnap?.local_player_gid || lastLocalGID;
-  const defaultUnit = (localGid ? list.find(p => p.gid === localGid) : null) || list.find(p => p.is_player) || list[0];
+  const defaultUnit = list[0];
   const unitKey = p => String(p.gid || p.addr || p.name || "");
   if (!selectedStatsGID || !list.some(p => unitKey(p) === selectedStatsGID)) {
     selectedStatsGID = unitKey(defaultUnit);
@@ -2475,7 +2476,7 @@ function renderStatsPage() {
   if (sub) {
     sub.textContent = isLiveMode()
       ? `Live duel · Round ${liveSnap.duel.round}`
-      : (characterStats ? "Live character stats (out of battle)." : "Showing last observed battle stats.");
+      : (unit.stats === characterStats ? "Live character stats (out of battle)." : "Last observed in battle");
   }
 
   const universalRows = [
@@ -2537,7 +2538,7 @@ function renderStatsPage() {
   const hpHeadline = unit.max_hp && unit.max_hp >= unit.hp
     ? `${int(unit.hp)} / ${int(unit.max_hp)} HP`
     : `${int(unit.hp || unit.max_hp)} HP`;
-  const hpSub = !characterStats && st.base_hitpoints
+  const hpSub = unit.stats !== characterStats && st.base_hitpoints
     ? `Base HP ${int(st.base_hitpoints)} (before gear)`
     : "Current / Max HP";
 
