@@ -1,10 +1,12 @@
 package main
 
 import (
+	"image"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -23,12 +25,60 @@ var (
 	peekMessage     = user32.NewProc("PeekMessageW")
 	dispatchMessage = user32.NewProc("DispatchMessageW")
 	showWindow      = user32.NewProc("ShowWindow")
+	setPosition     = user32.NewProc("SetWindowPos")
+	setDPIContext   = user32.NewProc("SetThreadDpiAwarenessContext")
+	windowDPI       = user32.NewProc("GetDpiForWindow")
+	monitorFromRect = user32.NewProc("MonitorFromRect")
+	getMonitorInfo  = user32.NewProc("GetMonitorInfoW")
+	textExtent      = gdi32.NewProc("GetTextExtentExPointW")
 )
 
 type hoverPosition struct {
 	window              uintptr
 	origin, cursor      point
 	width, height, slot int
+	card                image.Rectangle
+	visible             image.Rectangle
+}
+
+// Keep cursor, game client and HUD in the same coordinate space. Limit
+// awareness to the locked HUD thread and support older Windows versions.
+func enablePerMonitorDPI() func() {
+	if setDPIContext.Find() == nil {
+		for _, context := range []uintptr{^uintptr(3), ^uintptr(2)} { // per-monitor v2, v1
+			if old, _, _ := setDPIContext.Call(context); old != 0 {
+				return func() { setDPIContext.Call(old) }
+			}
+		}
+	}
+	return func() {}
+}
+
+func (p hoverPosition) visibleClient() image.Rectangle {
+	client := image.Rect(0, 0, p.width, p.height)
+	cursor := rect{p.cursor.x, p.cursor.y, p.cursor.x + 1, p.cursor.y + 1}
+	monitor, _, _ := monitorFromRect.Call(uintptr(unsafe.Pointer(&cursor)), 0)
+	var info struct {
+		size         uint32
+		screen, work rect
+		flags        uint32
+	}
+	info.size = uint32(unsafe.Sizeof(info))
+	if ok, _, _ := getMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
+		return client
+	}
+	r := info.screen
+	screen := image.Rect(int(r.left), int(r.top), int(r.right), int(r.bottom))
+	return client.Intersect(screen.Sub(image.Pt(int(p.origin.x), int(p.origin.y))))
+}
+
+func hoverDPI(window uintptr) int {
+	if windowDPI.Find() == nil {
+		if dpi, _, _ := windowDPI.Call(window); dpi != 0 {
+			return int(dpi)
+		}
+	}
+	return 96
 }
 
 func findHover(h *hoverHand) (hoverPosition, bool) {
@@ -43,17 +93,73 @@ func findHover(h *hoverHand) (hoverPosition, bool) {
 	}
 	var r rect
 	p := hoverPosition{window: w}
-	clientRect.Call(w, uintptr(unsafe.Pointer(&r)))
-	toScreen.Call(w, uintptr(unsafe.Pointer(&p.origin)))
-	cursorPos.Call(uintptr(unsafe.Pointer(&p.cursor)))
+	gotRect, _, _ := clientRect.Call(w, uintptr(unsafe.Pointer(&r)))
+	gotOrigin, _, _ := toScreen.Call(w, uintptr(unsafe.Pointer(&p.origin)))
+	gotCursor, _, _ := cursorPos.Call(uintptr(unsafe.Pointer(&p.cursor)))
+	if gotRect == 0 || gotOrigin == 0 || gotCursor == 0 {
+		return hoverPosition{}, false
+	}
 	p.width, p.height = int(r.right), int(r.bottom)
-	p.slot = handSlot(p.width, p.height, int(p.cursor.x-p.origin.x), int(p.cursor.y-p.origin.y), len(h.cards))
-	return p, p.slot >= 0 && h.cards[p.slot] != ""
+	p.slot, p.card = h.match(p.width, p.height, int(p.cursor.x-p.origin.x), int(p.cursor.y-p.origin.y))
+	if p.slot < 0 || h.cards[p.slot] == "" {
+		return p, false
+	}
+	p.visible = p.visibleClient()
+	return p, !p.visible.Empty()
+}
+
+func hoverFont(pitch int) uintptr {
+	fontName, _ := syscall.UTF16PtrFromString("Segoe UI")
+	font, _, _ := gdi32.NewProc("CreateFontW").Call(uintptr(pitch*5/6), 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(fontName)))
+	return font
+}
+
+// Measure with the actual selected font. Line length in characters alone
+// cannot account for proportional glyphs, accents or Windows font fallback.
+func wrapHover(window uintptr, panel hoverPanel, text string) []string {
+	dc, _, _ := user32.NewProc("GetDC").Call(window)
+	defer user32.NewProc("ReleaseDC").Call(window, dc)
+	font := hoverFont(panel.pitch)
+	defer gdi32.NewProc("DeleteObject").Call(font)
+	selectObject := gdi32.NewProc("SelectObject")
+	old, _, _ := selectObject.Call(dc, font)
+	defer selectObject.Call(dc, old)
+	width := panel.area.Dx() - panel.pitch - 2
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		units := utf16.Encode([]rune(line))
+		for len(units) > 0 {
+			var fit int32
+			var size point
+			ok, _, _ := textExtent.Call(dc, uintptr(unsafe.Pointer(&units[0])), uintptr(len(units)), uintptr(width),
+				uintptr(unsafe.Pointer(&fit)), 0, uintptr(unsafe.Pointer(&size)))
+			if ok == 0 || fit <= 0 || int(fit) >= len(units) {
+				lines = append(lines, string(utf16.Decode(units)))
+				break
+			}
+			n := int(fit)
+			for n > 0 && units[n] != ' ' {
+				n--
+			}
+			if n == 0 {
+				n = int(fit)
+				if n > 1 && units[n-1] >= 0xd800 && units[n-1] <= 0xdbff {
+					n--
+				}
+			}
+			lines = append(lines, string(utf16.Decode(units[:n])))
+			units = units[n:]
+			for len(units) > 0 && units[0] == ' ' {
+				units = units[1:]
+			}
+		}
+	}
+	return lines
 }
 
 // Draw into a private bitmap so the HUD can be a standard, click-through
 // STATIC popup. No hooks, input handling or game rendering changes.
-func paintHover(window uintptr, text string, width, height int) {
+func paintHover(window uintptr, text string, width, height, pitch int) {
 	dc, _, _ := user32.NewProc("GetDC").Call(window)
 	defer user32.NewProc("ReleaseDC").Call(window, dc)
 	mem, _, _ := gdi32.NewProc("CreateCompatibleDC").Call(dc)
@@ -67,18 +173,22 @@ func paintHover(window uintptr, text string, width, height int) {
 	deleteObject := gdi32.NewProc("DeleteObject")
 	deleteObject.Call(background)
 	gdi32.NewProc("SetBkMode").Call(mem, 1)
-	fontName, _ := syscall.UTF16PtrFromString("Segoe UI")
-	font, _, _ := gdi32.NewProc("CreateFontW").Call(18, 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(fontName)))
+	font := hoverFont(pitch)
 	oldFont, _, _ := selectObject.Call(mem, font)
 	for i, line := range strings.Split(text, "\n") {
-		color := uintptr(0xfff4ed)
-		if i == 0 {
+		color := uintptr(0xe7d2be)
+		switch {
+		case i == 0:
 			color = 0x77ccf4
-		} else if i%2 == 0 {
+		case strings.HasPrefix(line, "Normal "):
 			color = 0xb8ef91
+		case strings.HasPrefix(line, "Crit "), strings.HasPrefix(line, "All crit "):
+			color = 0xffce98
+		case strings.Contains(line, " HP  •"), strings.HasPrefix(line, "Known effects"):
+			color = 0xfff4ed
 		}
 		gdi32.NewProc("SetTextColor").Call(mem, color)
-		r.left, r.top, r.right = 14, int32(10+i*23), int32(width-12)
+		r.left, r.top, r.right = int32(pitch/2), int32(pitch/2+i*pitch), int32(width-pitch/2)
 		ptr, _ := syscall.UTF16PtrFromString(line)
 		const singleLineNoPrefixEllipsis = 0x20 | 0x800 | 0x8000
 		user32.NewProc("DrawTextW").Call(mem, uintptr(unsafe.Pointer(ptr)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), singleLineNoPrefixEllipsis)
@@ -96,6 +206,8 @@ func paintHover(window uintptr, text string, width, height int) {
 func runHover(data *hoverData) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	restoreDPI := enablePerMonitorDPI()
+	defer restoreDPI()
 	class, _ := syscall.UTF16PtrFromString("STATIC")
 	const noActivateLayeredTransparentTool = 0x08000000 | 0x80000 | 0x20 | 0x80
 	const popupBitmap = 0x80000000 | 0x0e
@@ -103,10 +215,15 @@ func runHover(data *hoverData) {
 	if window == 0 {
 		return
 	}
-	user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 247, 2)
+	defer user32.NewProc("DestroyWindow").Call(window)
+	if ok, _, _ := user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 247, 2); ok == 0 {
+		return
+	}
 	var anchor hoverPosition
 	var since time.Time
-	var shown string
+	var shown, forecast string
+	var panel hoverPanel
+	var dpi int
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for now := range ticker.C {
@@ -121,30 +238,50 @@ func runHover(data *hoverData) {
 		h := data.Load()
 		p, ok := findHover(h)
 		dx, dy := p.cursor.x-anchor.cursor.x, p.cursor.y-anchor.cursor.y
-		if !ok || p.slot != anchor.slot || p.window != anchor.window || p.origin != anchor.origin ||
-			p.width != anchor.width || p.height != anchor.height || dx*dx+dy*dy > 36 {
+		tolerance := int32(max(6, dpi/16))
+		if !ok || p.slot != anchor.slot || p.card != anchor.card || p.window != anchor.window || p.origin != anchor.origin ||
+			p.width != anchor.width || p.height != anchor.height || p.visible != anchor.visible || dx*dx+dy*dy > tolerance*tolerance {
 			if shown != "" {
 				showWindow.Call(window, 0)
 				shown = ""
 			}
+			forecast = ""
 			anchor, since = p, now
 			continue
 		}
-		if now.Sub(since) < 650*time.Millisecond || shown == h.cards[p.slot] {
+		elapsed := now.Sub(since) - 650*time.Millisecond
+		if elapsed < 0 {
 			continue
 		}
-		shown = h.cards[p.slot]
-		width := min(480, p.width-20)
-		height := min(p.height-20, 20+23*(1+strings.Count(shown, "\n")))
-		x, y := int(p.origin.x)+10, int(p.origin.y)+10
-		if p.cursor.x-p.origin.x < int32(p.width/2) {
-			x += p.width - width - 20
+		text := h.cards[p.slot]
+		if forecast == "" {
+			// Query our own per-monitor-aware popup on the cursor's display,
+			// independent of the game's DPI-awareness mode.
+			const noActivateNoZOrder = 0x10 | 0x04
+			setPosition.Call(window, 0, uintptr(p.cursor.x), uintptr(p.cursor.y), 1, 1, noActivateNoZOrder)
 		}
-		if int(p.cursor.y) < y+height && int(p.cursor.y)+height+10 < int(p.origin.y)+p.height {
-			y = int(p.cursor.y) + 10
+		currentDPI := hoverDPI(window)
+		if forecast != text || dpi != currentDPI {
+			dpi = currentDPI
+			panel = panelLayout(p.visible, p.card, dpi, 1+strings.Count(text, "\n"))
+			if panel.area.Empty() {
+				showWindow.Call(window, 0)
+				shown, forecast = "", ""
+				continue
+			}
+			panel.setLines(wrapHover(window, panel, text))
+			forecast = text
+			shown = ""
 		}
-		paintHover(window, shown, width, height)
+		page := panel.page(int(elapsed / (5 * time.Second)))
+		if shown == page {
+			continue
+		}
+		shown = page
+		width, height := panel.area.Dx(), panel.area.Dy()
+		x, y := int(p.origin.x)+panel.area.Min.X, int(p.origin.y)+panel.area.Min.Y
+		paintHover(window, shown, width, height, panel.pitch)
 		const noActivateShow = 0x10 | 0x40
-		user32.NewProc("SetWindowPos").Call(window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), noActivateShow)
+		setPosition.Call(window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), noActivateShow)
 	}
 }

@@ -2,8 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyHydration, combatRequest, forecast, forecastCombat, forecastKey, hydrateSpell, pipValue, spells,
-  plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
 } from "./forecast.js";
+
+test("near-side controls mirror the circle while casts follow initiative and ascending seats", () => {
+  const player = { team_id: 1, sub_circle: 4, gid: 9007199254740993n };
+  const party = [player, ...[5, 6, 7].map(sub_circle => ({ team_id: 1, sub_circle }))];
+  const enemies = [{ team_id: 0 }, { team_id: 0, sub_circle: 1 }];
+  const participants = Object.freeze([party[2], enemies[1], player, party[3], enemies[0], party[1]]);
+  const expectedNear = [party[3], party[2], party[1], player];
+  const lineup = first_team => duelLineup({ participants, first_team }, player);
+  const enemyFirst = lineup(0);
+  assert.deepEqual(enemyFirst.near, expectedNear);
+  assert.deepEqual(enemyFirst.allies, party);
+  assert.deepEqual(enemyFirst.enemies, enemies);
+  assert.deepEqual(enemyFirst.turns, [...enemies, ...party]);
+  assert.deepEqual(lineup(1).turns, [...party, ...enemies]);
+  assert.deepEqual(lineup(1).near, expectedNear);
+  assert.deepEqual(lineup().turns, []);
+  assert.deepEqual(duelLineup({ participants }, enemies[1]).near, [enemies[1], enemies[0]]);
+});
 
 test("automatic team estimates use affordable visible hits per target before repeat guesses", () => {
   const snap = { duel: { duel_id: 7, round: 3, phase_name: "Planning" } };

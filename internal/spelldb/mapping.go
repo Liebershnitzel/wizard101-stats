@@ -273,6 +273,12 @@ func MapForecastInput(sp *combatdb.Spell) ForecastInput {
 			return out
 		}
 		typeName := sp.TypeName
+		switch strings.ToLower(typeName) {
+		case "damage", "aoe", "drain", "dot":
+			out.Type = InputComplex
+			out.Notes = []string{"Attack confirmed by spell type. Damage formula unavailable."}
+			return out
+		}
 		if typeName == "" {
 			typeName = "unknown"
 		}

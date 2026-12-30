@@ -559,6 +559,7 @@ func (rd *Reader) ReadParticipant(addr uint64) (*Participant, error) {
 			qty = 1
 		}
 		p.Hand = append(p.Hand, Card{
+			Addr:         hc.Addr,
 			TemplateID:   tid,
 			EnchantID:    uint64(hc.Enchantment),
 			PipCost:      hc.PipCost,

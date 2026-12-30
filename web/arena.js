@@ -1,6 +1,6 @@
 import {
   adaptEngineForecast, applyHydration, combatRequest, forecast, forecastKey, isEngineForecast, pipValue, spells,
-  plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, forecastChanged, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
 } from "./forecast.js";
 import { effectDescription, openCombatDB } from "./combatdb.js";
 
@@ -190,7 +190,6 @@ const duelUnits = new Map();
 let lastPlayerStats = null;
 let lastUnitHP = new Map();
 let prevUnitHPPct = new Map();
-let lastHandKeys = new Set();
 let inspectedAlly = "";
 let localPin = null;
 let bladePin = null;
@@ -211,6 +210,7 @@ let activePage = window.location.hash === "#stats" ? "stats" : "arena";
 let waitingMsg = engineTransport ? "Connecting to Duel Oracle…" : "";
 let lastClientLog = "";
 let selectedTargetId = "nightshade";
+let healTargetId = "";
 let pinnedCardKey = "helephant";
 let previewCardKey = null;
 let view = "math";
@@ -392,11 +392,8 @@ function liveContext(owner = inspectedAlly) {
   const player = (localGid ? d.participants.find(p => p.gid === localGid) : null)
     || d.participants.find(p => p.is_player)
     || d.participants[0];
-  const myTeam = player.team_id;
-  const bySeat = (a, b) => (a.sub_circle || 0) - (b.sub_circle || 0);
-  const enemies = d.participants.filter(p => p.team_id !== myTeam).sort(bySeat);
-  const allies = d.participants.filter(p => p.team_id === myTeam).sort(bySeat);
-  const caster = allies.find(p => p.is_player && String(p.gid) === owner) || player;
+  const lineup = duelLineup(d, player);
+  const caster = lineup.allies.find(p => p.is_player && String(p.gid) === owner) || player;
   const blade = plannedBlade(liveSnap, player, bladePin);
   const preds = (caster === player ? liveSnap.predictions : liveSnap.ally_predictions?.[caster.gid]) || [];
   const rawHand = caster === player
@@ -450,7 +447,7 @@ function liveContext(owner = inspectedAlly) {
       creatureArt: nativeIcon || creatureArtPath(card.name),
     };
   });
-  return { d, player, caster, allies, enemies, preds, cards, blade };
+  return { d, player, caster, ...lineup, preds, cards, blade };
 }
 
 function formatCardCostShort(card) {
@@ -540,7 +537,7 @@ function effectChipMeta(e) {
   const unit = e.amount_flat ? "" : "%";
   const sign = val > 0 ? "+" : val < 0 ? "−" : "";
   const mag = `${sign}${Math.abs(val)}${unit}`;
-  const sch = e.damage_type ? schoolName(e.damage_type) : "";
+  const sch = SCHOOL_IDS[e.damage_type] || "";
   const schPrefix = sch && sch !== "Any" ? `${sch} ` : "";
   const rounds = e.rounds_left > 0 ? ` ${e.rounds_left}r` : "";
   const flags = [e.protected ? "Protected" : "", e.cloaked ? "Cloaked" : ""].filter(Boolean).join(" · ");
@@ -564,15 +561,19 @@ function effectChipMeta(e) {
   if (kind === "absorb") {
     return { cls: "mod-absorb", icon: "shield", school: sch, text: `Absorb ${int(Math.abs(e.amount_flat || val))}`, title: baseTitle("Absorb") };
   }
-  if (src === "aura" || kind === "aura" || kind === "aura-modifier" || kind === "global") {
-    const stat = { 28: "outgoing", 23: "incoming", 25: "healing in", 29: "healing out", 31: "pierce", 40: "accuracy", 47: "crit", 98: "crit", 78: "power pip" }[e.effect_type];
-    const label = stat ? `${schPrefix}${stat}` : (cleanName || "Aura");
+  const stat = {
+    25: "healing in", 29: "healing out", 31: "pierce", 40: "accuracy",
+    47: "crit", 48: "block", 98: "crit", 78: "power pip", 138: "DoT in", 139: "HoT in",
+  }[e.effect_type];
+  if (stat || src === "aura" || kind === "aura" || kind === "aura-modifier" || kind === "global") {
+    const attribute = stat || { 28: "outgoing", 23: "incoming" }[e.effect_type];
+    const label = attribute ? `${schPrefix}${attribute}` : (cleanName || "Aura");
     return { cls: "mod-aura", icon: "spark", school: sch, text: `${val ? mag + " " : ""}${label}${rounds}`, title: baseTitle("Aura") };
   }
   if (kind === "charm" || kind === "charm-related") {
     if (!val) return { cls: "mod-unknown", icon: "spark", text: cleanName || "Charm", title: baseTitle("Charm") };
     if (val < 0) {
-      return { cls: "mod-weak", icon: "down", school: sch, text: `${mag} Weak`, title: baseTitle("Weakness") };
+      return { cls: "mod-weak", icon: "down", school: sch, text: `${mag} ${schPrefix}Weakness`, title: baseTitle("Weakness") };
     }
     return { cls: "mod-blade", icon: "sword", school: sch, text: `${mag} ${schPrefix}Blade`, title: baseTitle("Blade") };
   }
@@ -583,7 +584,7 @@ function effectChipMeta(e) {
     }
     return { cls: "mod-trap", icon: "reticle", school: sch, text: `${mag} ${schPrefix}Trap`, title: baseTitle("Trap") };
   }
-  return { cls: "mod-aura", icon: "spark", school: sch, text: `${cleanName || e.name || kind}${rounds}`, title: baseTitle(kind) };
+  return { cls: "mod-aura", icon: "spark", school: sch, text: `${val ? mag + " " : ""}${cleanName || e.name || kind}${rounds}`, title: baseTitle(kind) };
 }
 
 function effectMatchesSchool(e, spellSchool) {
@@ -615,12 +616,21 @@ function effectMarkup(effects, highlightSchool = "", compact = false) {
     { label: "Auras & field", chips: auras, cls: "auras" },
     { label: "Other effects", chips: other, cls: "other" },
   ].filter(group => group.chips.length);
-  if (compact && groups.length) {
-    const names = { outgoing: "Blades", incoming: "Traps", defense: "Wards", prisms: "Prisms", auras: "Auras", other: "Other" };
-    return `<span class="effect-counts">${groups.map(({ chips, cls }) => {
-      const title = chips.map(({ m }) => m.title).join("\n");
-      return `<span class="mod-strip ${cls}" title="${escapeHTML(title)}">${names[cls]} ${chips.length}</span>`;
-    }).join("")}</span>`;
+  if (compact) {
+    // Count identical displayed effects without combining their percentages.
+    const stacks = new Map();
+    for (const { chips } of groups) {
+      for (const { e, m } of chips) {
+        const key = `${m.cls}:${m.text}:${!!e.protected}`;
+        if (!stacks.has(key)) stacks.set(key, { e, m, titles: [] });
+        stacks.get(key).titles.push(m.title);
+      }
+    }
+    return Array.from(stacks.values(), ({ e, m, titles }) => {
+      const count = titles.length > 1 ? ` ×${titles.length}` : "";
+      const lock = e.protected ? '<i class="mod-lock" title="Protected">P</i>' : "";
+      return `<span class="mod-chip ${m.cls}" title="${escapeHTML(titles.join("\n"))}">${icon(m.icon)}${escapeHTML(m.text)}${count}${lock}</span>`;
+    }).join("");
   }
   return groups.map(({ label, chips, cls }) => {
     const markup = chips.map(({ e, m }) => {
@@ -735,8 +745,27 @@ function activeDotMarkup(unit, location = "analysis") {
   return badges ? `<div class="dot-strip">${badges}</div>` : "";
 }
 
-function plateHTML(p, isLive) {
-  if (!isLive) {
+function unitRole(unit, player) {
+  if (unit === player) return "You";
+  if (unit.is_boss) return "Boss";
+  if (unit.is_minion) return "Minion";
+  return unit.team_id === player.team_id ? "Ally" : "Enemy";
+}
+
+function turnLabel(ctx, unit) {
+  const turn = ctx.turns.indexOf(unit) + 1;
+  const name = displayUnitName(unit);
+  const you = unit === ctx.player && name !== "You" ? " (You)" : "";
+  return `${turn ? "Turn " + turn + " · " : ""}${name}${you}`;
+}
+
+function turnBadge(ctx, unit) {
+  const turn = ctx.turns.indexOf(unit) + 1;
+  return turn ? `<b class="turn-number" title="Turn ${turn}" aria-label="Turn ${turn}">${turn}</b>` : "";
+}
+
+function plateHTML(p, ctx) {
+  if (!ctx) {
     const effects = p.id === "wizard"
       ? [["sword", p.blade, "Fireblade"], ["down", -p.weakness, "Weakness"]]
       : [["shield", -p.shield, "Shield"], ["reticle", p.trap, "Trap"]];
@@ -748,23 +777,19 @@ function plateHTML(p, isLive) {
       <span class="health"><i style="width:${p.max ? 100 * p.hp / p.max : 0}%"></i><b>${int(p.hp)} / ${int(p.max)}</b></span>
       <span class="lower-plate"><span class="pips">${pips}</span>${mods}</span>`;
   }
-  const localTeam = isLiveMode() ? liveContext().player.team_id : 0;
-  const isEnemy = p.team_id !== localTeam;
-  const role = p.is_player ? (p.gid === (liveSnap?.local_player_gid || 0) ? "You" : "Ally")
-    : p.is_boss ? "Boss"
-    : p.is_minion ? "Minion"
-    : isEnemy ? "Enemy"
-    : "Ally";
+  const role = unitRole(p, ctx.player);
   const sch = schoolName(p.school_id);
   const hpPct = p.max_hp ? Math.max(0, Math.min(100, 100 * p.hp / p.max_hp)) : 0;
   const key = beliefKey(p);
   const ghostPct = prevUnitHPPct.has(key) ? Math.max(hpPct, prevUnitHPPct.get(key)) : hpPct;
   const labelName = displayUnitName(p);
-  return `<span class="unit-name">${schoolBadge(sch)}<strong>${escapeHTML(labelName)}</strong><small>${role}</small></span>
+  const you = p === ctx.player && labelName !== "You" ? '<span class="you-label">You</span> ' : "";
+  const roleTag = p === ctx.player || role === labelName ? "" : `<small>${role}</small>`;
+  const effects = p === ctx.player ? "" : effectMarkup(p.effects, "", true);
+  return `<span class="unit-name">${turnBadge(ctx, p)}${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${roleTag}</span>
     <span class="health"><i class="hp-ghost" style="width:${ghostPct}%"></i><i class="hp-fill" style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
-    <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effectMarkup(p.effects, "", true)}</span>
-    ${activeDotMarkup(p, "plate")}
-    ${lastCastHTML(p)}`;
+    <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effects}</span>
+    ${activeDotMarkup(p, "plate")}`;
 }
 
 function cardRoleIcon(card) {
@@ -787,7 +812,7 @@ function cardTargetForecast(card, ctx) {
   if (!card?.pred?.targets?.length || !ctx) return null;
   const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
   const pool = isHeal ? ctx.allies : ctx.enemies;
-  const targetP = pool.find(p => beliefKey(p) === selectedTargetId) || pool[0];
+  const targetP = pool.find(p => beliefKey(p) === (isHeal ? healTargetId : selectedTargetId)) || pool[0];
   if (!targetP) return null;
   const tp = card.pred.targets.find(t => t.gid === targetP.gid);
   return tp && tp.supported ? { tp, isHeal } : null;
@@ -830,9 +855,9 @@ function synthCardInner(card, ctx = null) {
     <span class="sc-foot${footCls}">${valText}<small>${escapeHTML(sub)}</small></span>`;
 }
 
-function activeCard() {
-  if (isLiveMode()) {
-    const { cards } = liveContext();
+function activeCard(ctx = isLiveMode() ? liveContext() : null) {
+  if (ctx) {
+    const { cards } = ctx;
     const key = previewCardKey ?? pinnedCardKey;
     return cards.find(c => c.key === key) || cards.find(c => c.key === pinnedCardKey)
       || cards.find(c => c.pred?.targets?.some(t => t.supported)) || cards[0] || null;
@@ -903,7 +928,6 @@ function renderDraws(draws) {
 
 function renderHandHeader(ctx) {
   const viewingAlly = ctx && ctx.caster !== ctx.player;
-  $("my-hand").hidden = !viewingAlly;
   $("hand-label").textContent = viewingAlly ? displayUnitName(ctx.caster) + " · Visible cards" : "Your hand";
   $("analysis-title").textContent = viewingAlly ? displayUnitName(ctx.caster) : "Spell analysis";
   renderDraws(viewingAlly ? null : liveSnap?.draws);
@@ -911,8 +935,22 @@ function renderHandHeader(ctx) {
     inspectedAlly = "";
     pinnedCardKey = localPin;
     previewCardKey = null;
-    lastHandKeys.clear();
   }
+  const switcher = $("hand-switcher");
+  const wizards = ctx?.near.filter(unit => unit.is_player) || [];
+  switcher.hidden = wizards.length < 2;
+  if (switcher.hidden) return;
+  const html = wizards.map(unit => {
+    const local = unit === ctx.player;
+    const label = local ? "My hand" : displayUnitName(unit);
+    return `<button ${local ? 'id="my-hand"' : ""} ${wizardControl(unit, ctx.player)}
+      title="${escapeHTML(turnLabel(ctx, unit))}">${escapeHTML(label)}</button>`;
+  }).join("");
+  if (switcher.dataset.rendered === html) return;
+  const focused = switcher.contains(document.activeElement);
+  switcher.innerHTML = html;
+  switcher.dataset.rendered = html;
+  if (focused) switcher.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 
 // Cast labels inside target and ally controls use the control's tab stop.
@@ -957,13 +995,65 @@ $("chapters").onclick = event => {
   if (!name) return;
   if (name === "party" && inspectedAlly) inspectHand("");
   showChapter(name);
+  updatePreview();
 };
+
+// Keep the button under the pointer (and keyboard focus) across SSE updates.
+// Reconcile by the same caster/template/enchant/copy key used for pinning.
+function renderLiveHand(ctx) {
+  const { cards, caster, player } = ctx;
+  const hand = $("spells");
+  const keys = new Set(cards.map(card => card.key));
+  if (!keys.has(previewCardKey)) previewCardKey = null;
+  if (!keys.has(pinnedCardKey)) pinnedCardKey = activeCard(ctx)?.key ?? null;
+  if (!cards.length) {
+    const empty = caster === player ? "In battle — no cards decoded in hand yet."
+      : caster.hand?.length ? "Only cloaked cards are visible." : "The client hasn't revealed any cards for this wizard.";
+    hand.innerHTML = `<div class="hand-empty">${empty}</div>`;
+    $("count").textContent = "";
+    return;
+  }
+
+  const existing = new Map();
+  for (const button of [...hand.children]) {
+    if (keys.has(button.dataset.card)) existing.set(button.dataset.card, button);
+    else button.remove();
+  }
+  let ready = 0;
+  cards.forEach((card, index) => {
+    const button = existing.get(card.key) || document.createElement("button");
+    const short = missingPips(caster, card);
+    if (!short) ready++;
+    button.classList.add("spell");
+    button.classList.toggle("unready", !!short);
+    button.classList.toggle("synth-card", !card.artPath);
+    button.dataset.card = card.key;
+    button.setAttribute("aria-keyshortcuts", index + 1);
+    button.setAttribute("aria-label", card.name);
+    if (hand.children[index] !== button) hand.insertBefore(button, hand.children[index] || null);
+  });
+  $("count").textContent = `${ready} of ${cards.length} ready`;
+}
+
+function liveCardFace(card, ctx) {
+  if (!card.artPath) return synthCardInner(card, ctx);
+  const badge = card.enchanted ? `<span class="card-badge">${escapeHTML(card.raw.enchant_name || "Ench")}</span>` : "";
+  const face = `${badge}<img src="${card.artPath}" alt="${escapeHTML(card.name)}">`;
+  const forecast = cardTargetForecast(card, ctx);
+  if (!forecast) return face;
+  const { tp, isHeal } = forecast;
+  const ko = !isHeal && tp.kill_on_hit_probability >= 0.999999;
+  const style = ko ? " lethal" : isHeal ? " heal" : "";
+  const prefix = ko ? "KO · " : isHeal ? "+" : "";
+  return `${face}<span class="card-live-dmg${style}">${prefix}${range([tp.min, tp.max])}</span>`;
+}
 
 function renderBattle() {
   scheduleCastTip();
   updateTopbar();
   const ctx = isLiveMode() ? liveContext() : null;
-  if (!ctx) $("pair-plan").hidden = $("team-estimate").hidden = true;
+  if (!ctx) $("pair-plan").hidden = true;
+  renderPersonal(ctx);
   renderHandHeader(ctx);
   renderAllyDetail(ctx);
   $("arena-view").classList.toggle("in-duel", !!ctx);
@@ -972,7 +1062,7 @@ function renderBattle() {
   const enemiesEl = $("enemies");
   const hitLabelsEl = $("hit-labels");
   hitLabelsEl.hidden = !!ctx;
-  $("hand-forecast").hidden = true;
+  $("more").hidden = $("hand-forecast").hidden = isWaitingForLive();
   const targetSel = $("target");
   const casterEl = document.querySelector(".actor.caster");
   const playerPlate = $("player");
@@ -990,6 +1080,7 @@ function renderBattle() {
     if (orderEl) { orderEl.hidden = true; orderEl.innerHTML = ""; }
     renderCastGroup(enemiesEl, "");
     hitLabelsEl.innerHTML = "";
+    delete targetSel.dataset.rendered;
     targetSel.innerHTML = `<option value="">No target</option>`;
     if (!waitBanner) {
       waitBanner = document.createElement("div");
@@ -1019,83 +1110,47 @@ function renderBattle() {
   if (orderEl) orderEl.hidden = false;
 
   if (isLiveMode()) {
-    const { player, caster, enemies, allies, cards } = ctx;
+    const { player, enemies, allies } = ctx;
     casterEl.hidden = playerPlate.hidden = true;
     hitLabelsEl.replaceChildren();
     const shownEnemies = enemies.slice(0, 4);
-    enemiesEl.classList.toggle("has-attacks", ctx.d.phase_name === "Planning" &&
-      cards.some(c => c.pred?.targets?.some(t => t.supported && enemies.some(e => e.gid === t.gid))));
     renderCastGroup(enemiesEl, shownEnemies.map((e, i) => {
       const id = escapeHTML(beliefKey(e));
       return `<div class="enemy-slot" data-slot="${i}">
-        <button class="plate enemy" data-target="${id}">${plateHTML(e, true)}</button>
+        <button class="plate enemy" data-target="${id}">${plateHTML(e, ctx)}</button>
         <button class="hit-label" data-slot="${i}" data-target="${id}" hidden></button>
       </div>`;
     }).join(""));
 
     const firstTeam = ctx.d.first_team;
-    const orderUnits = firstTeam === shownEnemies[0]?.team_id ? [...shownEnemies, ...allies] : [...allies, ...shownEnemies];
-    const orderText = firstTeam == null ? "Unknown" : firstTeam === player.team_id ? "Allies first" : "Enemies first";
+    const orderText = firstTeam == null ? "Initiative unknown" : firstTeam === player.team_id ? "Allies first" : "Enemies first";
+    const sequence = units => units.map(unit => {
+      const label = escapeHTML(turnLabel(ctx, unit));
+      return `<button class="turn ${firstTeam === unit.team_id ? "active" : ""}" data-turn="${escapeHTML(beliefKey(unit))}" title="${label}" aria-label="${label}">
+        ${portraitMarkup(unit)}${turnBadge(ctx, unit)}</button>`;
+    }).join(icon("arrow"));
+    const order = ctx.turns.length ? sequence(ctx.turns) : [sequence(allies), sequence(shownEnemies)].filter(Boolean).join(" · ");
     $("order").innerHTML = `<div><small>Turn order</small><strong>${orderText}</strong></div>
-      <div class="turn-sequence">${orderUnits.map(u => {
-        const uName = displayUnitName(u);
-        return `<button class="turn ${firstTeam === u.team_id ? "active" : ""}" data-turn="${escapeHTML(beliefKey(u))}" title="${escapeHTML(uName)}">
-          ${portraitMarkup(u)}</button>`;
-      }).join(icon("arrow"))}</div>`;
-
-    // Sync target selection (include allies for healing cards).
-    const card = activeCard();
-    const isHeal = card && (card.spellType === "healing" || card.spellType === "heal_over_time");
-    const targetPool = isHeal ? allies : shownEnemies;
-    const targetOpts = targetPool.map(p => ({ id: beliefKey(p), name: displayUnitName(p) }));
-    targetSel.innerHTML = targetOpts.map(o => `<option value="${escapeHTML(o.id)}">${escapeHTML(o.name)}</option>`).join("");
-    if (!targetOpts.some(o => o.id === selectedTargetId)) selectedTargetId = targetOpts[0]?.id || "";
-    targetSel.value = selectedTargetId;
+      <div class="turn-sequence">${order}</div>`;
 
     renderGlobalBanner(liveSnap.duel);
     renderTeam(ctx, shownEnemies);
     renderLiveFeed(liveSnap.combat_log, { player, enemies, allies });
 
-    // Render hand cards (animate newly drawn cards only) with instant live math pills.
-    if (!cards.some(c => c.key === pinnedCardKey)) pinnedCardKey = card?.key ?? null;
-    const ready = cards.filter(c => !missingPips(caster, c)).length;
-    $("count").textContent = cards.length ? `${ready} of ${cards.length} ready` : "";
-    const empty = caster === player ? "In battle — no cards decoded in hand yet."
-      : caster.hand?.length ? "Only cloaked cards are visible." : "The client hasn't revealed any cards for this wizard.";
-    const nextHandKeys = new Set(cards.map(c => c.key));
-    $("spells").innerHTML = cards.length ? cards.map((c, idx) => {
-      const short = missingPips(caster, c);
-      const dealCls = lastHandKeys.size > 0 && !lastHandKeys.has(c.key) ? " deal-in" : "";
-      if (c.artPath) {
-        const badge = c.enchanted ? `<span class="card-badge">${escapeHTML(c.raw.enchant_name || "Ench")}</span>` : "";
-        const tf = cardTargetForecast(c, ctx);
-        let livePill = "";
-        if (tf) {
-          const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
-          const pCls = ko ? " lethal" : tf.isHeal ? " heal" : "";
-          const txt = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : (ko ? `KO · ${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]));
-          livePill = `<span class="card-live-dmg${pCls}">${txt}</span>`;
-        }
-        return `<button class="spell ${short ? "unready" : ""}${dealCls}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-          aria-label="${escapeHTML(c.name)}">${badge}<img src="${c.artPath}" alt="${escapeHTML(c.name)}">${livePill}</button>`;
-      }
-      return `<button class="spell synth-card ${short ? "unready" : ""}${dealCls}" data-card="${escapeHTML(c.key)}" aria-keyshortcuts="${idx + 1}"
-        aria-label="${escapeHTML(c.name)}">${synthCardInner(c, ctx)}</button>`;
-    }).join("") : `<div class="hand-empty">${empty}</div>`;
-    lastHandKeys = nextHandKeys;
-    reportClient("duel", `round=${liveSnap.duel.round} parts=${liveSnap.duel.participants.length} hand=${cards.length}`);
+    renderLiveHand(ctx);
+    reportClient("duel", `round=${liveSnap.duel.round} parts=${liveSnap.duel.participants.length} hand=${ctx.cards.length}`);
   } else {
     const { wizard, enemies, hand } = standaloneBattle;
     const casterImg = document.querySelector(".actor.caster img");
     if (casterImg) casterImg.src = "art/wizard.webp";
-    $("player").innerHTML = plateHTML(wizard, false);
+    $("player").innerHTML = plateHTML(wizard);
     const slotClasses = ["first", "second"];
     const actorClasses = ["boss", "minion"];
     enemiesEl.innerHTML = enemies.map((e, i) => `
       <button class="actor ${actorClasses[i]}" data-target="${e.id}" aria-label="Target ${escapeHTML(e.name)}">
         <img src="art/${e.id}.webp" alt="">
       </button>
-      <button class="plate enemy ${slotClasses[i]}" data-target="${e.id}">${plateHTML(e, false)}</button>`).join("");
+      <button class="plate enemy ${slotClasses[i]}" data-target="${e.id}">${plateHTML(e)}</button>`).join("");
     hitLabelsEl.innerHTML = enemies.map((e, i) =>
       `<button class="hit-label" data-slot="${i}" data-target="${e.id}"></button>`).join("");
     $("order").innerHTML = `<div><small>Turn order</small><strong>Your turn</strong></div>
@@ -1197,7 +1252,8 @@ function turnPath(changes) {
 }
 
 function hitExplanation(ev, withEstimate = true) {
-  const estimate = withEstimate ? turnPath(ev.changes) : "";
+  const pathEstimate = withEstimate ? turnPath(ev.changes) : "";
+  const estimate = ev.base_card && pathEstimate ? `Base card estimate · ${pathEstimate}` : pathEstimate;
   if (!ev.hit) return estimate;
   const { before_hp, after_hp, stages = [] } = ev.hit;
   const hp = `HP ${int(before_hp)} → ${int(after_hp)}`;
@@ -1214,12 +1270,12 @@ function castAttributes(action) {
   return `data-cast="${escapeHTML(action.spell_name)}" data-caster="${escapeHTML(action.caster_gid)}"`;
 }
 
-function lastCastHTML(unit, standalone = false) {
+function lastCastHTML(unit) {
   const action = recentAction(liveSnap, unit.gid);
   if (!action) return "";
   if (action.kind !== "cast") return `<span class="last-cast">R${action.round} · ${actionLabel(action)}</span>`;
   const image = spellIcon(action.spell_name, "", "", false);
-  return `<span class="last-cast" ${castAttributes(action)} ${standalone ? 'tabindex="0"' : ""}>
+  return `<span class="last-cast" ${castAttributes(action)} tabindex="0">
     R${action.round} · Cast ${image}${escapeHTML(action.spell_name)}</span>`;
 }
 
@@ -1557,7 +1613,10 @@ function chooseAllyAttack(owner = inspectedAlly) {
         pinnedCardKey = localPin;
         updatePreview();
       }
+      $("more").open = true;
       showChapter("party");
+      updatePreview();
+      $("more").scrollIntoView({ block: "nearest" });
     },
   };
   browseSpells(null, pairWith);
@@ -1681,37 +1740,10 @@ function renderPartyPicker(allies, choices, index, enemy) {
   return selected;
 }
 
-function teamSummary(row, enemy, selected, teammates) {
-  const outcomes = partyOutcomes(row.hits, enemy.hp);
-  const first = outcomes[0];
-  const status = first.ko ? "KO on hit" : first.possible ? "Possible KO"
-    : outcomes.some(r => r.possible) ? "KO possible with crit" : `${range([first.hpMin, first.hpMax])} HP left`;
-  const lines = row.hits.map(hit => {
-    const choice = selected.find(c => c.ally.gid === hit.caster_gid);
-    const label = choice ? displayUnitName(choice.ally) : "You";
-    const spell = choice?.preview.spell_name;
-    const source = choice?.preview.repeat ? "repeat" : choice?.preview.manual ? "manual" : "visible";
-    return `<span class="team-line"><span>${escapeHTML(label)}${spell ? " · " + escapeHTML(spell) + " · " + source : ""}</span>
-      <b>${range([hit.min, hit.max])}</b></span>`;
-  });
-  const missing = teammates.filter(a => !selected.some(c => c.ally === a) && partyPins.get(String(a.gid)) !== "skip"
-    && recentAction(liveSnap, a.gid)?.round !== liveSnap.duel.round);
-  const unknown = missing.length ? `<small>Unknown · ${missing.map(a => escapeHTML(displayUnitName(a))).join(", ")}</small>` : "";
-  const label = first.crits.some(Boolean) ? "With guaranteed crit" : "Normal hits";
-  const total = range([first.min, first.max]);
-  return {
-    summary: `<span class="team-line"><strong>Team estimate · ${total}</strong><b>${status}</b></span>
-      <small>${label} on ${escapeHTML(displayUnitName(enemy))} if all land</small>${lines.join("")}${unknown}`,
-    compact: `Team estimate · ${total} · ${status}`,
-  };
-}
-
-// An automatic estimate never changes the local card or the observed hand.
-// The existing two-wizard rows already contain the ordered hit ranges.
 function renderPair(ctx, card, enemy) {
   const panel = $("pair-plan");
-  const summary = $("team-estimate");
-  panel.hidden = summary.hidden = true;
+  panel.hidden = true;
+  if ($("analysis").dataset.view !== "party") return;
   if (ctx.d.phase_name !== "Planning" || !enemy || enemy.hp <= 0 || !card || ctx.caster !== ctx.player) return;
   const teammates = ctx.allies.filter(p => p !== ctx.player && p.is_player && p.hp > 0 && !p.stunned);
   if (!teammates.length || !card.pred?.targets?.some(t => t.supported)) return;
@@ -1755,61 +1787,65 @@ function renderPair(ctx, card, enemy) {
   results.innerHTML = partyMarkup(row, enemy, card, selected);
   const details = results.querySelector("[data-outcomes]");
   if (open && details) details.open = true;
-  const estimate = teamSummary(row, enemy, selected, teammates);
-  summary.innerHTML = estimate.summary;
-  summary.hidden = false;
-  return estimate.compact;
 }
 
-$("team-estimate").onclick = () => showChapter("party");
+$("more").ontoggle = () => {
+  if ($("more").open) updatePreview();
+};
 
-function renderLiveAnalysis(card, ctx) {
-  const { caster: player, enemies, allies } = ctx;
-  const casterName = player === ctx.player ? "You" : escapeHTML(displayUnitName(player));
-  const isHeal = card.spellType === "healing" || card.spellType === "heal_over_time";
-  const pool = isHeal ? allies : enemies;
-  const targetSel = $("target");
-  const wantOpts = pool.map(p => ({ id: beliefKey(p), name: displayUnitName(p) }));
-  if ([...targetSel.options].map(o => o.value).join("|") !== wantOpts.map(o => o.id).join("|")) {
-    targetSel.innerHTML = wantOpts.map(o => `<option value="${escapeHTML(o.id)}">${escapeHTML(o.name)}</option>`).join("");
+function renderHandForecast(card, note, normal, critical, chance, isHeal = false) {
+  const inspect = $("hand-inspect");
+  inspect.disabled = !card;
+  const subtitle = normal && note ? `<small>${escapeHTML(note)}</small>` : "";
+  inspect.innerHTML = card ? `${icon("magnifier")}<span>${escapeHTML(card.name)}${subtitle}</span>` : "";
+  inspect.title = card ? [card.name, note].filter(Boolean).join(" · ") : "";
+  const amount = values => values?.every(Number.isFinite) ? (isHeal ? "+" : "") + range(values) : "—";
+  const odds = chance == null ? "" : ` · ${Math.round(chance * 100)}%`;
+  const outcome = $("hand-outcome");
+  const html = normal ? `<span>Normal${isHeal ? " heal" : ""}<b>${amount(normal)}</b></span>
+    <span>Critical${odds}<b>${amount(critical)}</b></span>` : `<span class="spell-note">${escapeHTML(note)}</span>`;
+  if (outcome.dataset.rendered !== html) {
+    outcome.innerHTML = html;
+    outcome.dataset.rendered = html;
   }
-  if (!wantOpts.some(o => o.id === selectedTargetId)) selectedTargetId = wantOpts[0]?.id || "";
-  targetSel.value = selectedTargetId;
+}
 
-  const targetP = pool.find(p => beliefKey(p) === selectedTargetId) || pool[0];
+function syncLiveTarget(ctx, isHeal) {
+  const select = $("target");
+  const pool = isHeal ? ctx.allies : ctx.enemies;
+  const id = isHeal ? healTargetId : selectedTargetId;
+  const target = pool.find(p => beliefKey(p) === id) || pool[0];
+  const html = pool.map(p => `<option value="${escapeHTML(beliefKey(p))}">${escapeHTML(displayUnitName(p))}</option>`).join("");
+  if (select.dataset.rendered !== html) {
+    select.innerHTML = html;
+    select.dataset.rendered = html;
+  }
+  select.value = target ? beliefKey(target) : "";
+  if (isHeal) healTargetId = select.value;
+  else selectedTargetId = select.value;
+  return target;
+}
+
+function renderLiveAnalysis(card, ctx, targetP, isHeal) {
+  const player = ctx.caster;
+  const casterName = player === ctx.player ? "You" : escapeHTML(displayUnitName(player));
   const tp = card.pred?.targets?.find(t => t.gid === targetP?.gid);
   const short = missingPips(player, card);
-  const team = renderPair(ctx, card, isHeal ? null : targetP);
-  const inline = $("hand-forecast");
-  inline.hidden = !tp?.supported || ctx.d.phase_name !== "Planning";
-  if (!inline.hidden) {
-    const crit = critChance(tp);
-    const critical = crit > 0 ? ` · Crit ${range([tp.crit_min, tp.crit_max])} (${probabilityText(crit)})` : "";
-    const timing = tp.forecast?.over_time ? " · Full duration" : "";
-    const amount = short ? "Need " + escapeHTML(short) : `Normal ${range([tp.min, tp.max])}${critical}${timing}`;
-    inline.innerHTML = `<strong>${escapeHTML(card.name)} → ${escapeHTML(displayUnitName(targetP))} · ${int(targetP.hp)} HP</strong>
-      <span>${amount}</span>${team ? `<b>${escapeHTML(team)}</b>` : ""}`;
+  const need = short ? "Need " + short : "";
+  const before = card.originalTargets?.find(t => t.gid === tp?.gid);
+  const projected = tp && before && forecastChanged(before, tp);
+  if (tp?.supported) {
+    const timing = tp.forecast?.over_time ? "Full duration" : "";
+    const projection = projected ? "With " + card.projectedBlade : "";
+    const note = [need, timing, projection].filter(Boolean).join(" · ");
+    renderHandForecast(card, note, [tp.min, tp.max], [tp.crit_min, tp.crit_max], critChance(tp), isHeal);
+  } else {
+    const effect = card.dbInfo?.modifiers?.map(effectDescription).join(" · ");
+    renderHandForecast(card, [effect || card.typeName || "No damage estimate", need].filter(Boolean).join(" · "));
   }
 
-  // Floating enemy hit labels (never stamp "Unsup" over the boss's head).
-  for (const label of document.querySelectorAll(".hit-label")) {
-    const eId = label.dataset.target;
-    const eP = enemies.find(e => beliefKey(e) === eId);
-    const eTp = !isHeal && eP && card.pred?.targets?.find(t => t.gid === eP.gid);
-    if (!eTp || !eTp.supported) {
-      label.hidden = true;
-      label.innerHTML = "";
-      continue;
-    }
-    label.hidden = false;
-    const ko = eTp.kill_on_hit_probability || 0;
-    const badge = short ? "Pips short" : (ko >= 0.999999 ? "Lethal" : ko > 0 ? "Possible KO" : "Survives");
-    label.className = "hit-label " + (badge === "Lethal" ? "lethal" : ko > 0 ? "" : "neutral");
-    const chance = critChance(eTp);
-    const crit = chance > 0 ? `<span class="${chance > .5 ? "likely" : ""}">Crit ${range([eTp.crit_min, eTp.crit_max])} · ${Math.round(chance * 100)}%</span>` : "";
-    const timing = eTp.forecast?.over_time ? " · Full duration" : "";
-    label.innerHTML = `<span class="${chance <= .5 ? "likely" : ""}">Normal ${range([eTp.min, eTp.max])}</span>${crit}<em>${badge}${timing}</em>`;
-  }
+  if (!$("more").open) return;
+  renderPair(ctx, card, isHeal ? null : targetP);
 
   // Spell header button.
   const thumb = card.artPath
@@ -1885,9 +1921,8 @@ function renderLiveAnalysis(card, ctx) {
   if (tp.final_school && tp.final_school !== card.school) metaParts.push(`${escapeHTML(card.school)} → ${escapeHTML(tp.final_school)}`);
   const sourceLine = metaParts.join(" &middot; ");
 
-  const before = card.originalTargets?.find(t => t.gid === tp.gid);
   $("forecast").innerHTML = `<p class="stamp">${stamp}</p>
-    ${before && forecastChanged(before, tp) ? `<div class="blade-note">Preview with ${escapeHTML(card.projectedBlade)} this round</div>` : ""}
+    ${projected ? `<div class="blade-note">Preview with ${escapeHTML(card.projectedBlade)} this round</div>` : ""}
     ${outcomeMarkup(tp)}
     ${pulseTable(f)}
     <div class="verdict"><strong class="${isHeal || !koHit ? "life" : ""}">${verdict}</strong>
@@ -1968,6 +2003,7 @@ function showResolvedHits(ctx) {
   const saved = liveSnap.bladed_attacks?.[ctx.caster.gid] || last;
   const current = executing && saved?.round === ctx.d.round && saved.caster_gid === ctx.caster.gid;
   for (const label of document.querySelectorAll(".hit-label")) {
+    label.hidden = true;
     const enemy = ctx.enemies.find(p => beliefKey(p) === label.dataset.target);
     if (!enemy || (!executing && enemy.hp > 0)) continue;
     const hits = (liveSnap.combat_log || []).filter(ev => ev.source === "client_log" && ev.duel_id === ctx.d.duel_id &&
@@ -1984,53 +2020,37 @@ function showResolvedHits(ctx) {
 
 function updatePreview() {
   if (isWaitingForLive()) return;
-  const card = activeCard();
+  const ctx = isLiveMode() ? liveContext() : null;
+  const card = activeCard(ctx);
+  const isHeal = card?.spellType === "healing" || card?.spellType === "heal_over_time";
+  const target = ctx && syncLiveTarget(ctx, isHeal);
   for (const btn of $("spells").children) {
-    btn.classList.toggle("preview", card && btn.dataset.card === (isLiveMode() ? card.key : card.id));
+    btn.classList.toggle("preview", !!card && btn.dataset.card === (ctx ? card.key : card.id));
     btn.setAttribute("aria-pressed", btn.dataset.card === pinnedCardKey);
   }
   for (const el of document.querySelectorAll("[data-target]")) {
-    el.setAttribute("aria-pressed", el.dataset.target === selectedTargetId);
+    el.setAttribute("aria-pressed", !isHeal && el.dataset.target === selectedTargetId);
   }
 
-  if (isLiveMode()) {
-    const ctx = liveContext();
-    if (card) renderLiveAnalysis(card, ctx);
+  if (ctx) {
+    if (card) renderLiveAnalysis(card, ctx, target, isHeal);
     else {
-      $("hand-forecast").hidden = true;
-      $("pair-plan").hidden = $("team-estimate").hidden = true;
+      renderHandForecast(null, "No visible cards");
+      $("pair-plan").hidden = true;
       $("inspect").textContent = ctx.caster === ctx.player ? "Waiting for cards" : "No visible cards";
       $("forecast").replaceChildren();
-      const enemy = ctx.enemies.find(p => beliefKey(p) === selectedTargetId);
-      $("target").value = selectedTargetId;
-      $("results").innerHTML = enemyOutlook(ctx, enemy) + effectMarkup(ctx.caster.effects)
-        + activeDotMarkup(ctx.caster) + effectMarkup(enemy?.effects) + activeDotMarkup(enemy);
-      for (const label of document.querySelectorAll(".hit-label")) label.hidden = true;
+      $("results").innerHTML = enemyOutlook(ctx, target) + effectMarkup(ctx.caster.effects)
+        + activeDotMarkup(ctx.caster) + effectMarkup(target?.effects) + activeDotMarkup(target);
     }
     showResolvedHits(ctx);
-    for (const c of ctx.cards) {
-      const btn = $("spells").querySelector(`[data-card="${CSS.escape(c.key)}"]`);
-      if (!btn) continue;
-      if (c.artPath) {
-        const old = btn.querySelector(".card-live-dmg");
-        const tf = cardTargetForecast(c, ctx);
-        if (!tf) {
-          if (old) old.remove();
-        } else {
-          const ko = !tf.isHeal && (tf.tp.kill_on_hit_probability || 0) >= 0.999999;
-          const pCls = ko ? " lethal" : tf.isHeal ? " heal" : "";
-          const txt = tf.isHeal ? `+${range([tf.tp.min, tf.tp.max])}` : (ko ? `KO · ${range([tf.tp.min, tf.tp.max])}` : range([tf.tp.min, tf.tp.max]));
-          if (old) {
-            old.className = `card-live-dmg${pCls}`;
-            old.innerHTML = txt;
-          } else {
-            btn.insertAdjacentHTML("beforeend", `<span class="card-live-dmg${pCls}">${txt}</span>`);
-          }
-        }
-      } else {
-        btn.innerHTML = synthCardInner(c, ctx);
+    ctx.cards.forEach((card, index) => {
+      const button = $("spells").children[index];
+      const face = liveCardFace(card, ctx);
+      if (button.dataset.rendered !== face) {
+        button.innerHTML = face;
+        button.dataset.rendered = face;
       }
-    }
+    });
     return;
   }
 
@@ -2050,6 +2070,7 @@ function updatePreview() {
   const enemy = enemies.find(e => e.id === selectedTargetId) || enemies[0];
   const r = results[enemy.id];
   $("target").value = enemy.id;
+  renderHandForecast(spell, r.missing ? `Need ${r.missing} more pips` : "", r.normal, r.critical);
   $("inspect").innerHTML = `<span class="thumb"><img src="art/${spell.id}.jpg" alt=""></span>
     <span><strong>${escapeHTML(spell.name)}</strong><small>${schoolBadge(spell.school)}${escapeHTML(spell.school)}
       <b>&middot;</b> ${spell.cost} pip${spell.cost === 1 ? "" : "s"} <b>&middot;</b> ${spell.all ? "All enemies" : "Single"}</small></span>${icon("magnifier")}`;
@@ -2141,6 +2162,7 @@ async function openLog() {
   const eventRows = events.length ? [...events].reverse().map(ev => {
     let pred = ev.predicted_max > 0 ? range([ev.predicted_min, ev.predicted_max]) : "&mdash;";
     if (ev.predicted_crit_max > 0) pred += `<br><small>Crit ${range([ev.predicted_crit_min, ev.predicted_crit_max])}</small>`;
+    if (ev.base_card && ev.predicted_max > 0) pred = `<small>Base card · enchant unknown</small><br>${pred}`;
     const hasDelta = ev.within_predicted === false && ev.delta_from_pred;
     const dCls = hasDelta ? "delta-warn" : (ev.within_predicted === true ? "delta-ok" : "");
     const dTxt = ev.within_predicted === true ? "In range" : (hasDelta ? `${ev.delta_from_pred > 0 ? "+" : ""}${ev.delta_from_pred}` : "&mdash;");
@@ -2244,7 +2266,7 @@ function help() {
   show("About Duel Oracle", `<div class="about">
     <img src="art/wizard101.webp" alt="Wizard101">
     <p>Read-only Wizard101 battle monitor and damage calculator. Tracks your hand, pips, hanging effects, and enemy resist automatically during a duel.</p>
-    <p><b>Controls:</b> hover a card to preview all targets, click or press 1&ndash;7 to pin a spell, press [ or ] (or click an enemy plate) to switch targets, and open <b>Battle log</b> for hit comparisons.</p>
+    <p><b>Controls:</b> hover a card to preview the selected target, click or press 1&ndash;7 to pin a spell, press [ or ] (or click an enemy plate) to switch targets, and open <b>Battle log</b> for hit comparisons.</p>
     <p><b>Wizard101 &copy; KingsIsle Entertainment, Inc.</b> Unofficial fan tool.</p>
   </div>`);
 }
@@ -2267,6 +2289,53 @@ function pctFromStat(value, unitScale) {
   if (typeof value !== "number" || !Number.isFinite(value)) return 0;
   return (unitScale === "decimal_fraction" || unitScale === "fraction") ? value * 100 : value;
 }
+
+// School vectors are additive to universal gear. Participant scalar caches
+// already use percentage points, even when the gear vectors are fractions.
+function personalStats(player) {
+  const st = player.stats || liveSnap.player_stats || {};
+  const index = POSITIONAL_SCHOOLS.indexOf(SCHOOL_IDS[player.school_id]);
+  function stat(vector, universal, scalar, rating = false) {
+    const value = vector?.valid && index >= 0 ? vector.values?.[index] : null;
+    const convert = n => rating ? n : pctFromStat(n, st.unit_scale);
+    if (!Number.isFinite(value) && !Number.isFinite(universal) && !Number.isFinite(scalar)) return "—";
+    const base = convert(universal || 0);
+    const total = Number.isFinite(value) ? base + convert(value) : scalar || base;
+    return rating ? int(total) : percentText(total);
+  }
+  return [
+    ["Damage", stat(st.damage_by_index, st.damage_all_pct ?? st.damage_pct, st.stat_damage)],
+    ["Pierce", stat(st.pierce_by_index, st.pierce_all_pct ?? st.pierce, st.stat_pierce)],
+    ["Crit rating", stat(st.crit_rating_by_index, st.crit_rating_all ?? st.crit_rating, null, true)],
+    ["Resist", stat(st.resist_by_index, st.resist_all_pct ?? st.resist_pct, st.stat_resist)],
+  ];
+}
+
+function renderPersonal(ctx) {
+  $("personal").hidden = isWaitingForLive();
+  if ($("personal").hidden) return;
+  const player = ctx?.player || standaloneBattle.wizard;
+  const school = ctx ? SCHOOL_IDS[player.school_id] : player.school;
+  const stats = ctx ? personalStats(player) : [
+    ["Damage", percentText(player.damage)], ["Pierce", percentText(player.pierce)],
+    ["Accuracy", percentText(player.accuracy)],
+  ];
+  const effects = ctx ? player.effects : [
+    { kind: "charm", amount_pct: player.blade, damage_type: 1 },
+    { kind: "charm", amount_pct: -player.weakness },
+  ].filter(e => e.amount_pct);
+  const button = $("personal-stats");
+  button.innerHTML = `<strong>${school ? schoolBadge(school) : ""}My ${school || "wizard"} stats</strong>
+    ${stats.map(([label, value]) => `<span>${label} <b>${value}</b></span>`).join("")}`;
+  button.disabled = !ctx;
+  const chips = effectMarkup(effects, "", true);
+  $("personal-effects").innerHTML = `<strong>On you</strong>${chips || "<span>No active modifiers</span>"}`;
+}
+
+$("personal-stats").onclick = () => {
+  selectedStatsGID = String(liveContext().player.gid);
+  setPage("stats");
+};
 
 function setPage(page) {
   scheduleCastTip();
@@ -2313,7 +2382,7 @@ function renderStatsPage() {
     return;
   }
 
-  const localGid = liveSnap?.local_player_gid || 0;
+  const localGid = liveSnap?.local_player_gid || lastLocalGID;
   const defaultUnit = (localGid ? list.find(p => p.gid === localGid) : null) || list.find(p => p.is_player) || list[0];
   const unitKey = p => String(p.gid || p.addr || p.name || "");
   if (!selectedStatsGID || !list.some(p => unitKey(p) === selectedStatsGID)) {
@@ -2324,8 +2393,9 @@ function renderStatsPage() {
   if (pickerWrap && picker) {
     pickerWrap.hidden = list.length <= 1;
     picker.innerHTML = list.map(p => {
-      const role = p.is_player ? "You" : p.is_boss ? "Boss" : p.is_minion ? "Minion" : p.is_monster ? "Enemy" : "Ally";
-      const label = `${displayUnitName(p, list)} (${role})`;
+      const role = unitRole(p, defaultUnit);
+      const name = displayUnitName(p, list);
+      const label = role === name ? name : `${name} (${role})`;
       return `<option value="${escapeHTML(unitKey(p))}">${escapeHTML(label)}</option>`;
     }).join("");
     picker.value = selectedStatsGID;
@@ -2495,8 +2565,8 @@ function renderAllyDetail(ctx) {
     <button class="text-button" data-clear-blade>Clear preview</button></div>` : ""}
     ${ally ? `<div class="ally-summary"><div>
       <strong>${escapeHTML(displayUnitName(ally))} · ${escapeHTML(schoolName(ally.school_id))}</strong>
-      <span>Seat ${(ally.sub_circle || 0) % 4 + 1} · ${int(ally.hp)} / ${int(ally.max_hp)} HP</span>
-      ${lastCastHTML(ally, true)}
+      <span>${turnBadge(ctx, ally)} ${int(ally.hp)} / ${int(ally.max_hp)} HP</span>
+      ${lastCastHTML(ally)}
       ${ctx.d.phase_name === "Planning" ? '<button class="text-button" data-pair-attack>Choose attack from Combat DB</button>' : ""}
       <button class="text-button" data-ally-stats>Full stats</button>
     </div><div>${allyForecastHTML(ally, blade)}</div>
@@ -2517,13 +2587,13 @@ function wizardControl(unit, player) {
 }
 
 // Each position is the centre of a painted sigil, in percentages of the
-// circle artwork. Both teams stay in seat order as the arena scales.
+// circle artwork, from left to right as seen by the local wizard.
 const farSigils = [[10, 43], [26.5, 16], [57, 10], [83.5, 26]];
 const nearSigils = [[16.5, 73], [43, 90], [73.5, 83], [90, 57]];
 
-function circleFigure(unit, player, [x, y], enemy) {
-  const name = escapeHTML(displayUnitName(unit));
-  const control = enemy ? `data-target="${escapeHTML(beliefKey(unit))}"` : wizardControl(unit, player);
+function circleFigure(unit, ctx, [x, y], enemy) {
+  const name = escapeHTML(turnLabel(ctx, unit));
+  const control = enemy ? `data-target="${escapeHTML(beliefKey(unit))}"` : wizardControl(unit, ctx.player);
   const art = unit.is_player ? `<img src="${wizardArt(unit.school_id)}" alt="">` : portraitMarkup(unit);
   const cast = !enemy && recentAction(liveSnap, unit.gid);
   const badge = cast?.kind === "cast" ? `<span class="cast-card" ${castAttributes(cast)}>
@@ -2532,22 +2602,29 @@ function circleFigure(unit, player, [x, y], enemy) {
   return `<button class="figure ${side} ${unit.hp <= 0 ? "defeated" : ""}"
       style="left:${x}%;top:${y}%" ${control} title="${name}" aria-label="${enemy ? "Target" : "Inspect"} ${name}">
     ${art}${badge}
+    <span class="figure-label">${turnBadge(ctx, unit)}${unit === ctx.player ? '<span class="you-label">You</span>' : ""}</span>
   </button>`;
 }
 
-function renderTeam({ allies, player, blade }, enemies) {
+function renderTeam(ctx, enemies) {
+  const { near, player } = ctx;
   const farStart = Math.min(2, farSigils.length - enemies.length);
-  const far = enemies.map((unit, i) => circleFigure(unit, player, farSigils[farStart + i], true));
-  const near = allies.slice(0, 4).map((unit, i) => circleFigure(unit, player, nearSigils[i], false));
-  renderCastGroup($("combatants"), [...far, ...near].join(""));
+  const far = enemies.map((unit, i) => circleFigure(unit, ctx, farSigils[farStart + i], true));
+  // Keep gaps when a teammate leaves. Snapshots without distinct seats
+  // still need a separate click target for each wizard.
+  const slots = near.map(unit => 3 - ((unit.sub_circle ?? 0) % 4));
+  const distinct = new Set(slots).size === near.length && slots.every(slot => nearSigils[slot]);
+  const figures = near.map((unit, i) => {
+    const slot = distinct ? slots[i] : nearSigils.length - near.length + i;
+    return circleFigure(unit, ctx, nearSigils[slot], false);
+  });
+  renderCastGroup($("combatants"), [...far, ...figures].join(""));
   const actors = $("party-actors");
   actors.hidden = false;
-  renderCastGroup(actors, allies.map(unit => {
-    const projected = blade?.previews.some(p => p.caster_gid === unit.gid);
+  renderCastGroup(actors, near.map(unit => {
     return `<article class="team-slot ${unit.hp <= 0 ? "defeated" : ""}">
       <button class="plate teammate party-actor" ${wizardControl(unit, player)} data-unit="${escapeHTML(beliefKey(unit))}">
-        ${plateHTML(unit, true)}
-        ${projected ? allyForecastHTML(unit, blade) : ""}
+        ${plateHTML(unit, ctx)}
       </button>
     </article>`;
   }).join(""));
@@ -2780,13 +2857,14 @@ function applySnapshot(snap) {
     }
     liveSnap = snap;
     if (lastDuelID !== snap.duel.duel_id || lastLocalGID !== snap.local_player_gid) {
+      $("more").open = false;
+      selectedTargetId = healTargetId = "";
       castDetails.clear();
       castTip.hidden = true;
       inspectedAlly = "";
       resetParty();
       bladePin = null;
       localPin = pinnedCardKey = previewCardKey = null;
-      lastHandKeys.clear();
       duelNames.clear();
       duelUnits.clear();
       lastUnitHP.clear();
@@ -2799,7 +2877,9 @@ function applySnapshot(snap) {
     lastKnownParticipants = snap.duel.participants;
     for (const p of lastKnownParticipants) {
       if (p.gid) duelUnits.set(p.gid, p);
-      if (p.gid && !duelNames.has(p.gid)) duelNames.set(p.gid, displayUnitName(p));
+      if (p.gid && (!duelNames.has(p.gid) || (p.name?.trim() && !isHexName(p.name)))) {
+        duelNames.set(p.gid, displayUnitName(p));
+      }
     }
     renderRecap(snap);
     waitingMsg = "";
@@ -2814,7 +2894,6 @@ function applySnapshot(snap) {
     renderRecap(snap);
     lastUnitHP.clear();
     prevUnitHPPct.clear();
-    lastHandKeys.clear();
     lastFeedSeq = 0;
     waitingMsg = snap.err;
     if (wasLive || $("spells").querySelector(".spell") || !$("stage-waiting")) {
@@ -2861,6 +2940,10 @@ function browseSpells(initial, pairWith) {
 $("combat-db").onclick = () => browseSpells();
 function selectBattleTarget(id) {
   if ($("analysis").dataset.view === "recap") showChapter("forecast");
+  if (isLiveMode() && liveContext().allies.some(p => beliefKey(p) === id)) {
+    healTargetId = id;
+    return updatePreview();
+  }
   selectedTargetId = id;
   if (bladePin?.target === "enemy" && isLiveMode()) {
     const target = liveContext().enemies.find(p => beliefKey(p) === id && p.hp > 0);
@@ -2881,7 +2964,9 @@ $("order").onclick = event => {
     if (ally) return inspectHand(String(ally.gid));
   }
   if (document.querySelector(`.hit-label[data-target="${CSS.escape(id)}"]`)) selectedTargetId = id;
+  $("more").open = true;
   setTab("stats");
+  $("more").scrollIntoView({ block: "start" });
 };
 function inspectHand(owner) {
   if (owner == null || owner === inspectedAlly) return;
@@ -2891,11 +2976,9 @@ function inspectHand(owner) {
   inspectedAlly = owner;
   pinnedCardKey = owner ? null : localPin;
   previewCardKey = null;
-  lastHandKeys.clear();
   renderBattle();
 }
-$("my-hand").onclick = () => inspectHand("");
-for (const id of ["party-actors", "combatants"]) {
+for (const id of ["party-actors", "combatants", "hand-switcher"]) {
   $(id).onclick = event => inspectHand(event.target.closest("[data-ally]")?.dataset.ally);
 }
 $("ally-detail").onchange = event => {
@@ -2903,7 +2986,7 @@ $("ally-detail").onchange = event => {
   bladePin.recipient = event.target.value;
   const pool = bladePin.target === "enemy" ? liveContext().enemies : liveContext().allies;
   const unit = pool.find(p => String(p.gid) === bladePin.recipient);
-  if (unit) selectedTargetId = beliefKey(unit);
+  if (unit && bladePin.target === "enemy") selectedTargetId = beliefKey(unit);
   renderBattle();
 };
 $("ally-detail").onclick = event => {
@@ -2916,7 +2999,7 @@ $("ally-detail").onclick = event => {
     setPage("stats");
   }
 };
-$("hand-forecast").onclick = () => showChapter("forecast");
+$("hand-inspect").onclick = inspectSpell;
 $("spells").onpointerover = event => {
   const id = event.target.closest("[data-card]")?.dataset.card;
   if (event.pointerType === "touch" || !id || id === previewCardKey || dialog.open) return;
@@ -3007,8 +3090,7 @@ document.addEventListener("keydown", event => {
     if (sel.options.length > 1) {
       const step = event.key === "]" ? 1 : -1;
       sel.selectedIndex = (sel.selectedIndex + step + sel.options.length) % sel.options.length;
-      selectedTargetId = sel.value;
-      updatePreview();
+      selectBattleTarget(sel.value);
     }
   }
 });

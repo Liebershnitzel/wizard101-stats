@@ -209,6 +209,7 @@ type ArchmasteryState struct {
 
 // Card is one card in hand.
 type Card struct {
+	Addr         uint64  `json:"-"` // runtime identity for the matching hand control
 	EnchantName  string  `json:"enchant_name,omitempty"`
 	TemplateID   uint64  `json:"template_id"`
 	EnchantID    uint64  `json:"enchant_id,omitempty"`

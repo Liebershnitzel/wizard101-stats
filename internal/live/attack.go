@@ -94,6 +94,7 @@ func (h *attackHistory) compare(ev *combatlog.Event) {
 		if t.SpellType != "direct_damage" && t.SpellType != "drain" {
 			return
 		}
+		ev.BaseCard = last.BaseCard
 		ev.PredictedMin, ev.PredictedMax = t.Min, t.Max
 		ev.PredictedCritMin, ev.PredictedCritMax = t.CritMin, t.CritMax
 		within, delta := combatlog.CompareWithPrediction(ev.ObservedAmount, t)
