@@ -56,8 +56,12 @@ func targetName(p duel.Participant) string {
 	return shortLabel(p.Name, 19)
 }
 
+func hasHoverForecast(s *duel.Snapshot) bool {
+	return s != nil && s.Err == "" && s.Duel != nil && s.Duel.PhaseName == "Planning" && len(s.Predictions) > 0
+}
+
 func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
-	if s == nil || s.Err != "" || s.Duel == nil || s.Duel.PhaseName != "Planning" || len(s.Predictions) == 0 {
+	if !hasHoverForecast(s) {
 		return nil
 	}
 	h := &hoverHand{pid: pid, cards: make([]string, len(s.Predictions))}

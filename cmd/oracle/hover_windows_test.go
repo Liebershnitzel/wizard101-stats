@@ -7,6 +7,34 @@ import (
 	"testing"
 )
 
+func TestWindowsHoverFollowsCard(t *testing.T) {
+	anchor := hoverPosition{
+		window: 1, slot: 3, width: 1920, height: 1080, visible: image.Rect(0, 0, 1920, 1080),
+		card: image.Rect(915, 470, 1005, 610), cursor: point{930, 520},
+	}
+	moved := anchor
+	moved.cursor = point{975, 560}
+	moved.card = anchor.card.Inset(-25)
+	if !moved.sameTarget(anchor) {
+		t.Fatal("movement on the same expanding card restarted the hover")
+	}
+	next := moved
+	next.slot++
+	if next.sameTarget(anchor) {
+		t.Fatal("hover carried over to another slot")
+	}
+	next = moved
+	next.window++
+	if next.sameTarget(anchor) {
+		t.Fatal("hover carried over to another window")
+	}
+	next = moved
+	next.visible.Max.X = 1600
+	if next.sameTarget(anchor) {
+		t.Fatal("hover carried over to another display area")
+	}
+}
+
 func TestWindowsHoverWrapping(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

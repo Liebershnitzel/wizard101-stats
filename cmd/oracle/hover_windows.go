@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf16"
 	"unsafe"
+
+	"wizoracle/internal/debuglog"
 )
 
 var user32 = syscall.NewLazyDLL("user32.dll")
@@ -39,6 +41,13 @@ type hoverPosition struct {
 	width, height, slot int
 	card                image.Rectangle
 	visible             image.Rectangle
+}
+
+// Measure dwell on the card, even when the pointer moves within it or
+// Wizard101 animates its bounds. A display change starts a new hover.
+func (p hoverPosition) sameTarget(other hoverPosition) bool {
+	return p.window == other.window && p.slot == other.slot && p.origin == other.origin &&
+		p.width == other.width && p.height == other.height && p.visible == other.visible
 }
 
 // Keep cursor, game client and HUD in the same coordinate space. Limit
@@ -211,12 +220,14 @@ func runHover(data *hoverData) {
 	class, _ := syscall.UTF16PtrFromString("STATIC")
 	const noActivateLayeredTransparentTool = 0x08000000 | 0x80000 | 0x20 | 0x80
 	const popupBitmap = 0x80000000 | 0x0e
-	window, _, _ := user32.NewProc("CreateWindowExW").Call(noActivateLayeredTransparentTool, uintptr(unsafe.Pointer(class)), 0, popupBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
+	window, _, err := user32.NewProc("CreateWindowExW").Call(noActivateLayeredTransparentTool, uintptr(unsafe.Pointer(class)), 0, popupBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
 	if window == 0 {
+		debuglog.Warn("hover", "Could not create forecast window: %v", err)
 		return
 	}
 	defer user32.NewProc("DestroyWindow").Call(window)
-	if ok, _, _ := user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 247, 2); ok == 0 {
+	if ok, _, err := user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 247, 2); ok == 0 {
+		debuglog.Warn("hover", "Could not configure forecast window: %v", err)
 		return
 	}
 	var anchor hoverPosition
@@ -237,10 +248,7 @@ func runHover(data *hoverData) {
 		}
 		h := data.Load()
 		p, ok := findHover(h)
-		dx, dy := p.cursor.x-anchor.cursor.x, p.cursor.y-anchor.cursor.y
-		tolerance := int32(max(6, dpi/16))
-		if !ok || p.slot != anchor.slot || p.card != anchor.card || p.window != anchor.window || p.origin != anchor.origin ||
-			p.width != anchor.width || p.height != anchor.height || p.visible != anchor.visible || dx*dx+dy*dy > tolerance*tolerance {
+		if !ok || !p.sameTarget(anchor) {
 			if shown != "" {
 				showWindow.Call(window, 0)
 				shown = ""
@@ -249,7 +257,7 @@ func runHover(data *hoverData) {
 			anchor, since = p, now
 			continue
 		}
-		elapsed := now.Sub(since) - 650*time.Millisecond
+		elapsed := now.Sub(since) - 250*time.Millisecond
 		if elapsed < 0 {
 			continue
 		}
@@ -261,7 +269,8 @@ func runHover(data *hoverData) {
 			setPosition.Call(window, 0, uintptr(p.cursor.x), uintptr(p.cursor.y), 1, 1, noActivateNoZOrder)
 		}
 		currentDPI := hoverDPI(window)
-		if forecast != text || dpi != currentDPI {
+		if forecast != text || dpi != currentDPI || p.card != anchor.card {
+			anchor = p
 			dpi = currentDPI
 			panel = panelLayout(p.visible, p.card, dpi, 1+strings.Count(text, "\n"))
 			if panel.area.Empty() {
@@ -277,11 +286,15 @@ func runHover(data *hoverData) {
 		if shown == page {
 			continue
 		}
-		shown = page
 		width, height := panel.area.Dx(), panel.area.Dy()
 		x, y := int(p.origin.x)+panel.area.Min.X, int(p.origin.y)+panel.area.Min.Y
-		paintHover(window, shown, width, height, panel.pitch)
+		paintHover(window, page, width, height, panel.pitch)
 		const noActivateShow = 0x10 | 0x40
-		setPosition.Call(window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), noActivateShow)
+		if ok, _, err := setPosition.Call(window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), noActivateShow); ok == 0 {
+			debuglog.Warn("hover", "Could not show forecast window: %v", err)
+			since = now
+			continue
+		}
+		shown = page
 	}
 }

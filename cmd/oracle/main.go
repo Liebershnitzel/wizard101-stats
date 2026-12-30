@@ -57,7 +57,7 @@ var (
 	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
 	poll      = flag.Duration("poll", 50*time.Millisecond, "state poll interval")
-	hoverHUD  = flag.Bool("hover", true, "show a Windows forecast on a long hover over the hand area")
+	hoverHUD  = flag.Bool("hover", true, "show a Windows forecast when hovering over a card")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
 	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
@@ -765,6 +765,9 @@ func runLive() {
 			// swap or a changed modifier can leave every list length identical.
 			frame, err := json.Marshal(duel.Snapshot{Duel: d, LocalPlayerGID: caster, PlayerStats: ps})
 			if err == nil && len(results) == 0 && bytes.Equal(lastFrame, frame) && time.Since(lastRefresh) < time.Second {
+				if *hoverHUD && d.PhaseName == "Planning" {
+					hud.Store(controls.hover(gamePID, pr, lastLive, srv.SpellDB(), hud.Load()))
+				}
 				time.Sleep(*poll - time.Since(started))
 				continue
 			}
@@ -837,18 +840,7 @@ func runLive() {
 			}
 			srv.Publish(snap)
 			if *hoverHUD {
-				hand := makeHand(gamePID, snap, srv.SpellDB())
-				if !controls.hand.Found() && controls.pending != nil {
-					// Wait for the control scan before falling back to estimated slots.
-					hand = nil
-				} else if hand != nil && controls.hand.Found() {
-					size, boxes := controls.hand.Bounds(pr, snap.Predictions)
-					hand.setBounds(size.X, size.Y, boxes)
-					if size.X == 0 || (!hand.hasVisibleCard() && time.Now().After(controls.retry)) {
-						controls.hand = duel.HandControls{}
-					}
-				}
-				hud.Store(hand)
+				hud.Store(controls.hover(gamePID, pr, snap, srv.SpellDB(), nil))
 			}
 			time.Sleep(*poll - time.Since(started))
 		}
