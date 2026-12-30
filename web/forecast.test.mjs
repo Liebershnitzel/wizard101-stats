@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyHydration, combatRequest, forecast, forecastCombat, forecastKey, hydrateSpell, pipValue, spells,
-  duelLineup, plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
 } from "./forecast.js";
 
 test("near-side controls mirror the circle while casts follow initiative and ascending seats", () => {
@@ -81,6 +81,34 @@ test("before the first cast there is no previous round to report", () => {
   snap.duel.round = 2;
   assert.deepEqual(recentAction(snap, 12), { kind: "unobserved", round: 1 });
   assert.equal(recentAction(snap, undefined), null);
+});
+
+test("enemy casts gain recipients only from their own confirmed resolver effects", () => {
+  const cast = { duel_id: 7, round: 3, caster_gid: 10, source: "client_log", spell_name: "Hex Sun", kind: "cast" };
+  const trap = { ...cast, kind: "effect_added", target_gid: 1970324876401763n,
+    modifier: { kind: "ward", type: "kModifyIncomingDamage", param: 40 } };
+  const events = [cast];
+  assert.equal(castRecipients(events, cast).size, 0);
+  const other = { ...trap, target_gid: 20 };
+  events.push(trap, { ...other, caster_gid: 11 }, { ...other, duel_id: 8 }, { ...other, round: 2 },
+    { ...other, spell_name: "Feint" }, { ...other, source: "snapshot_diff" }, { ...other, kind: "dot_tick" });
+  const repeat = { ...cast };
+  events.push(repeat, other);
+  assert.deepEqual([...castRecipients(events, cast)], [[trap.target_gid, [trap]]]);
+  assert.deepEqual([...castRecipients(events, repeat)], [[20, [other]]]);
+  const pass = { ...cast, round: 4, kind: "pass", spell_name: "" };
+  events.push(pass);
+  const snap = { duel: { duel_id: 7, round: 4 }, combat_log: events };
+  assert.equal(castRecipients(events, recentAction(snap, 10)).size, 0);
+});
+
+test("group spells keep every recipient and group multiple results on the same wizard", () => {
+  const cast = { duel_id: 7, round: 1, caster_gid: 10, source: "client_log", spell_name: "Plague", kind: "cast" };
+  const effects = [11, 12, 13, 14].map(target_gid => ({ ...cast, kind: "effect_added", target_gid }));
+  const followup = { ...effects[0], kind: "damage" };
+  const recipients = castRecipients([cast, ...effects, followup], cast);
+  assert.deepEqual([...recipients.keys()], [11, 12, 13, 14]);
+  assert.deepEqual(recipients.get(11), [effects[0], followup]);
 });
 
 test("stacked DoTs add each active spell once per round, including duplicate casts", () => {

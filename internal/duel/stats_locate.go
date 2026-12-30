@@ -2,6 +2,7 @@ package duel
 
 import (
 	"errors"
+	"reflect"
 	"sort"
 	"time"
 
@@ -25,6 +26,39 @@ func (rd *Reader) ReadStats(addr uint64) (*Stats, error) {
 	return &s, nil
 }
 
+// ReadCharacterStats applies the same checks to a cached address and a new
+// scan. Combat copies can remain readable after the duel ends, even while the
+// actual character block changes. Addresses can also be reused for new gear.
+func (rd *Reader) ReadCharacterStats(addr uint64, recent *Duel) (*Stats, error) {
+	s, err := rd.ReadStats(addr)
+	if err != nil {
+		return nil, err
+	}
+	if s.ReferenceLevel < 1 || s.ReferenceLevel > 250 ||
+		s.BaseHitpoints < 50 || s.BaseHitpoints > 200_000 || s.CurrentHitpoints < 0 || s.CurrentHitpoints > 200_000 ||
+		s.DamageAllPct < -5 || s.DamageAllPct > 500 || s.ResistAllPct < -5 || s.ResistAllPct > 500 {
+		return nil, ErrNoPlayerStats
+	}
+	if recent != nil {
+		for i := range recent.Participants {
+			p := &recent.Participants[i]
+			if p.GameStatsAddr == addr && sameGearStats(p.Stats, *s) {
+				return nil, ErrNoPlayerStats
+			}
+		}
+	}
+	return s, nil
+}
+
+func sameGearStats(previous, current Stats) bool {
+	// Only the participant carries rolled-up combat caches. Healing alone
+	// and changes to diagnostics don't indicate a new character sheet.
+	previous.StatDamage, previous.StatResist, previous.StatPierce = current.StatDamage, current.StatResist, current.StatPierce
+	previous.CurrentHitpoints = current.CurrentHitpoints
+	previous.Decode = current.Decode
+	return reflect.DeepEqual(previous, current)
+}
+
 // StatsCandidate describes one validated WizGameStats instance found in memory.
 type StatsCandidate struct {
 	Addr  uint64
@@ -35,7 +69,7 @@ type StatsCandidate struct {
 // LocatePlayerStats scans committed process memory for live WizGameStats objects
 // (works outside of battle, e.g. while standing in the Commons) and returns the
 // highest-scoring player stat block.
-func LocatePlayerStats(pr *proc.ProcessReader, rd *Reader) (uint64, *Stats, error) {
+func LocatePlayerStats(pr *proc.ProcessReader, rd *Reader, recent *Duel) (uint64, *Stats, error) {
 	t0 := time.Now()
 	if len(rd.Stats) == 0 {
 		return 0, nil, errors.New("WizGameStats layout missing from schema")
@@ -107,17 +141,8 @@ func LocatePlayerStats(pr *proc.ProcessReader, rd *Reader) (uint64, *Stats, erro
 			}
 
 			obj := reg.Base + uint64(i)
-			s, err := rd.ReadStats(obj)
+			s, err := rd.ReadCharacterStats(obj, recent)
 			if err != nil {
-				continue
-			}
-			if s.ReferenceLevel < 1 || s.ReferenceLevel > 250 {
-				continue
-			}
-			if s.BaseHitpoints < 50 || s.BaseHitpoints > 200_000 || s.CurrentHitpoints < 0 || s.CurrentHitpoints > 200_000 {
-				continue
-			}
-			if s.DamageAllPct < -5 || s.DamageAllPct > 500 || s.ResistAllPct < -5 || s.ResistAllPct > 500 {
 				continue
 			}
 			score := 0
@@ -157,6 +182,11 @@ func LocatePlayerStats(pr *proc.ProcessReader, rd *Reader) (uint64, *Stats, erro
 	}
 
 	sort.Slice(cands, func(i, j int) bool {
+		// Combat copies often store pre-gear base HP below current HP.
+		a, b := cands[i].Stats, cands[j].Stats
+		if (a.CurrentHitpoints <= a.BaseHitpoints) != (b.CurrentHitpoints <= b.BaseHitpoints) {
+			return a.CurrentHitpoints <= a.BaseHitpoints
+		}
 		if cands[i].Score != cands[j].Score {
 			return cands[i].Score > cands[j].Score
 		}

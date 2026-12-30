@@ -253,12 +253,12 @@ func TestHealingModifierIsolation(t *testing.T) {
 }
 
 func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
-	// 1. Pure DoT: 100% enchant split evenly across 3 ticks, remainder on final tick.
+	// Pure DoT: apply the enchant once, then store an integer per-round amount.
 	pure := Spell{
 		Name:     "Scald",
 		School:   SchoolFire,
 		Accuracy: 100,
-		Enchant:  100, // 33 / 33 / 34
+		Enchant:  100,
 		Type:     SpellDamageOverTime,
 		OverTime: &OverTimeSpec{TotalMin: 300, TotalMax: 300, NumRounds: 3},
 	}
@@ -268,8 +268,8 @@ func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
 	}
 	near(t, otfPure.Ticks[0].Forecast.NormalMin, 133, 1e-9)
 	near(t, otfPure.Ticks[1].Forecast.NormalMin, 133, 1e-9)
-	near(t, otfPure.Ticks[2].Forecast.NormalMin, 134, 1e-9)
-	near(t, otfPure.NormalMin, 400, 1e-9)
+	near(t, otfPure.Ticks[2].Forecast.NormalMin, 133, 1e-9)
+	near(t, otfPure.NormalMin, 399, 1e-9)
 
 	// 2. Hybrid DoT: 50/50 split (odd 101 -> 50 initial, 51 across 3 ticks = 17/17/17).
 	// OverTimeOnly trap skips initial hit and triggers on tick 1 only!
@@ -325,6 +325,20 @@ func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
 		t.Fatal(err)
 	}
 	near(t, otfIndep.KillOnHitProbability, 0.25, 1e-9)
+}
+
+func TestBlockedTickLeavesOlderPrismAndTrap(t *testing.T) {
+	target := Target{Effects: []Effect{
+		{Kind: Ward, School: SchoolIce, Amount: 30},
+		{Kind: Prism, School: SchoolFire, ConvertTo: SchoolIce},
+		{Kind: Ward, School: SchoolFire, Amount: -100},
+	}}
+	first, remaining, _ := ResolveDamageTick(SchoolFire, 100, 0, target, DefaultRules())
+	target.Effects = remaining
+	second, _, _ := ResolveDamageTick(SchoolFire, 100, 0, target, DefaultRules())
+	if first != 0 || second != 130 {
+		t.Fatalf("blocked and unblocked ticks = %g, %g, want 0, 130", first, second)
+	}
 }
 
 func TestMultiHitEnchantSplitAndCoupledCrit(t *testing.T) {

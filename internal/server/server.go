@@ -22,6 +22,9 @@ import (
 
 // Server pushes duel snapshots over SSE and serves the dashboard.
 type Server struct {
+	// Updates is enabled by the portable Oracle launcher only.
+	Updates func(net.Addr) http.Handler
+
 	mu   sync.RWMutex
 	last []byte
 	subs map[chan []byte]struct{}
@@ -271,6 +274,7 @@ func (s *Server) RunDemo() error {
 func noCache(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Frame-Options", "DENY")
 		h.ServeHTTP(w, r)
 	})
 }
@@ -279,6 +283,9 @@ func noCache(h http.Handler) http.Handler {
 func (s *Server) Serve(listener net.Listener) error {
 	mux := http.NewServeMux()
 	s.routes(mux)
+	if s.Updates != nil {
+		mux.Handle("/api/update/", s.Updates(listener.Addr()))
+	}
 	mux.Handle("/", noCache(practice.Handler()))
 	fmt.Printf("dashboard: http://%s\n", listener.Addr())
 	debuglog.Info("server", "listening on http://%s", listener.Addr())

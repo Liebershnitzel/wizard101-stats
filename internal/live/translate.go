@@ -216,7 +216,7 @@ func RulesFromDuel(d *duel.Duel) combat.Rules {
 // Participant scalar caches (StatDamage/StatResist/StatPierce) are NOT passed
 // through this blindly if they are already percent points.
 func normGameStatPct(v float64, unitScale string) float64 {
-	if unitScale == "decimal_fraction" {
+	if unitScale == "decimal_fraction" || unitScale == "fraction" {
 		return v * 100.0
 	}
 	return v
@@ -617,6 +617,8 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 	}
 	if p.Stats.StatResist != 0 {
 		t.Resist = p.Stats.StatResist
+	} else if p.Stats.ResistAllPct != 0 {
+		t.Resist = normGameStatPct(p.Stats.ResistAllPct, us)
 	} else {
 		t.Resist = p.Stats.ResistPct
 	}
@@ -629,7 +631,8 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 		t.HealIn = normGameStatPct(p.Stats.HealInAllPct, us)
 	}
 
-	hasDecoded := p.Stats.ResistByIndex.Valid || p.Stats.StatResist != 0 || p.Stats.ResistPct != 0 || p.Stats.BlockRating != 0 || p.Stats.BlockRatingByIndex.Valid
+	hasDecoded := p.Stats.ResistByIndex.Valid || p.Stats.StatResist != 0 || p.Stats.ResistPct != 0 ||
+		p.Stats.ResistAllPct != 0 || p.Stats.BlockRating != 0 || p.Stats.BlockRatingByIndex.Valid
 	if p.Stats.ResistByIndex.Valid {
 		t.ResistBySchool = buildSchoolMap(p.Stats.ResistByIndex, p.Stats.ResistAllPct, us, true)
 		if v, ok := t.ResistBySchool[spellSchool]; ok {

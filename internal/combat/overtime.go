@@ -117,7 +117,7 @@ func diffConsumedWards(before, after []Effect) []string {
 	return out
 }
 
-func buildPulseSchedule(spec *OverTimeSpec) (mins, maxs []float64, notes []string, err error) {
+func buildPulseSchedule(spec *OverTimeSpec, isHeal bool) (mins, maxs []float64, notes []string, err error) {
 	if spec == nil {
 		return nil, nil, nil, &UnsupportedSpellTypeError{Type: SpellDamageOverTime, Reason: "missing over-time specification"}
 	}
@@ -144,6 +144,15 @@ func buildPulseSchedule(spec *OverTimeSpec) (mins, maxs []float64, notes []strin
 	if tMin <= 0 {
 		tMin = spec.TotalMax
 	}
+	if !isHeal {
+		// Keep the entire DoT together through outgoing modifiers. The
+		// damage pipeline divides the hanging amount before each tick.
+		for i := 0; i < spec.NumRounds; i++ {
+			mins = append(mins, tMin)
+			maxs = append(maxs, spec.TotalMax)
+		}
+		return mins, maxs, notes, nil
+	}
 	baseMin := math.Trunc(tMin / float64(spec.NumRounds))
 	baseMax := math.Trunc(spec.TotalMax / float64(spec.NumRounds))
 	remMin := tMin - baseMin*float64(spec.NumRounds)
@@ -163,7 +172,7 @@ func buildPulseSchedule(spec *OverTimeSpec) (mins, maxs []float64, notes []strin
 	return mins, maxs, notes, nil
 }
 
-func distributeOverTimeEnchant(total float64, numTicks int, hasInitial bool) (initEnch float64, tickEnch []float64, note string) {
+func distributeOverTimeEnchant(total float64, numTicks int, hasInitial, aggregateDOT bool) (initEnch float64, tickEnch []float64, note string) {
 	tickEnch = make([]float64, numTicks)
 	if total == 0 {
 		return 0, tickEnch, ""
@@ -172,6 +181,12 @@ func distributeOverTimeEnchant(total float64, numTicks int, hasInitial bool) (in
 	if hasInitial {
 		initEnch = math.Trunc(total / 2)
 		dotTotal = total - initEnch
+	}
+	if aggregateDOT {
+		for i := range tickEnch {
+			tickEnch[i] = dotTotal
+		}
+		return initEnch, tickEnch, fmt.Sprintf("enchant adds %.4g to the initial hit and %.4g to the full DoT", initEnch, dotTotal)
 	}
 	if numTicks > 0 {
 		base := math.Trunc(dotTotal / float64(numTicks))
@@ -212,7 +227,7 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 	r = r.normalized()
 	spec := sp.OverTime
 	isHeal := sp.Type == SpellHealOverTime || (spec != nil && spec.IsHeal)
-	mins, maxs, schedNotes, err := buildPulseSchedule(spec)
+	mins, maxs, schedNotes, err := buildPulseSchedule(spec, isHeal)
 	if err != nil {
 		if isHeal {
 			if u, ok := err.(*UnsupportedSpellTypeError); ok {
@@ -234,16 +249,19 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 	}
 
 	sharedCrit := !spec.IndependentCrit
-	initEnch, tickEnch, enchNote := distributeOverTimeEnchant(sp.Enchant, len(mins), spec.HasInitial)
+	aggregateDOT := !isHeal && len(spec.PulseMax) == 0
+	initEnch, tickEnch, enchNote := distributeOverTimeEnchant(sp.Enchant, len(mins), spec.HasInitial, aggregateDOT)
 
 	out := OverTimeForecast{
 		IsHeal:       isHeal,
 		EvidenceTier: TierUnvalidated,
-		Confidence:   "per-tick ward consumption + persistent charms; binary verification of ProcessDamage @ 0x142128b80 (kDamageOverTime=76) pending",
+		Confidence:   "per-tick target defenses using current effects",
 		Notes: append([]string{
 			"caster charms persist across all pulses; target wards/prisms/absorbs consume per pulse",
-			"pending binary verification: ProcessDamage @ 0x142128b80 (kDamageOverTime=76)",
 		}, schedNotes...),
+	}
+	if aggregateDOT {
+		out.Notes = append(out.Notes, "apply damage bonuses and critical to the full DoT, then divide into equal whole-number ticks before defenses")
 	}
 	if sharedCrit {
 		out.Notes = append(out.Notes, "critical and block roll once per target at cast time (shared across all pulses)")
@@ -259,6 +277,7 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 
 	curTarget := t
 	curTarget.Effects = append([]Effect(nil), t.Effects...)
+	critTarget := t
 	var dist map[float64]float64
 	var distNormal map[float64]float64
 	var distCrit map[float64]float64
@@ -318,6 +337,13 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 		} else {
 			pulseSpell.Type = SpellDirectDamage
 			opts := pipelineOptions{isOverTimeTick: isOTTick}
+			if isOTTick && aggregateDOT {
+				opts.dotRounds = spec.NumRounds
+				if sharedCrit {
+					// Critical ticks can exhaust an absorb before normal ticks do.
+					opts.critTarget = &critTarget
+				}
+			}
 			// Compute consumption using the first roll (deterministic for which
 			// wards/prisms match, and representative for absorb pool).
 			rolls := BaseRolls(pMin, pMax)
@@ -330,6 +356,9 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 			tf.ConsumedWards = diffConsumedWards(curTarget.Effects, remEffects)
 			curTarget.Effects = remEffects
 			curTarget.Absorb = remAbsorb
+			if isInitial {
+				critTarget = curTarget
+			}
 			tf.Forecast = pf
 
 			if sharedCrit {

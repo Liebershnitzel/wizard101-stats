@@ -124,8 +124,22 @@ func forecastDirectWithOptions(sp Spell, c Caster, t Target, r Rules, opts pipel
 	normalMin, normalMax := math.Inf(1), math.Inf(-1)
 	critMin, critMax := math.Inf(1), math.Inf(-1)
 
+	critTarget := t
+	if opts.critTarget != nil {
+		critTarget = *opts.critTarget
+	}
 	appendBranch := func(rb rolled, critical bool, p float64, roll float64) {
-		d, branchSteps := finishBranch(rb.raw, rb.steps, crit.Multiplier, critical, r.Rounding)
+		if critical && opts.dotRounds > 0 {
+			critOpts := opts
+			critOpts.dotCrit = crit.Multiplier
+			var effects []Effect
+			var absorb float64
+			rb.raw, rb.steps, rb.ledger, rb.school, effects, absorb = directDamageWithOptions(roll, sp, c, critTarget, r, critOpts)
+			if opts.critTarget != nil && roll == rolls[0] {
+				opts.critTarget.Effects, opts.critTarget.Absorb = effects, absorb
+			}
+		}
+		d, branchSteps := finishBranch(rb.raw, rb.steps, crit.Multiplier, critical && opts.dotRounds == 0, r.Rounding)
 		if r.GlobalHitCap > 0 && d > r.GlobalHitCap {
 			branchSteps = append(branchSteps, Step{Name: "battlefield damage cap", Before: d, After: r.GlobalHitCap})
 			d = r.GlobalHitCap

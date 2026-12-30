@@ -132,6 +132,9 @@ type Stats struct {
 	ArchmasteryFlat    float64 `json:"archmastery_flat"`
 	ArchmasteryPercent float64 `json:"archmastery_percent"`
 
+	PowerPipBase   *float64 `json:"power_pip_base,omitempty"`
+	PowerPipChance *float64 `json:"power_pip_chance,omitempty"`
+
 	DamageByIndex        FloatVector `json:"damage_by_index"`
 	DamageFlatByIndex    FloatVector `json:"damage_flat_by_index"`
 	AccuracyByIndex      FloatVector `json:"accuracy_by_index"`
@@ -164,6 +167,7 @@ type Stats struct {
 
 // Effect is a hanging effect (blade/trap/shield/aura/global/prism/absorb).
 type Effect struct {
+	CasterGID     uint64  `json:"caster_gid,omitempty"`
 	Addr          uint64  `json:"addr"`
 	Kind          string  `json:"kind"` // charm|ward|aura|global|prism|absorb|overtime|unknown
 	Name          string  `json:"name,omitempty"`
@@ -245,6 +249,7 @@ type ActiveOverTimeTick struct {
 // ActiveOverTime summarizes one live hanging DoT or HoT sitting on a combatant,
 // recalculated live whenever traps, shields, prisms, or resists change.
 type ActiveOverTime struct {
+	UnknownPierce  bool                 `json:"unknown_pierce,omitempty"`
 	Name           string               `json:"name"`
 	School         string               `json:"school,omitempty"`
 	IsHeal         bool                 `json:"is_heal,omitempty"`

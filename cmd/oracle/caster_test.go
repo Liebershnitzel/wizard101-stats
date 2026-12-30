@@ -60,6 +60,86 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(10)
 }
 
+func TestMissingProvisionalHandAfterGracePeriod(t *testing.T) {
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	for _, confirmed := range []bool{false, true} {
+		var selector wizardSelector
+		ally := duel.Participant{GID: 10, IsPlayer: true, Hand: cards}
+		if confirmed {
+			ally.GameStatsAddr = 200
+		}
+		d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{ally}}
+		selector.choose(d, &ally.Stats, 200)
+		d.Participants = []duel.Participant{{GID: 20, IsPlayer: true, GameStatsAddr: 100, Hand: cards[:1]}}
+		if selector.choose(d, &duel.Stats{}, 100) != 0 {
+			t.Fatal("switched before the grace period")
+		}
+		got := selector.recoverMissing(d, &duel.Stats{}, 100)
+		if confirmed && got != 0 || !confirmed && got != 20 {
+			t.Fatalf("confirmed=%t, recovered wizard %d", confirmed, got)
+		}
+	}
+}
+
+func TestPlanningRecoversWhenConfirmedWizardLeaves(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	ally := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, Hand: cards}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{ally}}
+	if got := selector.choose(d, &ally.Stats, 100); got != ally.GID {
+		t.Fatal("expected initial hand and stats match")
+	}
+	d.Participants = []duel.Participant{{GID: 20, IsPlayer: true, Hand: cards}}
+	if got := selector.choose(d, nil, 0); got != 20 {
+		t.Fatalf("selected %d after the previous wizard left, want 20", got)
+	}
+}
+
+func TestJoiningDuringAnimationPrefersMatchingStats(t *testing.T) {
+	var selector wizardSelector
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	d := &duel.Duel{DuelID: 1, PhaseName: "Execution", Participants: []duel.Participant{
+		{GID: 10, IsPlayer: true, Hand: cards},
+		{GID: 20, IsPlayer: true, GameStatsAddr: 100},
+	}}
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("animation reveal overrode the stats match, got %d", got)
+	}
+	d.PhaseName = "Planning"
+	d.Participants[0].Hand = nil
+	d.Participants[1].Hand = cards[:1]
+	if got := selector.choose(d, &duel.Stats{}, 100); got != 20 {
+		t.Fatalf("wrong owner after one-card refill, got %d", got)
+	}
+}
+
+func TestPlanningWizardSurvivesOtherPhases(t *testing.T) {
+	var selector wizardSelector
+	storm := duel.Participant{GID: 10, IsPlayer: true, GameStatsAddr: 100, SchoolID: 3}
+	death := duel.Participant{GID: 20, IsPlayer: true, GameStatsAddr: 200, SchoolID: 6,
+		Hand: []duel.Card{{TemplateID: 1}, {TemplateID: 2}}}
+	d := &duel.Duel{DuelID: 1, Participants: []duel.Participant{storm, death}}
+	check := func(phase string, want uint64) {
+		t.Helper()
+		d.PhaseName = phase
+		if got := selector.choose(d, &storm.Stats, storm.GameStatsAddr); got != want {
+			t.Fatalf("%s selected wizard %d, want %d", phase, got, want)
+		}
+	}
+	check("Planning", death.GID)
+	check("Execution", death.GID)
+	// During animations the client can reveal a teammate's cards, hide
+	// ours or leave our participant out of a partial poll entirely.
+	storm.Hand, death.Hand = death.Hand, nil
+	d.Participants = []duel.Participant{storm}
+	check("Execution", 0)
+	d.Participants = []duel.Participant{death, storm}
+	check("Execution", death.GID)
+	check("Resolution", death.GID)
+	check("PrePlanning", death.GID)
+	check("Planning", storm.GID)
+}
+
 func TestSingleCardHandsUseNewStatsEvidence(t *testing.T) {
 	var selector wizardSelector
 	card := []duel.Card{{TemplateID: 1}}

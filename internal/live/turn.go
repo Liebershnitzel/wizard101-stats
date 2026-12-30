@@ -286,6 +286,9 @@ func (e *Engine) applyModifier(live *duel.Duel, ev *combatlog.Event) {
 		if m.Kind == "aura" && len(seen) == 0 {
 			clearAura(p)
 		}
+		if isOverTimeEffect(effect) {
+			effect.CasterGID = ev.CasterGID
+		}
 		addEffect(p, effect)
 		m.School = mod.DamageSchool
 		h.cast.applied[ev.TargetGID] = append(seen, mod)
@@ -379,8 +382,7 @@ func (h *turnHistory) resolveTick(ev combatlog.Event) {
 			return
 		}
 		rules := RulesFromDuel(h.current())
-		pierce := tickPierce(h.current(), target.TeamID, school)
-		rules.ScalarPierce = 1 // tickPierce already includes the duel scalar
+		pierce, _ := tickPierce(h.current(), target.TeamID, school, effect.CasterGID)
 		left := combat.EffectsAfterTick(school, heal, amount, pierce, t, rules)
 		if !slices.Equal(t.Effects, left) {
 			h.action++

@@ -1,0 +1,100 @@
+.guide-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 25%) minmax(0, 1fr);
+  gap: clamp(18px, 3vw, 40px);
+  align-items: start;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#guide-roster {
+  position: sticky;
+  top: 14px;
+  display: grid;
+  gap: 6px;
+}
+#guide-roster button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  text-align: left;
+  font-weight: 650;
+  padding: 10px;
+  background: #20203a;
+  border: 1px solid #99836340;
+  border-radius: 10px 3px;
+}
+#guide-roster button:hover { background: #2d3050; }
+#guide-roster button[aria-pressed="true"] {
+  background: linear-gradient(100deg, #474064, #282644);
+  border-color: #eac16e;
+  color: var(--champagne);
+}
+#guide-roster small, .guide-history small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 14px;
+}
+.guide-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(#484571, #14152e);
+  overflow: hidden;
+}
+.guide-face > img { width: 100%; height: 100%; object-fit: cover; }
+.guide-heading {
+  border-radius: 12px 4px;
+  border: 1px solid var(--line);
+  padding: 20px 24px;
+  background: linear-gradient(105deg, #1a1e40 10%, #262446e8 55%, #2823468c), url("art/wizard-city.webp") center 42% / cover;
+}
+.guide-heading h3 { font: 700 clamp(21px, 2vw, 30px) var(--title); color: var(--champagne); }
+.guide-heading p { margin-top: 4px; color: #e1e4ff; }
+#guide-body { min-width: 0; }
+#guide-body > * + * { margin-top: 24px; }
+#guide-body .pips { margin-bottom: 10px; }
+.guide-effect[data-enchanted] {
+  color: var(--enchant);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--enchant) 55%, transparent);
+}
+.guide-rules > div, .guide-history > div {
+  display: grid;
+  grid-template-columns: minmax(112px, 24%) 1fr;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid #c9c7f21a;
+}
+.guide-rules dt { color: var(--champagne); font-weight: 650; }
+.guide-history > div { grid-template-columns: 40px 1fr; }
+.guide-history > div > span { color: var(--gold); }
+.guide-links, .guide-spells, .guide-effect, .guide-spells span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.guide-links a { color: #c4ccff; text-underline-offset: 3px; font-size: 14px; margin-right: 10px; }
+.guide-effect { margin: 6px 0; }
+.guide-effect .icon { color: var(--gold); }
+.guide-spells span { padding: 5px 10px; border-radius: 6px; background: #ffffff0c; }
+.guide-spells img { width: 24px; height: 24px; }
+.stats-picker, .stats-controls { max-width: 100%; min-width: 0; }
+.stats-picker select { min-width: 0; }
+@media (max-width: 1350px) {
+  .tools .nav-button:not(#guide-btn) span { display: none; }
+}
+@media (max-width: 950px) {
+  .tools .nav-button span { display: none; }
+}
+@media (max-width: 760px) {
+  .guide-layout { grid-template-columns: minmax(0, 1fr); }
+  #guide-roster { position: static; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+  #guide-roster button { padding: 8px; gap: 8px; }
+  .guide-rules > div { grid-template-columns: 1fr; gap: 4px; }
+  .guide-heading { padding: 14px; }
+}

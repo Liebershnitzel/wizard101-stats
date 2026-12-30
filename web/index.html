@@ -9,6 +9,7 @@
   <link rel="preload" as="font" href="fonts/cinzel.woff2" type="font/woff2" crossorigin>
   <link rel="preload" as="font" href="fonts/source-sans-3.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="arena.css">
+  <link rel="stylesheet" href="guide.css">
   <script type="module" src="arena.js"></script>
 </head>
 <body>
@@ -51,8 +52,11 @@
       <button class="nav-button" id="combat-db" title="Search Combat DB" aria-label="Search Combat DB">
         <svg class="icon"><use href="#magnifier"/></svg><span>Combat DB</span>
       </button>
-      <button class="nav-button" id="wizard-stats-btn" aria-pressed="false" title="View wizard base stats">
+      <button class="nav-button" id="wizard-stats-btn" aria-label="Wizard stats" aria-pressed="false" title="Wizard stats">
         <svg class="icon"><use href="#bars"/></svg><span>Wizard stats</span>
+      </button>
+      <button class="nav-button" id="guide-btn" aria-pressed="false" aria-label="Battle guide" title="Battle guide · Enemies and cheats">
+        <svg class="icon"><use href="#sword"/></svg><span>Battle guide</span>
       </button>
       <button class="log-button" id="log" aria-label="Battle log" title="Battle log &amp; inferred stats">
         <img src="art/book.webp" alt=""><span>Battle log</span>
@@ -65,10 +69,7 @@
 
   <main id="arena-view">
     <div class="duel-board">
-      <div class="turn-rail">
-        <div class="turns" id="order" aria-label="Turn order"></div>
-        <div class="global-banner" id="global-banner" hidden></div>
-      </div>
+      <div class="global-banner" id="global-banner" hidden></div>
       <section class="stage" id="stage" aria-label="Wizard City duel arena">
         <div class="city"></div>
         <div class="circle"></div>
@@ -82,11 +83,6 @@
         <div id="party-actors" aria-label="Your team from left to right" hidden></div>
       </section>
 
-      <section id="personal" aria-label="Your battle stats and effects" hidden>
-        <button id="personal-stats" title="Open your wizard stats"></button>
-        <div id="personal-effects"></div>
-      </section>
-
       <section class="hand" id="hand" aria-labelledby="hand-title">
         <div class="hand-top">
           <h2 id="hand-title"><svg class="icon"><use href="#cards"/></svg><span id="hand-label">Your hand</span></h2>
@@ -96,7 +92,10 @@
           <span class="touch-hint">Tap a spell to preview</span>
         </div>
         <div id="hand-forecast" hidden>
-          <button id="hand-inspect" title="Inspect spell"></button>
+          <div class="hand-selection">
+            <span id="hand-stun" role="status"></span>
+            <button id="hand-inspect" title="Inspect spell"></button>
+          </div>
           <label class="target-picker">
             <svg class="icon"><use href="#reticle"/></svg>
             Target
@@ -106,6 +105,10 @@
           <div id="hand-outcome" aria-live="polite" aria-atomic="true"></div>
         </div>
         <div id="spells" class="spells"></div>
+      </section>
+
+      <section id="personal" aria-label="Your battle stats" hidden>
+        <button id="personal-stats" title="Open your wizard stats"></button>
       </section>
     </div>
     <section id="ally-detail" aria-label="Teammate details" hidden></section>
@@ -152,13 +155,13 @@
     <div class="stats-shell">
       <div class="stats-topbar">
         <div>
-          <h2 id="stats-page-title">Wizard Base Stats</h2>
+          <h2 id="stats-page-title">Wizard Stats</h2>
           <p class="stats-sub" id="stats-page-sub">Live character sheet read from your active duel.</p>
         </div>
         <div class="stats-controls">
           <label class="stats-picker" id="stats-unit-wrap" hidden>
             Wizard
-            <select id="stats-unit" aria-label="Select combatant"></select>
+            <select id="stats-unit" aria-label="Select wizard"></select>
           </label>
           <button class="back-button" id="back-to-arena">
             <svg class="icon flip"><use href="#arrow"/></svg>Back to arena
@@ -166,6 +169,26 @@
         </div>
       </div>
       <div id="stats-page-body"></div>
+    </div>
+  </section>
+  <section id="guide-page" class="stats-page" aria-labelledby="guide-title" hidden>
+    <div class="stats-shell">
+      <div class="stats-topbar">
+        <div>
+          <h2 id="guide-title">Battle Guide</h2>
+          <p class="stats-sub" id="guide-sub"></p>
+        </div>
+        <div class="stats-controls">
+          <label class="stats-picker">Encounter
+            <select id="guide-encounter"><option value="">Current battle</option></select>
+          </label>
+          <button class="back-button" id="guide-back"><svg class="icon flip"><use href="#arrow"/></svg>Back to arena</button>
+        </div>
+      </div>
+      <div class="guide-layout">
+        <nav id="guide-roster" aria-label="Battle overview and enemies"></nav>
+        <article id="guide-body"></article>
+      </div>
     </div>
   </section>
 

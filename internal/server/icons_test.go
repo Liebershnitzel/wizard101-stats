@@ -41,11 +41,16 @@ func TestSpellIconEndpoint(t *testing.T) {
 		t.Fatal("missing spell icon URL")
 	}
 	srv.Publish(&duel.Snapshot{Duel: &duel.Duel{Participants: []duel.Participant{{
-		Hand:    []duel.Card{{TemplateID: 1<<60 | 17}},
-		Effects: []duel.Effect{{SpellID: 17}, {SpellID: 17, Cloaked: true}},
+		Hand: []duel.Card{{TemplateID: 1<<60 | 17}},
+		Effects: []duel.Effect{
+			{SpellID: 17},
+			{SpellID: 17, EnchantID: 17, Cloaked: true},
+			{SpellID: 18, EnchantID: 1<<60 | 17},
+		},
 	}}}})
 	type entry struct {
-		Icon string `json:"icon_url"`
+		Icon        string `json:"icon_url"`
+		EnchantName string `json:"enchant_name"`
 	}
 	var snap struct {
 		Duel struct {
@@ -58,6 +63,9 @@ func TestSpellIconEndpoint(t *testing.T) {
 	p := snap.Duel.Participants[0]
 	if p.Hand[0].Icon != url || p.Effects[0].Icon != url || p.Effects[1].Icon != "" {
 		t.Fatalf("incorrect snapshot artwork: %+v", p)
+	}
+	if p.Effects[0].EnchantName != "" || p.Effects[1].EnchantName != "" || p.Effects[2].EnchantName != sp.Name {
+		t.Fatalf("incorrect effect enchantments: %+v", p.Effects)
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))

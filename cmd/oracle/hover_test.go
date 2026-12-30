@@ -51,7 +51,7 @@ func TestHoverLiveForecast(t *testing.T) {
 		{"Estimated slot 1", "Helephant + Epic", "Boss", "Minion", "75% accuracy", "75% KO", "→   0 HP", "+300 enchant", "×0.8 resist"},
 		{"Return to caster", "Normal 175"},
 		{"Wizard", "860 healing", "1000 HP"},
-		{"total damage", "Now 65", "Ticks 90 + 90 + 90"},
+		{"total damage", "Now 65", "Ticks 90 + 90 + 90", "DoT total 270"},
 		{"Normal hits 65 + 390"},
 		{"Forecast unavailable"},
 		{"+300 base damage"},
@@ -68,6 +68,26 @@ func TestHoverLiveForecast(t *testing.T) {
 	}
 	if strings.Contains(h.cards[2], " KO") || strings.Contains(h.cards[2], "Boss") {
 		t.Error(h.cards[2])
+	}
+}
+
+func TestHoverDeerKnight(t *testing.T) {
+	f, err := combat.ForecastSpell(combat.Spell{School: combat.SchoolDeath, Type: combat.SpellDamageOverTime, Enchant: 300,
+		OverTime: &combat.OverTimeSpec{HasInitial: true, InitialMin: 300, InitialMax: 300, TotalMax: 270, NumRounds: 3}},
+		combat.Caster{Level: 161, Damage: 128, FlatDamage: 27, Critical: 651, Pierce: 26,
+			Effects: []combat.Effect{{Kind: combat.Charm, Amount: -25}}},
+		combat.Target{Resist: 35, Block: 198}, combat.DefaultRules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(forecastDetails(&f, f.CriticalChance), "\n")
+	for _, want := range []string{
+		"Normal   Now 717   •   Ticks 223 + 223 + 223   •   DoT total 669",
+		"Crit   Now 1091   •   Ticks 340 + 340 + 340   •   DoT total 1020",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
 	}
 }
 

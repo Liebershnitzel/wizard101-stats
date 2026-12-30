@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,7 @@ import (
 	"wizoracle/internal/schema"
 	"wizoracle/internal/server"
 	"wizoracle/internal/spelldb"
+	"wizoracle/internal/update"
 )
 
 var (
@@ -87,8 +89,31 @@ func attachCombatDB(srv *server.Server) {
 	}
 }
 
+var restarted bool
+
+func oracleServer() *server.Server {
+	srv := server.New(*listen)
+	srv.Updates = func(addr net.Addr) http.Handler {
+		return update.New(addr, restarted, func() {
+			if sess := debuglog.Current(); sess != nil {
+				sess.Close()
+			}
+			os.Exit(0)
+		})
+	}
+	return srv
+}
+
 func main() {
 	flag.Parse()
+	addr, err := update.Resume()
+	if err != nil {
+		fatal("update restart: %v", err)
+	}
+	if addr != "" {
+		*listen = addr
+		restarted = true
+	}
 	if sess, err := debuglog.Init(*logDir, "oracle"); err != nil {
 		fmt.Fprintf(os.Stderr, "oracle: warning: failed to init logs in %q: %v\n", *logDir, err)
 	} else if sess != nil {
@@ -498,7 +523,7 @@ func runLive() {
 			os.Setenv("WIZARD101_EXE", path)
 		}
 	}
-	srv := server.New(*listen)
+	srv := oracleServer()
 	attachCombatDB(srv)
 	eng := live.NewEngine(srv.SpellDB(), srv.Tracker(), srv.CombatLog())
 
@@ -532,21 +557,23 @@ func runLive() {
 			}
 		}()
 
-		readPlayerStats := func(allowScan bool) *duel.Stats {
+		readPlayerStats := func(allowScan bool, recent *duel.Duel) *duel.Stats {
 			if pr == nil || rd == nil {
 				return nil
 			}
 			if playerStatsAddr != 0 {
-				if s, err := rd.ReadStats(playerStatsAddr); err == nil {
+				if s, err := rd.ReadCharacterStats(playerStatsAddr, recent); err == nil {
 					return s
 				}
 				playerStatsAddr = 0
+				// Reacquire a replaced object on the next eligible poll.
+				lastStatsScan = time.Time{}
 			}
-			if !allowScan || time.Since(lastStatsScan) < 10*time.Second {
+			if !allowScan || time.Since(lastStatsScan) < 2*time.Second {
 				return nil
 			}
 			lastStatsScan = time.Now()
-			if sAddr, s, err := duel.LocatePlayerStats(pr, rd); err == nil {
+			if sAddr, s, err := duel.LocatePlayerStats(pr, rd, recent); err == nil {
 				playerStatsAddr = sAddr
 				return s
 			}
@@ -556,7 +583,11 @@ func runLive() {
 		publishStatus := func(event, msg string) {
 			hud.Store(nil)
 			lastFrame = nil
-			ps := readPlayerStats(event == "locate_miss")
+			var recent *duel.Duel
+			if lastLive != nil {
+				recent = lastLive.Duel
+			}
+			ps := readPlayerStats(event == "locate_miss", recent)
 			status := &duel.Snapshot{
 				PlayerStats:     ps,
 				PlayerStatsAddr: playerStatsAddr,
@@ -648,6 +679,7 @@ func runLive() {
 						pr.Close()
 						pr = nil
 						rd = nil
+						lastLive = nil
 						playerStatsAddr = 0
 						lastStatsScan = time.Time{}
 						scanAttempt = 0
@@ -695,7 +727,7 @@ func runLive() {
 
 			// Joining mid-duel can skip the waiting-state stats scan. Allow
 			// one discovery on an ambiguous attach, then use cached reads.
-			ps := readPlayerStats(*casterGID == 0 && lastStatsScan.IsZero() && ambiguousHands(d.Participants))
+			ps := readPlayerStats(*casterGID == 0 && lastStatsScan.IsZero() && ambiguousHands(d.Participants), nil)
 			caster := *casterGID
 			if caster == 0 {
 				caster = localWizard.choose(d, ps, playerStatsAddr)
@@ -704,8 +736,7 @@ func runLive() {
 						time.Sleep(*poll - time.Since(started))
 						continue
 					}
-					localWizard = wizardSelector{}
-					caster = localWizard.choose(d, ps, playerStatsAddr)
+					caster = localWizard.recoverMissing(d, ps, playerStatsAddr)
 				}
 			}
 			if caster == 0 && !pinned {
@@ -715,6 +746,21 @@ func runLive() {
 			}
 			controls.apply(gamePID, d, rd.Participant, *hoverHUD)
 			results := clientLog.Read(d)
+			// Use the hand owner's current stats for both change detection
+			// and publication. A standalone scan can belong to a teammate.
+			var player *duel.Participant
+			var statsAddr uint64
+			ps = nil
+			for i := range d.Participants {
+				p := &d.Participants[i]
+				if p.IsPlayer && caster != 0 && p.GID == caster {
+					player = p
+					if p.GameStatsAddr != 0 {
+						ps, statsAddr = &p.Stats, p.GameStatsAddr
+					}
+					break
+				}
+			}
 			// Compare the full decoded state before forecast expansion. A card
 			// swap or a changed modifier can leave every list length identical.
 			frame, err := json.Marshal(duel.Snapshot{Duel: d, LocalPlayerGID: caster, PlayerStats: ps})
@@ -724,19 +770,15 @@ func runLive() {
 			}
 			lastFrame = frame
 			lastRefresh = time.Now()
-			for i := range d.Participants {
-				p := &d.Participants[i]
-				if p.IsPlayer && caster != 0 && p.GID == caster {
-					p.PlayDeck = rd.ReadPlayDeck(p.Addr)
-					break
-				}
+			if player != nil {
+				player.PlayDeck = rd.ReadPlayDeck(player.Addr)
 			}
 			snap := eng.ProcessTurn(d, caster, results)
 			snap.LocalPlayerGID = caster
 			lastLive = snap
 			if ps != nil {
 				snap.PlayerStats = ps
-				snap.PlayerStatsAddr = playerStatsAddr
+				snap.PlayerStatsAddr = statsAddr
 			}
 			var partSig strings.Builder
 			for _, p := range d.Participants {
@@ -812,7 +854,7 @@ func runLive() {
 		}
 	}()
 
-	autoOpen := runtime.GOOS == "windows" && len(os.Args) == 1
+	autoOpen := runtime.GOOS == "windows" && len(os.Args) == 1 && !restarted
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil && autoOpen {
 		listener, err = net.Listen("tcp", "127.0.0.1:0")
@@ -956,7 +998,7 @@ func runDemoLive() {
 	}
 	d.Participants = []duel.Participant{caster, e1, e2}
 
-	srv := server.New(*listen)
+	srv := oracleServer()
 	attachCombatDB(srv)
 	if srv.SpellDB() == nil {
 		srv.SetSpellDB(builtInDemoSpellDB(), "built-in demo", nil)
