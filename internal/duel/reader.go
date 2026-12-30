@@ -770,7 +770,22 @@ func (rd *Reader) readStats(addr uint64, s *Stats) {
 	set(&s.BlockRatingAll, "m_blockRatingAll")
 	set(&s.HealOutAllPct, "m_healBonusPercentAll")
 	set(&s.HealInAllPct, "m_healIncBonusPercentAll")
-	set(&s.PowerPipBonusAll, "m_powerPipBonusPercentAll")
+	// Both fields are fractions, independent of the damage vector's unit scale.
+	// A missing base is distinct from a low-level wizard's zero base.
+	base, baseOK := rd.statF32(addr, "m_powerPipBase")
+	if baseOK && base >= 0 && base <= 1 {
+		s.PowerPipBase = &base
+	}
+	bonus, bonusOK := rd.statF32(addr, "m_powerPipBonusPercentAll")
+	if bonusOK && !math.IsNaN(bonus) && !math.IsInf(bonus, 0) {
+		s.PowerPipBonusAll = bonus
+		if s.PowerPipBase != nil {
+			chance := min(1.0, max(0.0, base+bonus))
+			s.PowerPipChance = &chance
+		}
+	} else {
+		s.Decode.warn("missing/unreadable m_powerPipBonusPercentAll")
+	}
 	set(&s.ShadowPipBonus, "m_shadowPipBonusPercent")
 	set(&s.StunResist, "m_stunResistancePercent")
 	set(&s.ArchmasteryBase, "m_archmasteryBase")

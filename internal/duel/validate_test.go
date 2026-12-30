@@ -79,6 +79,9 @@ func makeSyntheticSchema() *schema.Schema {
 					"m_archmasteryBase":               {Name: "m_archmasteryBase", Offset: 0x44},
 					"m_archmasteryBonusFlat":          {Name: "m_archmasteryBonusFlat", Offset: 0x48},
 					"m_archmasteryBonusPercentage":    {Name: "m_archmasteryBonusPercentage", Offset: 0x4c},
+					"m_powerPipBase":                  {Name: "m_powerPipBase", Offset: 0x50},
+					"m_referenceLevel":                {Name: "m_referenceLevel", Offset: 0x54, Kind: schema.KindInt32},
+					"m_baseHitpoints":                 {Name: "m_baseHitpoints", Offset: 0x58, Kind: schema.KindInt32},
 					"m_dmgBonusPercent":               {Name: "m_dmgBonusPercent", Offset: 0x60},
 					"m_dmgBonusFlat":                  {Name: "m_dmgBonusFlat", Offset: 0x78},
 					"m_accBonusPercent":               {Name: "m_accBonusPercent", Offset: 0x90},
@@ -226,6 +229,10 @@ func TestValidateAndReadDuelEndToEnd(t *testing.T) {
 
 	// WizGameStats vectors
 	b.f32(gs1+0x10, 10)
+	b.f32(gs1+0x50, .40)
+	b.f32(gs1+0x38, .57)
+	b.u32(gs1+0x54, 161)
+	b.u32(gs1+0x58, 4769)
 	writeF32Vec(b, gs1+0x60, gsData, []float32{0, 0, 95, 0, 0, 0, 0})
 	writeF32Vec(b, gs1+0x78, gsData+0x40, []float32{0, 0, 12, 0, 0, 0, 0})
 	writeF32Vec(b, gs1+0x90, gsData+0x80, []float32{0, 0, 15, 0, 0, 0, 0})
@@ -321,6 +328,29 @@ func TestValidateAndReadDuelEndToEnd(t *testing.T) {
 		t.Fatalf("duel header wrong: %+v", d)
 	}
 	me := d.Participants[0]
+	if chance := me.Stats.PowerPipChance; chance == nil || math.Abs(*chance-.97) > 1e-6 {
+		t.Fatalf("duel power pip chance = %v, want 97%%", chance)
+	}
+	if _, err := rd.ReadCharacterStats(gs1, d); err != ErrNoPlayerStats {
+		t.Fatal("the last duel's combat copy should be skipped after combat")
+	}
+	// The game can reuse a combat address for the standalone character.
+	b.u32(gs1+0x58, 8509)
+	sheet, err := rd.ReadCharacterStats(gs1, d)
+	if err != nil || sheet.PowerPipChance == nil || math.Abs(*sheet.PowerPipChance-.97) > 1e-6 {
+		t.Fatalf("standalone stats at a reused address: %+v, %v", sheet, err)
+	}
+	b.f32(gs1+0x38, .66)
+	b.f32(gs1+0x10, 18)
+	updated, err := rd.ReadCharacterStats(gs1, d)
+	if err != nil || updated.PowerPipChance == nil || *updated.PowerPipChance != 1 || updated.DamageAllPct != 18 {
+		t.Fatalf("gear change did not update chance and damage: %+v, %v", updated, err)
+	}
+	delete(rd.Stats, "m_powerPipBase")
+	legacy, err := rd.ReadStats(gs1)
+	if err != nil || legacy.PowerPipChance != nil || math.Abs(legacy.PowerPipBonusAll-.66) > 1e-6 {
+		t.Fatalf("missing base should leave only the bonus: %+v, %v", legacy, err)
+	}
 	if len(me.Hand) != 1 || me.Hand[0].TemplateID != 55501 || me.Hand[0].EnchantID != 777 {
 		t.Fatalf("hand not wired through ReadHand: %+v", me.Hand)
 	}

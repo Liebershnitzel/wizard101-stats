@@ -132,6 +132,9 @@ type Stats struct {
 	ArchmasteryFlat    float64 `json:"archmastery_flat"`
 	ArchmasteryPercent float64 `json:"archmastery_percent"`
 
+	PowerPipBase   *float64 `json:"power_pip_base,omitempty"`
+	PowerPipChance *float64 `json:"power_pip_chance,omitempty"`
+
 	DamageByIndex        FloatVector `json:"damage_by_index"`
 	DamageFlatByIndex    FloatVector `json:"damage_flat_by_index"`
 	AccuracyByIndex      FloatVector `json:"accuracy_by_index"`

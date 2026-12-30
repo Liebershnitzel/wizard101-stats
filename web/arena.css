@@ -1730,6 +1730,8 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 }
 .base-row span { color: #d3d6e8; }
 .base-row b { color: #fff; font-weight: 700; }
+.base-row b:has(small) { text-align: right; }
+.base-row small { display: block; color: #d3d6e8; font-weight: 400; }
 .school-table-wrap { overflow-x: auto; }
 .school-table {
   width: 100%;

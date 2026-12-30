@@ -187,7 +187,7 @@ let lastDuelID = null;
 let lastLocalGID = null;
 const duelNames = new Map();
 const duelUnits = new Map();
-let lastPlayerStats = null;
+let characterStats = null;
 let lastUnitHP = new Map();
 let prevUnitHPPct = new Map();
 let inspectedAlly = "";
@@ -2427,17 +2427,17 @@ function renderStatsPage() {
   const sub = $("stats-page-sub");
   if (!body) return;
 
-  const duelList = isLiveMode() ? (liveSnap.duel.participants || []) : lastKnownParticipants;
-  const list = duelList.length ? duelList : (lastPlayerStats ? [{
+  // The last duel can outlive the equipment that was worn in it.
+  const list = characterStats ? [{
     gid: 0,
     is_player: true,
     name: "Your Wizard",
-    school_id: inferSchoolIDFromStats(lastPlayerStats),
-    hp: Math.round(lastPlayerStats.current_hitpoints || 0),
-    max_hp: Math.round(lastPlayerStats.base_hitpoints || lastPlayerStats.current_hitpoints || 0),
-    mob_level: Math.round(lastPlayerStats.reference_level || 0),
-    stats: lastPlayerStats,
-  }] : []);
+    school_id: inferSchoolIDFromStats(characterStats),
+    hp: Math.round(characterStats.current_hitpoints || 0),
+    max_hp: Math.round(characterStats.base_hitpoints || characterStats.current_hitpoints || 0),
+    mob_level: Math.round(characterStats.reference_level || 0),
+    stats: characterStats,
+  }] : (liveSnap?.duel?.participants || lastKnownParticipants);
   if (!list.length) {
     if (pickerWrap) pickerWrap.hidden = true;
     if (sub) sub.textContent = "Waiting for Wizard101.";
@@ -2475,7 +2475,7 @@ function renderStatsPage() {
   if (sub) {
     sub.textContent = isLiveMode()
       ? `Live duel · Round ${liveSnap.duel.round}`
-      : (duelList.length ? "Showing last observed battle stats." : "Live character stats (out of battle).");
+      : (characterStats ? "Live character stats (out of battle)." : "Showing last observed battle stats.");
   }
 
   const universalRows = [
@@ -2489,7 +2489,9 @@ function renderStatsPage() {
     ["Block rating (all)", int(st.block_rating_all ?? st.block_rating ?? 0)],
     ["Outgoing healing", pct(st.heal_out_all_pct ?? st.heal_out_pct ?? 0)],
     ["Incoming healing", pct(st.heal_in_all_pct ?? st.heal_in_pct ?? 0)],
-    ["Power pip chance", pct(st.power_pip_bonus_all ?? 0)],
+    Number.isFinite(st.power_pip_chance)
+      ? ["Power pip chance", `${probabilityText(st.power_pip_chance)}<small>${probabilityText(st.power_pip_base)} base · ${probabilityText(st.power_pip_bonus_all)} bonus</small>`]
+      : ["Power pip bonus", Number.isFinite(st.power_pip_bonus_all) ? probabilityText(st.power_pip_bonus_all) : "&mdash;"],
     ["Shadow pip rating", st.shadow_pip_rating ? trimNumber(st.shadow_pip_rating, 1) : pct(st.shadow_pip_bonus ?? 0)],
     ["Stun resist", pct(st.stun_resist ?? 0)],
     ["Archmastery", st.archmastery_base || st.archmastery_flat ? `${trimNumber((st.archmastery_base || 0) + (st.archmastery_flat || 0), 1)}` : "&mdash;"],
@@ -2535,7 +2537,7 @@ function renderStatsPage() {
   const hpHeadline = unit.max_hp && unit.max_hp >= unit.hp
     ? `${int(unit.hp)} / ${int(unit.max_hp)} HP`
     : `${int(unit.hp || unit.max_hp)} HP`;
-  const hpSub = st.base_hitpoints
+  const hpSub = !characterStats && st.base_hitpoints
     ? `Base HP ${int(st.base_hitpoints)} (before gear)`
     : "Current / Max HP";
 
@@ -2915,16 +2917,17 @@ function triggerLiveAnimations(d) {
 
 function applySnapshot(snap) {
   if (!snap || typeof snap !== "object") return;
-  if (snap.player_stats && typeof snap.player_stats === "object") {
-    lastPlayerStats = snap.player_stats;
-  }
   if (snap.duel && Array.isArray(snap.duel.participants) && snap.duel.participants.length > 0) {
+    characterStats = null;
     if (liveSnap?.duel?.round !== snap.duel.round || snap.duel.phase_name !== "Planning") {
       resetParty();
       if (snap.duel.phase_name === "Planning") showChapter("forecast");
     }
     liveSnap = snap;
     if (lastDuelID !== snap.duel.duel_id || lastLocalGID !== snap.local_player_gid) {
+      if (lastDuelID !== snap.duel.duel_id || selectedStatsGID === String(lastLocalGID)) {
+        selectedStatsGID = "";
+      }
       $("more").open = false;
       selectedTargetId = healTargetId = "";
       castDetails.clear();
@@ -2954,7 +2957,8 @@ function applySnapshot(snap) {
     renderBattle();
     triggerLiveAnimations(snap.duel);
     if (activePage === "stats") renderStatsPage();
-  } else if (snap.err) {
+  } else if (snap.err || snap.player_stats) {
+    characterStats = snap.player_stats || null;
     const wasLive = liveSnap !== null;
     liveSnap = null;
     resetParty();
@@ -2963,7 +2967,7 @@ function applySnapshot(snap) {
     lastUnitHP.clear();
     prevUnitHPPct.clear();
     lastFeedSeq = 0;
-    waitingMsg = snap.err;
+    waitingMsg = snap.err || "Waiting for live duel";
     if (wasLive || $("spells").querySelector(".spell") || !$("stage-waiting")) {
       renderBattle();
     } else {
