@@ -272,6 +272,9 @@ func schoolValue(values map[School]float64, school School, fallback float64) flo
 type pipelineOptions struct {
 	ignoreAbsorb   bool
 	isOverTimeTick bool
+	dotRounds      int
+	dotCrit        float64
+	critTarget     *Target
 	usedCharms     map[int]bool
 	outgoing       *float64
 }
@@ -299,9 +302,22 @@ func EffectsAfterTick(school School, heal bool, amount, pierce float64, t Target
 		_, _, left := healPulse(amount, sp, Caster{}, t, r, 0, t.HealIn, 0, true, nil, &amount)
 		return left
 	}
-	opts := pipelineOptions{isOverTimeTick: true, outgoing: &amount}
-	_, _, _, _, left, _ := directDamageWithOptions(amount, sp, Caster{Pierce: pierce}, t, r, opts)
+	_, left, _ := ResolveDamageTick(school, amount, pierce, t, r)
 	return left
+}
+
+// ResolveDamageTick applies only the defenses still present when a stored
+// pulse lands. Its outgoing bonuses, conversion and crit are already baked in.
+func ResolveDamageTick(school School, amount, pierce float64, t Target, r Rules) (float64, []Effect, []string) {
+	r = r.normalized()
+	r.GlobalConvertTo = ""
+	opts := pipelineOptions{isOverTimeTick: true, outgoing: &amount}
+	dmg, _, _, _, left, _ := directDamageWithOptions(amount, Spell{School: school}, Caster{Pierce: pierce}, t, r, opts)
+	dmg = r.Rounding.finish(dmg)
+	if r.GlobalHitCap > 0 {
+		dmg = math.Min(dmg, r.GlobalHitCap)
+	}
+	return dmg, left, diffConsumedWards(t.Effects, left)
 }
 
 // directDamage evaluates one pre-critical base roll. It returns the final
@@ -433,6 +449,17 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 
 	if opts.outgoing != nil {
 		st.x = *opts.outgoing
+	}
+	// The resolver stores a single outgoing amount on the hanging effect.
+	// Critical damage is locked in before the client sets ParamPerRound.
+	if opts.dotRounds > 0 {
+		if opts.dotCrit > 0 {
+			st.applyFactor("DoT critical", opts.dotCrit, "critical on the full hanging amount")
+		}
+		total := st.x
+		st.x = math.Trunc(total / float64(opts.dotRounds))
+		st.steps = append(st.steps, Step{Name: "DoT per tick", Before: total, After: st.x,
+			Note: fmt.Sprintf("divide by %d rounds before target defenses", opts.dotRounds)})
 	}
 	// 7. Target aura. AuraResist uses reduction sign convention: positive is
 	// protection and can be pierced; negative is incoming boost and cannot.

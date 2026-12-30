@@ -116,6 +116,46 @@ func TestPerPipTempestAndAvailablePips(t *testing.T) {
 	}
 }
 
+func TestCriticalDotSpendsAbsorbBeforeNextTick(t *testing.T) {
+	sp := Spell{School: SchoolDeath, Type: SpellDamageOverTime,
+		OverTime: &OverTimeSpec{TotalMax: 300, NumRounds: 3}}
+	f, err := ForecastSpell(sp, Caster{Level: 100, Critical: 100}, Target{Absorb: 150}, DefaultRules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, f.NormalMax, 150, 0)
+	near(t, f.CritMax, 450, 0)
+	near(t, f.OverTime.Ticks[1].Forecast.CritMin, 200, 0)
+}
+
+func TestDeerKnightEpicWithPlague(t *testing.T) {
+	// Resolver cast with +128% damage, 27 flat and Plague. The hanging
+	// parameter was 738 before crit and 1123 / 1080 after each target's block.
+	sp := Spell{Name: "Deer Knight", School: SchoolDeath, Type: SpellDamageOverTime, Accuracy: 100, Enchant: 300,
+		OverTime: &OverTimeSpec{HasInitial: true, InitialMin: 300, InitialMax: 300, TotalMin: 270, TotalMax: 270, NumRounds: 3}}
+	c := Caster{Level: 161, Damage: 128, FlatDamage: 27, Critical: 651, Pierce: 26,
+		Effects: []Effect{{Name: "Plague", Kind: Charm, Amount: -25}}}
+	for _, tc := range []struct {
+		resist, block, initial, critInitial, tick, critTick float64
+	}{
+		{35, 198, 717, 1091, 223, 340},
+		{45, 250, 639, 935, 199, 291},
+	} {
+		f, err := ForecastSpell(sp, c, Target{Resist: tc.resist, Block: tc.block, HP: 4000}, DefaultRules())
+		if err != nil {
+			t.Fatal(err)
+		}
+		near(t, f.OverTime.Initial.Forecast.NormalMin, tc.initial, 0)
+		near(t, f.OverTime.Initial.Forecast.CritMin, tc.critInitial, 0)
+		for _, tick := range f.OverTime.Ticks {
+			near(t, tick.Forecast.NormalMin, tc.tick, 0)
+			near(t, tick.Forecast.CritMin, tc.critTick, 0)
+		}
+		near(t, f.NormalMax, tc.initial+3*tc.tick, 0)
+		near(t, f.CritMax, tc.critInitial+3*tc.critTick, 0)
+	}
+}
+
 func TestOverTimeDoTWardConsumptionAndCumulativeKO(t *testing.T) {
 	// Fire Elf: 100 initial + 210 over 3 rounds (70/tick).
 	// Blade +35% persists across all pulses; Tower Shield -50% consumes on initial hit only.

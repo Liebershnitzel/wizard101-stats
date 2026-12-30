@@ -629,12 +629,15 @@ func TargetFromParticipant(p duel.Participant, spellSchool combat.School, belief
 		t.HealIn = normGameStatPct(p.Stats.HealInAllPct, us)
 	}
 
-	hasDecoded := p.Stats.ResistByIndex.Valid || p.Stats.StatResist != 0 || p.Stats.ResistPct != 0 || p.Stats.BlockRating != 0 || p.Stats.BlockRatingByIndex.Valid
+	hasDecoded := p.Stats.ResistByIndex.Valid || p.Stats.StatResist != 0 || p.Stats.ResistPct != 0 ||
+		p.Stats.ResistAllPct != 0 || p.Stats.BlockRating != 0 || p.Stats.BlockRatingByIndex.Valid
 	if p.Stats.ResistByIndex.Valid {
 		t.ResistBySchool = buildSchoolMap(p.Stats.ResistByIndex, p.Stats.ResistAllPct, us, true)
 		if v, ok := t.ResistBySchool[spellSchool]; ok {
 			t.Resist = v
 		}
+	} else if p.Stats.ResistAllPct != 0 && t.Resist == 0 {
+		t.Resist = normGameStatPct(p.Stats.ResistAllPct, us)
 	}
 	if p.Stats.ResistFlatByIndex.Valid {
 		t.FlatResistBySchool = buildSchoolMap(p.Stats.ResistFlatByIndex, p.Stats.ResistFlatAll, us, false)

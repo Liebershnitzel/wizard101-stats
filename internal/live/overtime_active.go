@@ -1,11 +1,11 @@
 package live
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
 	"wizoracle/internal/combat"
+	"wizoracle/internal/combatlog"
 	"wizoracle/internal/duel"
 	"wizoracle/internal/infer"
 )
@@ -44,95 +44,82 @@ func effectBaseTick(e duel.Effect) float64 {
 	return 0
 }
 
-// An active effect lacks a caster ID. Only estimate gear pierce when
-// there is one possible opposing caster.
-func tickPierce(d *duel.Duel, team int, school combat.School) float64 {
-	var opponent *duel.Participant
+// Memory identifies the spell and target but omits its caster. Resolver
+// additions carry the full outgoing amount even after the live effect has
+// switched to a per-round parameter and countdown.
+func (e *Engine) identifyDOTCasters(d *duel.Duel, results []combatlog.Event) {
+	var history []combatlog.Event
 	for i := range d.Participants {
 		p := &d.Participants[i]
-		if p.TeamID != team {
-			if opponent != nil {
-				return 0
+		for j := range p.Effects {
+			ef := &p.Effects[j]
+			if ef.EffectType != 76 || ef.RoundsLeft <= 0 || ef.Name == "" {
+				continue
 			}
-			opponent = p
+			if history == nil {
+				history = append(e.log.Events(), results...)
+			}
+			ef.CasterGID = dotCaster(d, p.GID, *ef, history)
+		}
+	}
+}
+
+func dotCaster(d *duel.Duel, target uint64, ef duel.Effect, events []combatlog.Event) uint64 {
+	elapsed := 0
+	if ef.ParamPerRound > 0 {
+		elapsed = ef.RoundsLeft - int(ef.AmountPct)
+	}
+	var caster uint64
+	for i := range events {
+		ev := &events[i]
+		if ev.DuelID != d.DuelID || ev.TargetGID != target || ev.Kind != combatlog.EventEffectAdded ||
+			ev.Modifier == nil || ev.Modifier.Type != "kDamageOverTime" || ev.CasterGID == 0 ||
+			!strings.EqualFold(ev.SpellName, ef.Name) {
+			continue
+		}
+		// The first tick occurs either this round or next, depending on initiative.
+		age := d.Round - ev.Round
+		if age < elapsed || age > elapsed+1 {
+			continue
+		}
+		total := int(ev.Modifier.Param)
+		if ef.ParamPerRound > 0 {
+			if total/ef.RoundsLeft != ef.ParamPerRound {
+				continue
+			}
+		} else if total != int(ef.AmountPct) {
+			continue
+		}
+		if caster != 0 && caster != ev.CasterGID {
+			return 0
+		}
+		caster = ev.CasterGID
+	}
+	return caster
+}
+
+func tickPierce(d *duel.Duel, team int, school combat.School, caster uint64) (float64, bool) {
+	opponent := member(d, caster)
+	if caster == 0 {
+		for i := range d.Participants {
+			p := &d.Participants[i]
+			if p.TeamID != team {
+				if opponent != nil {
+					return 0, false
+				}
+				opponent = p
+			}
 		}
 	}
 	if opponent == nil {
-		return 0
+		return 0, false
 	}
 	c := CasterFromParticipant(*opponent, d)
 	pierce, ok := c.PierceBySchool[school]
 	if !ok {
 		pierce = c.Pierce
 	}
-	if d.ScalarPierce > 0 {
-		pierce *= d.ScalarPierce
-	}
-	return math.Max(0, pierce)
-}
-
-func wardMatchesSchool(w duel.Effect, schoolID int) bool {
-	if w.DamageType <= 0 || schoolID <= 0 {
-		return true
-	}
-	return w.DamageType == schoolID
-}
-
-func wardVariantKey(w duel.Effect) string {
-	return fmt.Sprintf("%s|%s|%s|%d|%.2f|%.2f", w.Kind, w.Name, variantForEffect(w), w.DamageType, w.AmountPct, w.AmountFlat)
-}
-
-func wardDisplayName(w duel.Effect) string {
-	if w.Kind == "prism" {
-		if w.Name != "" {
-			return w.Name
-		}
-		return "Prism"
-	}
-	if w.Kind == "absorb" {
-		return fmt.Sprintf("Absorb %.0f", math.Abs(w.AmountFlat))
-	}
-	v := math.Round(w.AmountPct)
-	base := w.Name
-	if base == "" {
-		if v > 0 {
-			base = "Trap"
-		} else {
-			base = "Shield"
-		}
-	}
-	if v > 0 {
-		return fmt.Sprintf("%s +%.0f%%", base, v)
-	}
-	if v < 0 {
-		return fmt.Sprintf("%s %.0f%%", base, v)
-	}
-	return base
-}
-
-func targetResistPercent(p duel.Participant, school combat.School, tracker *infer.Tracker) float64 {
-	// Prefer decoded WizGameStats resist when present.
-	scale := 1.0
-	if p.Stats.UnitScale == "decimal_fraction" || p.Stats.UnitScale == "fraction" {
-		scale = 100.0
-	}
-	total := p.Stats.ResistAllPct * scale
-	if idx, ok := PositionalVectorIndex(school); ok && p.Stats.ResistByIndex.Valid && idx < len(p.Stats.ResistByIndex.Values) {
-		total += p.Stats.ResistByIndex.Values[idx] * scale
-	}
-	if total == 0 && p.Stats.StatResist != 0 {
-		total = p.Stats.StatResist * scale
-	}
-	// If decoded resist is 0 and tracker has an inferred resist midpoint for this target, use it.
-	if total == 0 && tracker != nil && school != "" {
-		if b, ok := tracker.Belief(TargetKey(p)); ok {
-			if sb, ok := b.Schools[school]; ok && sb.Resist.Informative && len(sb.Resist.Ranges) > 0 {
-				r := sb.Resist.Ranges[0]
-				total = (r.Min + r.Max) / 2
-			}
-		}
-	}
-	return total
+	return pierce + c.AuraPierce, true
 }
 
 // EvaluateActiveOverTimes computes live per-tick damage schedules for all active
@@ -149,20 +136,9 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 		p := &d.Participants[pi]
 		p.ActiveDOTs = nil
 
-		// Build target-side consumable ward pool in newest-first order (reverse of list order).
-		var wardPool []duel.Effect
-		for i := len(p.Effects) - 1; i >= 0; i-- {
-			ef := p.Effects[i]
-			if ef.Kind == "ward" || ef.Kind == "prism" || ef.Kind == "absorb" {
-				wardPool = append(wardPool, ef)
-			}
-		}
-
 		type tickSource struct {
-			schoolID  int
-			pierce    float64
-			target    combat.Target
-			remainder float64
+			school combat.School
+			pierce float64
 		}
 		var sources []tickSource
 		maxRounds := 0
@@ -199,19 +175,26 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 				}
 			}
 
-			target, _, _ := TargetFromParticipant(*p, school, nil)
-			source := tickSource{schoolID: ef.DamageType, pierce: tickPierce(d, p.TeamID, school), target: target}
-			if ef.EffectType == 76 && ef.ParamPerRound == 0 && ef.RoundsLeft == rounds && ef.AmountPct > 0 {
-				source.remainder = ef.AmountPct - baseTick*float64(rounds)
-			}
-			sources = append(sources, source)
+			pierce, known := tickPierce(d, p.TeamID, school, ef.CasterGID)
+			sources = append(sources, tickSource{school: school, pierce: pierce})
 			maxRounds = max(maxRounds, rounds)
 			p.ActiveDOTs = append(p.ActiveDOTs, duel.ActiveOverTime{
-				Name: name, School: schoolName, IsHeal: isHeal, RoundsLeft: rounds, BasePerTick: baseTick,
+				UnknownPierce: !isHeal && !known,
+				Name:          name, School: schoolName, IsHeal: isHeal, RoundsLeft: rounds, BasePerTick: baseTick,
 			})
 		}
 
 		// Process all effects in application order before advancing a round.
+		if len(sources) == 0 {
+			continue
+		}
+		var belief *infer.TargetBelief
+		if tracker != nil {
+			if b, ok := tracker.Belief(TargetKey(*p)); ok {
+				belief = &b
+			}
+		}
+		target, _, _ := TargetFromParticipant(*p, "", belief)
 		// A second DoT can consume a duplicate trap before the first ticks again.
 		for t := 1; t <= maxRounds; t++ {
 			for i, source := range sources {
@@ -220,84 +203,9 @@ func EvaluateActiveOverTimes(d *duel.Duel, tracker *infer.Tracker) {
 					continue
 				}
 				val := dot.BasePerTick
-				if t == dot.RoundsLeft {
-					val += source.remainder
-				}
-				curSchoolID := source.schoolID
-				school := SchoolFromID(curSchoolID)
-				curSchool := school
 				var consumed []string
-
 				if !dot.IsHeal {
-					pierce := source.pierce
-					if rules.GlobalPierceSchool == "" || rules.GlobalPierceSchool == school {
-						pierce += rules.GlobalPierce
-					}
-					target := source.target
-					aura := target.AuraResist + target.AuraResistBySchool[school]
-					spent := math.Min(pierce, math.Max(0, aura))
-					pierce -= spent
-					val = math.Trunc(val * (1 - (aura-spent)/100))
-					// Newest-first ward consumption for this tick, deduplicated by variant per tick.
-					usedVariants := map[string]bool{}
-					var nextPool []duel.Effect
-					for _, w := range wardPool {
-						if val <= 0 || !wardMatchesSchool(w, curSchoolID) {
-							nextPool = append(nextPool, w)
-							continue
-						}
-						vk := wardVariantKey(w)
-						if usedVariants[vk] {
-							// Identical duplicate ward stays for the next tick!
-							nextPool = append(nextPool, w)
-							continue
-						}
-						usedVariants[vk] = true
-						consumed = append(consumed, wardDisplayName(w))
-						switch w.Kind {
-						case "ward":
-							spent := math.Min(pierce, math.Max(0, -w.AmountPct))
-							pierce -= spent
-							val = math.Trunc(val * (1.0 + (w.AmountPct+spent)/100.0))
-						case "absorb":
-							abs := math.Abs(w.AmountFlat)
-							if abs > 0 {
-								if abs >= val {
-									rem := abs - val
-									val = 0
-									if rem > 0 {
-										w.AmountFlat = rem
-										nextPool = append(nextPool, w)
-									}
-								} else {
-									val -= abs
-								}
-							}
-						case "prism":
-							if w.ConvertTo != 0 {
-								curSchoolID = w.ConvertTo
-								curSchool = SchoolFromID(curSchoolID)
-							}
-						}
-					}
-					wardPool = nextPool
-
-					flat, ok := target.FlatResistBySchool[curSchool]
-					if !ok {
-						flat = target.FlatResist
-					}
-					val = math.Max(0, val-flat)
-					resPct := targetResistPercent(*p, curSchool, tracker)
-					resPct -= math.Min(pierce, math.Max(0, resPct))
-					if resPct != 0 {
-						val = math.Trunc(val * (1.0 - resPct/100.0))
-					}
-					// The hanging amount already includes the caster's outgoing
-					// modifiers. Apply the battlefield ceiling after defenses.
-					val = math.Max(0, val)
-					if rules.GlobalHitCap > 0 {
-						val = math.Min(val, rules.GlobalHitCap)
-					}
+					val, target.Effects, consumed = combat.ResolveDamageTick(source.school, val, source.pierce, target, rules)
 				} else {
 					// Heal-over-time: apply incoming heal % bonus.
 					scale := 1.0

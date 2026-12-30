@@ -182,7 +182,17 @@ func forecastDetails(f *combat.Forecast, critChance float64) []string {
 	// Use each pulse's own forecast: wards and absorbs can change between ticks.
 	first, healing := f, f.Heal
 	label := "Low roll"
-	if ot := f.OverTime; ot != nil {
+	if ot := f.OverTime; ot != nil && !ot.IsHeal && len(ot.Ticks) > 0 {
+		first = &ot.Ticks[0].Forecast
+		if ot.Initial != nil {
+			first = &ot.Initial.Forecast
+		}
+		lines = append(lines, dotLine(ot, false))
+		if critChance > 0 {
+			lines = append(lines, dotLine(ot, true))
+		}
+		label = "First pulse"
+	} else if ot != nil {
 		var parts []string
 		if ot.Initial != nil {
 			parts = append(parts, "Now "+splitRange(&ot.Initial.Forecast, critChance))
@@ -224,6 +234,31 @@ func forecastDetails(f *combat.Forecast, critChance float64) []string {
 		lines = append(lines, line)
 	}
 	return append(lines, modifierLines(label, first, healing)...)
+}
+
+func dotLine(ot *combat.OverTimeForecast, critical bool) string {
+	label := "Normal"
+	if critical {
+		label = "Crit"
+	}
+	damage := func(f *combat.Forecast) (float64, float64) {
+		if critical {
+			return f.CritMin, f.CritMax
+		}
+		return f.NormalMin, f.NormalMax
+	}
+	if ot.Initial != nil {
+		label += "   Now " + amountRange(damage(&ot.Initial.Forecast)) + "   •"
+	}
+	var ticks []string
+	var low, high float64
+	for i := range ot.Ticks {
+		minimum, maximum := damage(&ot.Ticks[i].Forecast)
+		ticks = append(ticks, amountRange(minimum, maximum))
+		low += minimum
+		high += maximum
+	}
+	return label + "   Ticks " + strings.Join(ticks, " + ") + "   •   DoT total " + amountRange(low, high)
 }
 
 func splitRange(f *combat.Forecast, critChance float64) string {

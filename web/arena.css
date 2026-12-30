@@ -2547,6 +2547,7 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 .mod-chip, .mod-heading, .dot-later { font-size: 12px; }
 .in-duel .hit-label {
   position: static;
+  container-type: inline-size;
   min-height: 65px;
   justify-content: center;
   transform: none;
@@ -2568,6 +2569,32 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 }
 .in-duel .hit-label .likely { font-size: 16px; color: var(--champagne); font-weight: 750; }
 .in-duel .hit-label em { font-size: 11px; }
+.in-duel .hit-label .dot-forecast {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 5px;
+  font-size: clamp(11px, 4.7cqw, 14px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.dot-forecast strong { color: #c5beda; font-size: .93em; }
+.in-duel .hit-label .dot-forecast em { font-size: 10px; padding: 1px 3px; letter-spacing: 0; }
+.in-duel .hit-label .dot-row { display: contents; font-size: inherit; letter-spacing: 0; }
+.dot-row b:first-child { text-align: left; }
+.dot-row b:nth-child(3) { color: #ade9e7; }
+.dot-row i { font-style: normal; }
+.in-duel .hit-label .dot-row.favored { color: var(--champagne); }
+@container (max-width: 262px) {
+  .dot-row i { display: none; }
+  .in-duel .hit-label .dot-forecast { column-gap: 2px; }
+}
+@container (max-width: 180px) {
+  .in-duel .hit-label .dot-forecast { font-size: 10px; }
+  .in-duel .hit-label .dot-forecast em { font-size: 9px; padding-inline: 1px; }
+  .dot-row b:nth-child(3) { word-spacing: -1px; }
+}
 /* Keep a utility card or heal from moving the hand under the pointer. */
 .in-duel #enemies.has-attacks .hit-label[hidden] {
   display: block !important;

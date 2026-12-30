@@ -3,6 +3,7 @@ package live
 import (
 	"testing"
 
+	"wizoracle/internal/combatlog"
 	"wizoracle/internal/duel"
 )
 
@@ -61,14 +62,62 @@ func TestEvaluateActiveOverTimes_FeintAndStackedTraps(t *testing.T) {
 	}
 }
 
-func TestActiveDotRemainderOnFinalTick(t *testing.T) {
+func TestActiveDotUsesStoredIntegerForEveryTick(t *testing.T) {
 	d := &duel.Duel{Participants: []duel.Participant{{HP: 3000, Effects: []duel.Effect{
 		{Kind: "overtime", EffectType: 76, AmountPct: 1814, RoundsLeft: 3},
 	}}}}
 	EvaluateActiveOverTimes(d, nil)
 	dot := d.Participants[0].ActiveDOTs[0]
-	if dot.NextTickDamage != 604 || dot.Ticks[2].Damage != 606 || dot.TotalRemaining != 1814 {
+	if dot.NextTickDamage != 604 || dot.Ticks[2].Damage != 604 || dot.TotalRemaining != 1812 {
 		t.Fatalf("unexpected schedule: %+v", dot)
+	}
+}
+
+func TestActiveDeerKnightWithTwoWizards(t *testing.T) {
+	engine := NewEngine(nil, nil, nil)
+	d := &duel.Duel{DuelID: 1, Round: 2, Participants: []duel.Participant{
+		{GID: 1, TeamID: 1, Stats: duel.Stats{PierceAllPct: .26, UnitScale: "decimal_fraction"}},
+		{GID: 2, TeamID: 1},
+		{GID: 3, HP: 2924, Stats: duel.Stats{ResistAllPct: .35, UnitScale: "decimal_fraction"}},
+		{GID: 4, HP: 12330, Stats: duel.Stats{ResistAllPct: .45, UnitScale: "decimal_fraction"}},
+	}}
+	var events []combatlog.Event
+	for i, amount := range []int32{1123, 1080} {
+		p := &d.Participants[i+2]
+		p.Effects = []duel.Effect{{Name: "Deer Knight", Kind: "overtime", DamageType: 6,
+			EffectType: 76, RoundsLeft: 3, AmountPct: float64(amount)}}
+		events = append(events, combatlog.Event{Kind: combatlog.EventEffectAdded, DuelID: 1, Round: 2,
+			CasterGID: 1, TargetGID: p.GID, SpellName: "Deer Knight",
+			Modifier: &combatlog.Modifier{Type: "kDamageOverTime", Param: amount}})
+	}
+	engine.identifyDOTCasters(d, events)
+	check := func(rounds int) {
+		t.Helper()
+		EvaluateActiveOverTimes(d, nil)
+		for i, want := range []float64{340, 291} {
+			dot := d.Participants[i+2].ActiveDOTs[0]
+			if dot.UnknownPierce || dot.NextTickDamage != want || dot.TotalRemaining != want*float64(rounds) {
+				t.Fatalf("enemy %d, expected %d x %.0f, got %+v", i, rounds, want, dot)
+			}
+		}
+	}
+	check(3)
+	for _, ev := range events {
+		engine.log.AppendEvent(ev)
+	}
+	d.Round = 4
+	for i, tick := range []int{374, 360} {
+		ef := &d.Participants[i+2].Effects[0]
+		ef.CasterGID, ef.AmountPct, ef.ParamPerRound = 0, 2, tick
+	}
+	engine.identifyDOTCasters(d, nil)
+	check(2)
+	duplicate := events[0]
+	duplicate.CasterGID = 2
+	engine.identifyDOTCasters(d, []combatlog.Event{duplicate})
+	EvaluateActiveOverTimes(d, nil)
+	if !d.Participants[2].ActiveDOTs[0].UnknownPierce {
+		t.Fatal("assigned a caster to an ambiguous tick")
 	}
 }
 

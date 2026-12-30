@@ -80,6 +80,7 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 	}
 	e.updateBubble(d, results)
 	EnrichDuel(d, e.db)
+	e.identifyDOTCasters(d, results)
 	EvaluateActiveOverTimes(d, e.tracker)
 	hits := e.log.ObserveSnapshot(d, e.lastPreds)
 	if prev, ok := e.turn.attacks[casterGID]; !ok || prev.Round != d.Round {

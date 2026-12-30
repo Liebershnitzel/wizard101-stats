@@ -716,7 +716,8 @@ function activeDotMarkup(unit, location = "analysis") {
     if (!summary) return "";
     const { sources, rounds, duration, total } = summary;
     const type = heal ? "HoT" : "DoT";
-    const label = sources.length > 1 ? `${sources.length} ${type}s` : type;
+    const estimated = sources.some(({ dot }) => dot.unknown_pierce);
+    const label = (sources.length > 1 ? `${sources.length} ${type}s` : type) + (estimated ? " est." : "");
     const id = escapeHTML(`${location}-${type}-${beliefKey(unit)}`.replace(/\s/g, "-"));
     const lethal = !heal && !unit.active_dots.some(dot => dot?.is_heal) &&
       (sources.some(({ dot }) => dot.kills_target) || (unit.hp > 0 && total != null && total >= unit.hp));
@@ -733,6 +734,7 @@ function activeDotMarkup(unit, location = "analysis") {
       <span class="dot-pill">
         ${sources.length === 1 ? spellIcon(first.name) : ""}${label} · <b>${next} next</b> · ${tickText(total, heal)} total${lethal ? " · KO" : ""}
         ${later.length ? `<span class="dot-later">Then ${later.join(" → ")}</span>` : ""}
+        ${estimated ? '<span class="dot-later">Caster pierce unknown</span>' : ""}
       </span>
       <span class="dot-tip" id="${id}" role="tooltip" popover="manual">
         <span class="dot-tip-head"><strong>${label} · ${tickText(total, heal)} total</strong>
@@ -1854,7 +1856,8 @@ function renderLiveAnalysis(card, ctx, targetP, isHeal) {
   const before = card.originalTargets?.find(t => t.gid === tp?.gid);
   const projected = tp && before && forecastChanged(before, tp);
   if (tp?.supported) {
-    const timing = tp.forecast?.over_time ? "Full duration" : "";
+    const ot = tp.forecast?.over_time;
+    const timing = ot?.ticks?.length ? `Total · ${ot.ticks.length} ticks` : "";
     const projection = projected ? "With " + card.projectedBlade : "";
     const note = [need, timing, projection].filter(Boolean).join(" · ");
     renderHandForecast(card, note, [tp.min, tp.max], [tp.crit_min, tp.crit_max], critChance(tp), isHeal);
@@ -2016,6 +2019,32 @@ function renderLiveAnalysis(card, ctx, targetP, isHeal) {
   }
 }
 
+function dotForecastHTML(tp, badge) {
+  const ot = tp.forecast?.over_time;
+  if (!ot?.ticks?.length || ot.is_heal || ot.ticks.some(t => !t.forecast)) return "";
+  const chance = critChance(tp);
+  const row = critical => {
+    const key = critical ? "crit" : "normal";
+    const values = hit => [hit[key + "_min"], hit[key + "_max"]];
+    const initial = ot.initial ? range(values(ot.initial.forecast)) : "—";
+    const ticks = ot.ticks.map(t => values(t.forecast));
+    const amounts = ticks.map(range);
+    const sum = range([0, 1].map(i => ticks.reduce((total, t) => total + t[i], 0)));
+    const equal = amounts.every(v => v === amounts[0]);
+    const schedule = equal ? `${amounts[0]} × ${ticks.length}` : amounts.join(" + ");
+    const total = critical ? range([tp.crit_min, tp.crit_max]) : range([tp.min, tp.max]);
+    const title = critical ? `Crit ${Math.round(chance * 100)}%` : "Normal";
+    return `<span class="dot-row${critical === (chance > .5) ? " favored" : ""}">
+      <b>${title}</b><b>${initial}</b>
+      <b>${schedule}<i> = ${sum}</i></b><b>${total}</b>
+    </span>`;
+  };
+  return `<span class="dot-forecast">
+    <em>${badge}</em><strong>Hit</strong><strong>DoT</strong><strong>Total</strong>
+    ${row(false)}${chance > 0 ? row(true) : ""}
+  </span>`;
+}
+
 function showEnemyForecast(label, tp, short) {
   const ko = tp.kill_on_hit_probability || 0;
   const badge = short ? "Pips short" : ko >= 0.999999 ? "Lethal" : ko > 0 ? "Possible KO" : "Survives";
@@ -2025,7 +2054,8 @@ function showEnemyForecast(label, tp, short) {
     : "";
   const timing = tp.forecast?.over_time ? " · Full duration" : "";
   label.className = "hit-label " + (badge === "Lethal" ? "lethal" : ko > 0 ? "" : "neutral");
-  label.innerHTML = `<span class="${chance <= .5 ? "likely" : ""}">Normal ${range([tp.min, tp.max])}</span>${crit}<em>${badge}${timing}</em>`;
+  label.innerHTML = dotForecastHTML(tp, badge) ||
+    `<span class="${chance <= .5 ? "likely" : ""}">Normal ${range([tp.min, tp.max])}</span>${crit}<em>${badge}${timing}</em>`;
   label.hidden = false;
 }
 
@@ -2267,7 +2297,8 @@ function inspectSpell() {
       const tp = card.pred?.targets?.find(t => t.gid === p.gid);
       const pName = displayUnitName(p);
       if (!tp || !tp.supported) return `<p>${escapeHTML(pName)}<br><b>${escapeHTML(card.typeName || "Utility")}</b></p>`;
-      return `<p>${escapeHTML(pName)}<br>Normal <b>${range([tp.min, tp.max])}</b> · Crit <b>${range([tp.crit_min, tp.crit_max])}</b> (${probabilityText(critChance(tp))})</p>`;
+      return `<p>${escapeHTML(pName)}<br>Normal <b>${range([tp.min, tp.max])}</b> · Crit <b>${range([tp.crit_min, tp.crit_max])}</b> (${probabilityText(critChance(tp))})</p>
+        ${tp.forecast?.over_time ? pulseTable(tp.forecast) : ""}`;
     }).join("");
     show(card.name, `<div class="inspect">${art}<div>
       <p><b>${escapeHTML(card.school)}${FAMILY_LABEL[card.spellType] ? ` &middot; ${FAMILY_LABEL[card.spellType]}` : ""}</b></p>

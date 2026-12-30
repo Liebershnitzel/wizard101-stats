@@ -98,8 +98,7 @@ export function summarizeOverTime(dots, isHeal = false) {
   const effects = dots.filter(dot => dot && Boolean(dot.is_heal) === isHeal);
   if (!effects.length) return null;
 
-  // The live engine resolves wards in application order and puts any
-  // remainder on the last tick. Never extrapolate from the first tick.
+  // Each pulse can consume wards, so use its resolved amount.
   const sources = effects.map(dot => {
     const ticks = new Map();
     for (const tick of Array.isArray(dot.ticks) ? dot.ticks : []) {

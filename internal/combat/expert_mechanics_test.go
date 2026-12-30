@@ -253,12 +253,12 @@ func TestHealingModifierIsolation(t *testing.T) {
 }
 
 func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
-	// 1. Pure DoT: 100% enchant split evenly across 3 ticks, remainder on final tick.
+	// Pure DoT: apply the enchant once, then store an integer per-round amount.
 	pure := Spell{
 		Name:     "Scald",
 		School:   SchoolFire,
 		Accuracy: 100,
-		Enchant:  100, // 33 / 33 / 34
+		Enchant:  100,
 		Type:     SpellDamageOverTime,
 		OverTime: &OverTimeSpec{TotalMin: 300, TotalMax: 300, NumRounds: 3},
 	}
@@ -268,8 +268,8 @@ func TestOverTimeEnchantSplitsSharedCritAndOTTraps(t *testing.T) {
 	}
 	near(t, otfPure.Ticks[0].Forecast.NormalMin, 133, 1e-9)
 	near(t, otfPure.Ticks[1].Forecast.NormalMin, 133, 1e-9)
-	near(t, otfPure.Ticks[2].Forecast.NormalMin, 134, 1e-9)
-	near(t, otfPure.NormalMin, 400, 1e-9)
+	near(t, otfPure.Ticks[2].Forecast.NormalMin, 133, 1e-9)
+	near(t, otfPure.NormalMin, 399, 1e-9)
 
 	// 2. Hybrid DoT: 50/50 split (odd 101 -> 50 initial, 51 across 3 ticks = 17/17/17).
 	// OverTimeOnly trap skips initial hit and triggers on tick 1 only!
