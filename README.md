@@ -1,4 +1,8 @@
-# wiz-oracle
+# Duel Oracle
+
+Duel Oracle is a Wizard101 dashboard that shows your hand, tracks effects on both teams and forecasts damage against each enemy. [View screenshots](#screenshots)
+
+![Sample four-wizard duel with Scarecrow damage, critical chances and KO indicators for four enemies](docs/screenshots/battle.jpg)
 
 ## Run Duel Oracle on Windows
 
@@ -15,6 +19,24 @@ You can copy the same executable to another PC. It bundles the dashboard and bui
 **In-game hover** — During planning, hold the cursor still over a card for about 0.65 seconds. A click-through panel shows supported damage or healing ranges, critical chances, HP after the hit, modifiers and ticks by target. It scales to the game window and monitor. Longer forecasts rotate through pages. **Estimated slot** means Oracle inferred the card from cursor position. Check the spell name before relying on that forecast.
 
 **Battle details → Last hits** keeps pre-cast forecasts and each player's latest recorded hits available after the cards leave your hand. Open **Battle log** for earlier rounds. Individual amounts come from the game's local `WizardClient.log` when available and can exceed the target's remaining HP. When individual results are unavailable, Oracle uses observed HP changes and labels ambiguous totals as net changes.
+
+## Screenshots
+
+These examples use simulated duels and the built-in Battle Guide. Select an image to see it at full size. The pet alert requires a build from this source or a release that includes it. The v1.7.0 executable predates this feature.
+
+**Pet casts** appear above the duel circle during execution when the client log confirms both a pet spell and a regular spell from the same wizard in one round. The log can reveal the recipients and effects before the animation plays. May Cast and Will Cast share the **Pet cast** label because the log doesn’t reliably distinguish them.
+
+![Pixie Life heals Finn for 609 HP and Legion Shield protects all four wizards while their regular spells remain visible](docs/screenshots/pet-casts.jpg)
+
+| Damage over time | Spell details |
+| --- | --- |
+| ![Deer Knight opening damage, three ticks and totals by enemy](docs/screenshots/damage-over-time.jpg) | ![Scarecrow card with pip cost, accuracy and damage estimates for each target](docs/screenshots/spell.jpg) |
+| **Battle-wide cheats** | **Boss profile** |
+| ![Aeon of Atavus polymorph rules, target priorities and victory condition](docs/screenshots/guide.jpg) | ![Basil the Brigand's reactions to blades and traps and his reference deck](docs/screenshots/boss.jpg) |
+
+**Wizard Stats** shows the selected wizard’s universal bonuses, power pip chance and totals by school.
+
+![Death wizard's level, health, power pip breakdown and stats across all seven schools](docs/screenshots/stats.jpg)
 
 ## Wizard101 practice arena
 
