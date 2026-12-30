@@ -756,18 +756,6 @@ function unitRole(unit, player) {
   return unit.team_id === player.team_id ? "Ally" : "Enemy";
 }
 
-function turnLabel(ctx, unit) {
-  const turn = ctx.turns.indexOf(unit) + 1;
-  const name = displayUnitName(unit);
-  const you = unit === ctx.player && name !== "You" ? " (You)" : "";
-  return `${turn ? "Turn " + turn + " · " : ""}${name}${you}`;
-}
-
-function turnBadge(ctx, unit) {
-  const turn = ctx.turns.indexOf(unit) + 1;
-  return turn ? `<b class="turn-number" title="Turn ${turn}" aria-label="Turn ${turn}">${turn}</b>` : "";
-}
-
 function plateHTML(p, ctx) {
   if (!ctx) {
     const effects = p.id === "wizard"
@@ -790,7 +778,7 @@ function plateHTML(p, ctx) {
   const you = p === ctx.player && labelName !== "You" ? '<span class="you-label">You</span> ' : "";
   const roleTag = p === ctx.player || role === labelName ? "" : `<small>${role}</small>`;
   const effects = effectMarkup(p.effects, "", true);
-  return `<span class="unit-name">${turnBadge(ctx, p)}${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${roleTag}</span>
+  return `<span class="unit-name">${schoolBadge(sch)}<strong>${you}${escapeHTML(labelName)}</strong>${roleTag}</span>
     <span class="health"><i class="hp-ghost" style="width:${ghostPct}%"></i><i class="hp-fill" style="width:${hpPct}%"></i><b>${int(p.hp)} / ${int(p.max_hp)}</b></span>
     <span class="plate-effects">
       <span class="lower-plate"><span class="pips">${pipMarkup(p.pips || {}, p.archmastery)}</span>${effects}</span>
@@ -1043,7 +1031,6 @@ function renderBattle() {
   const targetSel = $("target");
   const casterEl = document.querySelector(".actor.caster");
   const playerPlate = $("player");
-  const orderEl = $("order");
   let waitBanner = $("stage-waiting");
 
   if (isWaitingForLive()) {
@@ -1054,7 +1041,6 @@ function renderBattle() {
     if (liveFeed) liveFeed.hidden = true;
     if (casterEl) casterEl.hidden = true;
     if (playerPlate) { playerPlate.hidden = true; playerPlate.innerHTML = ""; }
-    if (orderEl) { orderEl.hidden = true; orderEl.innerHTML = ""; }
     renderCastGroup(enemiesEl, "");
     hitLabelsEl.innerHTML = "";
     delete targetSel.dataset.rendered;
@@ -1084,7 +1070,6 @@ function renderBattle() {
   if (waitBanner) waitBanner.hidden = true;
   if (casterEl) casterEl.hidden = false;
   if (playerPlate) playerPlate.hidden = false;
-  if (orderEl) orderEl.hidden = false;
 
   if (isLiveMode()) {
     const { player, enemies, allies } = ctx;
@@ -1100,17 +1085,6 @@ function renderBattle() {
         <button class="hit-label" data-slot="${i}" data-target="${id}" hidden></button>
       </div>`;
     }).join(""));
-
-    const firstTeam = ctx.d.first_team;
-    const orderText = firstTeam == null ? "Initiative unknown" : firstTeam === player.team_id ? "Allies first" : "Enemies first";
-    const sequence = units => units.map(unit => {
-      const label = escapeHTML(turnLabel(ctx, unit));
-      return `<button class="turn ${firstTeam === unit.team_id ? "active" : ""}" data-turn="${escapeHTML(beliefKey(unit))}" title="${label}" aria-label="${label}">
-        ${portraitMarkup(unit)}${turnBadge(ctx, unit)}</button>`;
-    }).join(icon("arrow"));
-    const order = ctx.turns.length ? sequence(ctx.turns) : [sequence(allies), sequence(shownEnemies)].filter(Boolean).join(" · ");
-    $("order").innerHTML = `<div><small>Turn order</small><strong>${orderText}</strong></div>
-      <div class="turn-sequence">${order}</div>`;
 
     renderGlobalBanner(liveSnap.duel);
     renderTeam(ctx, shownEnemies);
@@ -1132,10 +1106,6 @@ function renderBattle() {
       <button class="plate enemy ${slotClasses[i]}" data-target="${e.id}">${plateHTML(e)}</button>`).join("");
     hitLabelsEl.innerHTML = enemies.map((e, i) =>
       `<button class="hit-label" data-slot="${i}" data-target="${e.id}"></button>`).join("");
-    $("order").innerHTML = `<div><small>Turn order</small><strong>Your turn</strong></div>
-      <div class="turn-sequence">${[wizard, ...enemies].map((u, i) =>
-        `<button class="turn ${i ? "" : "active"}" data-turn="${u.id}" title="${i + 1}. ${escapeHTML(u.name)}">
-          <img src="art/${u.id}-head.webp" alt="${escapeHTML(u.name)}"></button>`).join(icon("arrow"))}</div>`;
 
     targetSel.innerHTML = enemies.map(e => `<option value="${e.id}">${escapeHTML(e.name)}</option>`).join("");
     if (!enemies.some(e => e.id === selectedTargetId)) selectedTargetId = enemies[0].id;
@@ -2636,7 +2606,7 @@ function renderAllyDetail(ctx) {
     <button class="text-button" data-clear-blade>Clear preview</button></div>` : ""}
     ${ally ? `<div class="ally-summary"><div>
       <strong>${escapeHTML(displayUnitName(ally))} · ${escapeHTML(schoolName(ally.school_id))}</strong>
-      <span>${turnBadge(ctx, ally)} ${int(ally.hp)} / ${int(ally.max_hp)} HP</span>
+      <span>${int(ally.hp)} / ${int(ally.max_hp)} HP</span>
       ${lastCastHTML(ally, true)}
       ${ctx.d.phase_name === "Planning" ? '<button class="text-button" data-pair-attack>Choose attack from Combat DB</button>' : ""}
       <button class="text-button" data-ally-stats>Full stats</button>
@@ -2663,7 +2633,8 @@ const farSigils = [[10, 43], [26.5, 16], [57, 10], [83.5, 26]];
 const nearSigils = [[16.5, 73], [43, 90], [73.5, 83], [90, 57]];
 
 function circleFigure(unit, ctx, [x, y], enemy) {
-  const name = escapeHTML(turnLabel(ctx, unit));
+  const label = displayUnitName(unit);
+  const name = escapeHTML(unit === ctx.player && label !== "You" ? label + " (You)" : label);
   const control = enemy ? `data-target="${escapeHTML(beliefKey(unit))}"` : wizardControl(unit, ctx.player);
   const art = unit.is_player ? `<img src="${wizardArt(unit.school_id)}" alt="">` : portraitMarkup(unit);
   const cast = !enemy && recentAction(liveSnap, unit.gid);
@@ -2673,7 +2644,7 @@ function circleFigure(unit, ctx, [x, y], enemy) {
   return `<button class="figure ${side} ${unit.hp <= 0 ? "defeated" : ""}"
       style="left:${x}%;top:${y}%" ${control} title="${name}" aria-label="${enemy ? "Target" : "Inspect"} ${name}">
     ${art}${badge}
-    <span class="figure-label">${turnBadge(ctx, unit)}${unit === ctx.player ? '<span class="you-label">You</span>' : ""}</span>
+    ${unit === ctx.player ? '<span class="you-label">You</span>' : ""}
   </button>`;
 }
 
@@ -3028,19 +2999,6 @@ function selectBattleTarget(id) {
   updatePreview();
 }
 $("target").onchange = event => selectBattleTarget(event.target.value);
-$("order").onclick = event => {
-  const id = event.target.closest("[data-turn]")?.dataset.turn;
-  if (!id) return;
-  if (isLiveMode()) {
-    const ctx = liveContext();
-    const ally = ctx.allies.find(a => a.is_player && a !== ctx.player && beliefKey(a) === id);
-    if (ally) return inspectAlly(String(ally.gid));
-  }
-  if (document.querySelector(`.hit-label[data-target="${CSS.escape(id)}"]`)) selectedTargetId = id;
-  $("more").open = true;
-  setTab("stats");
-  $("more").scrollIntoView({ block: "start" });
-};
 function inspectAlly(owner) {
   if (owner == null) return;
   showChapter("forecast");

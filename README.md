@@ -30,7 +30,7 @@ node --test web/forecast.test.mjs  # optional; Node 22.7+ for module detection
 - Hover over a card to compare both targets. Click, tap or use `1`-`7` to pin
   it. Select a creature for its breakdown, or the spell name for the full card.
 - Use `[` / `]`, the round diamonds or Battle log to explore five example
-  rounds. Turn order portraits open Battle stats.
+  rounds.
 - Adjust stats edits the selected round in this tab, not the game. Resist is
   per enemy and spell school. Reset this round or reload to discard edits.
 - The damage ranges are what-if estimates, not verified live outcomes. The
