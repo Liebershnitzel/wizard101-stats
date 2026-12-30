@@ -113,6 +113,49 @@ func getJSON(t *testing.T, mux http.Handler, path string) (int, map[string]any) 
 	return rec.Code, doc
 }
 
+func TestManualPairUsesLiveSeatsWithoutRevealingCard(t *testing.T) {
+	mux, srv := muxWithDB(t)
+	d := &duel.Duel{DuelID: 7, Round: 2, PhaseName: "Planning", Participants: []duel.Participant{
+		{GID: 1, IsPlayer: true, SubCircle: 5, HP: 500, Hand: []duel.Card{{Name: "Vampire"}}},
+		{GID: 9007199254740993, IsPlayer: true, SubCircle: 4, HP: 500},
+		{GID: 3, TeamID: 1, HP: 400, Effects: []duel.Effect{{Kind: "ward", EffectType: 23, AmountPct: -50}}},
+	}}
+	srv.Publish(&duel.Snapshot{Duel: d, LocalPlayerGID: 1})
+	before := string(srv.LastSnapshot())
+	path := "/api/forecast/pair?duel_id=7&round=2&ally_gid=9007199254740993&spell_id=Fire+Cat"
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	var pairs []duel.AttackPair
+	if json.Unmarshal(rec.Body.Bytes(), &pairs) != nil || len(pairs) != 1 || !pairs[0].AllyFirst ||
+		pairs[0].First.Min != 40 || pairs[0].Second.Min != 335 || before != string(srv.LastSnapshot()) {
+		t.Fatalf("manual preview %d %s", rec.Code, rec.Body)
+	}
+	for _, bad := range []string{strings.Replace(path, "round=2", "round=3", 1), strings.Replace(path, "9007199254740993", "3", 1)} {
+		if code, _ := getJSON(t, mux, bad); code < 400 {
+			t.Fatal("accepted stale round or enemy")
+		}
+	}
+	d.Participants = append(d.Participants, duel.Participant{GID: 4, IsPlayer: true, SubCircle: 6, HP: 500}, duel.Participant{GID: 5, IsPlayer: true, SubCircle: 7, HP: 500})
+	srv.Publish(&duel.Snapshot{Duel: d, LocalPlayerGID: 1, AllyPredictions: map[uint64][]duel.Prediction{4: {{Card: duel.Card{Name: "Vampire"}}}},
+		AllyPreviews: []duel.AllyPreview{{CasterGID: 5, Repeat: true, SpellName: "Fire Cat"}}})
+	rec = httptest.NewRecorder()
+	path = "/api/forecast/pair?duel_id=7&round=2&pick=5:repeat:0&pick=9007199254740993:manual:Fire+Cat&pick=4:hand:0"
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	var party []struct {
+		Hits []duel.HitRange `json:"hits"`
+	}
+	if json.Unmarshal(rec.Body.Bytes(), &party) != nil || len(party) != 1 || len(party[0].Hits) != 4 || party[0].Hits[0].Min != 40 || party[0].Hits[3].Min != 80 {
+		t.Fatalf("party %d %s", rec.Code, rec.Body)
+	}
+	for _, bad := range []string{"4", "4:hand:-1", "4:hand:10", "4:other:0", "5:repeat:1", "4:hand:0&pick=4:hand:0", "1:manual:Fire+Cat"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/forecast/pair?duel_id=7&round=2&pick="+bad, nil))
+		if rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid pick %s returned %d", bad, rec.Code)
+		}
+	}
+}
+
 func TestCombatDBStatusLoadedAndAbsent(t *testing.T) {
 	mux, _ := muxWithDB(t)
 	code, doc := getJSON(t, mux, "/api/combatdb/status")

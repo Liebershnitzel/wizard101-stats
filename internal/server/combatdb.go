@@ -732,6 +732,15 @@ func (s *Server) enrichSnapshotJSON(raw []byte) []byte {
 			collect(draws["received"])
 			collect(draws["next"])
 		}
+		// Keep pip costs available after the original cast leaves the log.
+		if previews, ok := doc["ally_previews"].([]any); ok {
+			for _, item := range previews {
+				preview, _ := item.(map[string]any)
+				if name, _ := preview["spell_name"].(string); name != "" {
+					names[name] = true
+				}
+			}
+		}
 		if predictions, ok := doc["predictions"].([]any); ok {
 			for _, item := range predictions {
 				pred, ok := item.(map[string]any)

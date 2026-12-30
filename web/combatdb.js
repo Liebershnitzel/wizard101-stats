@@ -38,7 +38,7 @@ function spellCost(cost) {
   return parts.join(" + ");
 }
 
-export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, initial }) {
+export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, initial, pairWith }) {
   const pageSize = 24;
   show("Combat DB", `<div class="catalog">
     <div class="catalog-filters">
@@ -121,6 +121,22 @@ export function openCombatDB({ show, dialog, escapeHTML, schoolBadge, schools, i
       const data = await res.json();
       if (signal.aborted) return;
       detail.innerHTML = detailMarkup(data);
+      if (pairWith) {
+        const button = document.createElement("button");
+        button.className = "catalog-link";
+        button.textContent = `Preview ${data.summary.name} for ${pairWith.name}`;
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            await pairWith.choose(data.summary, signal);
+            if (!signal.aborted) dialog.close();
+          } catch (error) {
+            button.textContent = error.message;
+            button.disabled = false;
+          }
+        };
+        detail.prepend(button);
+      }
       detail.scrollTop = 0;
     } catch (error) {
       if (!signal.aborted) detail.textContent = "Spell details unavailable.";

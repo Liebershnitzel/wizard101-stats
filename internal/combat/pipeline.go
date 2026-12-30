@@ -272,6 +272,36 @@ func schoolValue(values map[School]float64, school School, fallback float64) flo
 type pipelineOptions struct {
 	ignoreAbsorb   bool
 	isOverTimeTick bool
+	usedCharms     map[int]bool
+	outgoing       *float64
+}
+
+// EffectsAfterHit advances a resolver replay by one confirmed pulse.
+// Use the same school, prism, duplicate and pierce decisions as the forecast.
+// The resolver's outgoing value, when available, anchors partial absorbs.
+func EffectsAfterHit(sp Spell, c Caster, t Target, r Rules, outgoing *float64) (map[int]bool, []Effect) {
+	used := make(map[int]bool)
+	accuracyWithConsumption(sp, c, r, sp.Accuracy, used)
+	if sp.Type == SpellHealing || sp.Type == SpellHealOverTime {
+		_, _, remaining := healPulse(sp.Min, sp, c, t, r, c.HealOut, t.HealIn, sp.Enchant, false, used, outgoing)
+		return used, remaining
+	}
+	opts := pipelineOptions{ignoreAbsorb: sp.Type == SpellDrain, usedCharms: used, outgoing: outgoing}
+	_, _, _, _, remaining, _ := directDamageWithOptions(sp.Min, sp, c, t, r, opts)
+	return used, remaining
+}
+
+// EffectsAfterTick uses the stored outgoing pulse. Its caster bonuses were
+// already applied on placement. Only the target's effects can be spent now.
+func EffectsAfterTick(school School, heal bool, amount, pierce float64, t Target, r Rules) []Effect {
+	sp := Spell{School: school}
+	if heal {
+		_, _, left := healPulse(amount, sp, Caster{}, t, r, 0, t.HealIn, 0, true, nil, &amount)
+		return left
+	}
+	opts := pipelineOptions{isOverTimeTick: true, outgoing: &amount}
+	_, _, _, _, left, _ := directDamageWithOptions(amount, sp, Caster{Pierce: pierce}, t, r, opts)
+	return left
 }
 
 // directDamage evaluates one pre-critical base roll. It returns the final
@@ -371,6 +401,11 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 				Name: effectName(e, "pierce charm"), Before: st.x, After: st.x,
 				Note: fmt.Sprintf("adds %.8g%% pierce matching %s", e.Amount, school),
 			})
+		default:
+			continue
+		}
+		if opts.usedCharms != nil {
+			opts.usedCharms[e.Order] = true
 		}
 	}
 
@@ -396,6 +431,9 @@ func directDamageWithOptions(roll float64, sp Spell, c Caster, t Target, r Rules
 	pierce := math.Max(0, rawPierce*r.ScalarPierce)
 	ledger := PierceLedger{Start: pierce}
 
+	if opts.outgoing != nil {
+		st.x = *opts.outgoing
+	}
 	// 7. Target aura. AuraResist uses reduction sign convention: positive is
 	// protection and can be pierced; negative is incoming boost and cannot.
 	auraResist := t.AuraResist + t.AuraResistBySchool[school]

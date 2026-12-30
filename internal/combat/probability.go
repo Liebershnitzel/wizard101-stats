@@ -203,6 +203,10 @@ func EffectiveAccuracyChance(sp Spell, c Caster, r Rules) float64 {
 }
 
 func effectiveAccuracyWithBase(sp Spell, c Caster, r Rules, spellAcc float64) float64 {
+	return accuracyWithConsumption(sp, c, r, spellAcc, nil)
+}
+
+func accuracyWithConsumption(sp Spell, c Caster, r Rules, spellAcc float64, consumed map[int]bool) float64 {
 	r = r.normalized()
 	total := spellAcc + schoolValue(c.AccuracyBySchool, sp.School, c.Accuracy) + c.AuraAccuracy + r.GlobalAccuracy
 	school := sp.EffectiveDamageSchool()
@@ -226,6 +230,9 @@ func effectiveAccuracyWithBase(sp Spell, c Caster, r Rules, spellAcc float64) fl
 					used[key] = true
 				}
 				total += e.Amount
+				if consumed != nil {
+					consumed[e.Order] = true
+				}
 			}
 		}
 	}

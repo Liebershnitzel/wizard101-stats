@@ -49,6 +49,10 @@ func healWithConsumption(roll float64, sp Spell, c Caster, t Target, r Rules, ou
 }
 
 func healWithConsumptionOptions(roll float64, sp Spell, c Caster, t Target, r Rules, outgoing, incoming, enchant float64, isOverTimeTick bool) (float64, []Step, []Effect) {
+	return healPulse(roll, sp, c, t, r, outgoing, incoming, enchant, isOverTimeTick, nil, nil)
+}
+
+func healPulse(roll float64, sp Spell, c Caster, t Target, r Rules, outgoing, incoming, enchant float64, isOverTimeTick bool, usedCharms map[int]bool, observed *float64) (float64, []Step, []Effect) {
 	r = r.normalized()
 	healSchool := sp.EffectiveDamageSchool()
 	st := &calcState{x: r.Rounding.f32(roll), rounding: r.Rounding}
@@ -84,6 +88,9 @@ func healWithConsumptionOptions(roll float64, sp Spell, c Caster, t Target, r Ru
 		if r.DuplicateMode != DuplicateNone {
 			used[key] = true
 		}
+		if usedCharms != nil {
+			usedCharms[e.Order] = true
+		}
 		kind := "heal charm"
 		if e.Amount < 0 {
 			kind = "heal weakness"
@@ -96,6 +103,9 @@ func healWithConsumptionOptions(roll float64, sp Spell, c Caster, t Target, r Ru
 	}
 	if r.GlobalFactor != 1 {
 		st.applyFactor("global effect", r.GlobalFactor, "battlefield/global scalar")
+	}
+	if observed != nil {
+		st.x = *observed
 	}
 	if t.AuraHealIn != 0 {
 		st.applyPercent("target heal aura", t.AuraHealIn/100, "incoming healing aura")

@@ -225,15 +225,12 @@ func predictCards(d *duel.Duel, casterP duel.Participant, cards []duel.Card, db 
 	return out
 }
 
-func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel.Prediction, []duel.AllyPreview, []duel.BladeOption) {
+func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64, local []duel.Prediction) (map[uint64][]duel.Prediction, []duel.AllyPreview, []duel.BladeOption) {
 	me, ok := selectCaster(d, localGID)
 	if !ok {
 		return nil, nil, nil
 	}
-	blades := e.bladeOptions(d, me)
-	if len(blades) > 0 && me.GID == localGID && !e.blades.resolving(d) {
-		e.blades.remember(d, blades)
-	}
+	effects := e.effectOptions(d, me)
 	hands := make(map[uint64][]duel.Prediction)
 	var out []duel.AllyPreview
 	for _, p := range d.Participants {
@@ -250,6 +247,7 @@ func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel
 			hands[p.GID] = predictCards(d, p, cards, e.db, e.tracker)
 		}
 		start := len(out)
+		forecasts := hands[p.GID]
 		for index, pred := range hands[p.GID] {
 			before := len(out)
 			out = appendAttackPreview(out, p.GID, pred, false)
@@ -257,23 +255,31 @@ func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel
 				out[before].HandIndex = index
 			}
 		}
-		// A partial hand may contain only utility cards. Keep repeat estimates
-		// in the summary and never add them to the wizard's visible hand.
-		if name := e.lastHits[p.GID]; name != "" && len(out) == start {
+		// A visible attack may be unaffordable or unusable on a particular
+		// target. Keep the fallback available separately from the real hand.
+		if name := e.lastHits[p.GID]; name != "" {
 			repeat := predictCards(d, p, []duel.Card{{Name: name}}, e.db, e.tracker)
+			before := len(out)
 			out = appendAttackPreview(out, p.GID, repeat[0], true)
-			cards = []duel.Card{repeat[0].Card}
+			if len(out) > before {
+				out[before].HandIndex = len(cards)
+				cards = append(cards, repeat[0].Card)
+				forecasts = append(forecasts, repeat[0])
+			}
 		}
 		// FirstTeam orders the two teams. Within a team, seats act in
 		// ascending sub-circle order regardless of who won initiative.
 		if len(out) > start && actsBefore(me, p) && !p.Stunned && !me.Stunned {
-			for i := range blades {
-				e.projectBlade(d, p, cards, out[start:], &blades[i])
+			for i := range effects {
+				e.projectEffect(d, p, cards, out[start:], &effects[i])
 			}
+		}
+		if d.PhaseName == "Planning" && me.HP > 0 && !p.Stunned && !me.Stunned && len(out) > start && len(local) > 0 {
+			e.pairAttacks(d, me, p, local, forecasts, out[start:])
 		}
 	}
 	var options []duel.BladeOption
-	for _, b := range blades {
+	for _, b := range effects {
 		if len(b.option.Previews) > 0 {
 			options = append(options, b.option)
 		}
@@ -281,10 +287,14 @@ func (e *Engine) allyForecasts(d *duel.Duel, localGID uint64) (map[uint64][]duel
 	return hands, out, options
 }
 
+func isHealing(t duel.TargetPredict) bool {
+	return t.SpellType == "healing" || t.SpellType == "heal_over_time"
+}
+
 func appendAttackPreview(out []duel.AllyPreview, gid uint64, pred duel.Prediction, repeat bool) []duel.AllyPreview {
 	preview := duel.AllyPreview{CasterGID: gid, SpellName: pred.Card.Name, Repeat: repeat}
 	for _, t := range pred.Targets {
-		if !t.Supported || t.SpellType == "healing" || t.SpellType == "heal_over_time" {
+		if !t.Supported {
 			continue
 		}
 		t.Forecast = nil

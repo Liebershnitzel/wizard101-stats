@@ -1,6 +1,58 @@
 package main
 
-import "wizoracle/internal/duel"
+import (
+	"wizoracle/internal/combatlog"
+	"wizoracle/internal/duel"
+)
+
+func localDuel(candidates []duel.CandidateReport, battle combatlog.LocalBattle, caster uint64, read func(uint64) (*duel.Duel, error)) uint64 {
+	for _, c := range candidates {
+		if c.Phase == 7 || (caster == 0 && battle.ID != 0 && uint32(c.DuelID) != battle.ID) {
+			continue
+		}
+		d, err := read(c.Addr)
+		if err == nil && participating(d, battle, caster, 0) {
+			return c.Addr
+		}
+	}
+	return 0
+}
+
+func participating(d *duel.Duel, battle combatlog.LocalBattle, caster, previous uint64) bool {
+	if d == nil || d.DuelID == 0 {
+		return false
+	}
+	if caster == 0 && battle.ID != 0 {
+		return !battle.Ended && uint32(d.DuelID) == battle.ID
+	}
+	// Without a phase trace, require a visible planning hand before locking
+	// on. Stats scans and single revealed cards can belong to bystanders.
+	for _, p := range d.Participants {
+		if !p.IsPlayer || p.GID == 0 {
+			continue
+		}
+		if caster != 0 {
+			if p.GID == caster {
+				return true
+			}
+			continue
+		}
+		if previous == d.DuelID || d.PhaseName == "Planning" && visibleCards(p) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func visibleCards(p duel.Participant) int {
+	n := 0
+	for _, c := range p.Hand {
+		if !c.Cloaked && c.TemplateID != 0 {
+			n++
+		}
+	}
+	return n
+}
 
 // A stats scan can select a teammate's block, especially when joining mid-fight.
 // Treat a hand-only choice as provisional until stats and hand agree.
@@ -24,12 +76,7 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 		if p.GID == s.previous {
 			prior = p.GID
 		}
-		visible := 0
-		for _, c := range p.Hand {
-			if !c.Cloaked && c.TemplateID != 0 {
-				visible++
-			}
-		}
+		visible := visibleCards(p)
 		if visible > 1 {
 			multiCardHands++
 			candidate = p.GID

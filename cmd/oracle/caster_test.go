@@ -3,8 +3,36 @@ package main
 import (
 	"testing"
 
+	"wizoracle/internal/combatlog"
 	"wizoracle/internal/duel"
 )
+
+func TestNearbyDuelDoesNotClaimLocalWizard(t *testing.T) {
+	nearby := &duel.Duel{DuelID: 42, PhaseName: "Planning", Participants: []duel.Participant{{GID: 8, IsPlayer: true, Hand: []duel.Card{{TemplateID: 7}}}}}
+	own := &duel.Duel{DuelID: 2465720795998552171, Participants: []duel.Participant{{GID: 9, IsPlayer: true}}}
+	candidates := []duel.CandidateReport{{Addr: 1, DuelID: nearby.DuelID}, {Addr: 2, DuelID: own.DuelID}}
+	read := func(addr uint64) (*duel.Duel, error) {
+		if addr == 1 {
+			return nearby, nil
+		}
+		return own, nil
+	}
+	battle := combatlog.LocalBattle{ID: 13205611}
+	if localDuel(candidates, battle, 0, read) != 2 || localDuel(candidates[:1], battle, 0, read) != 0 {
+		t.Fatal("wrong duel selected")
+	}
+	battle.Ended = true
+	if localDuel(candidates, battle, 0, read) != 0 || localDuel(candidates, combatlog.LocalBattle{}, 0, read) != 0 {
+		t.Fatal("spectating a nearby duel")
+	}
+	if localDuel(candidates, combatlog.LocalBattle{}, 9, read) != 2 {
+		t.Fatal("explicit wizard missing")
+	}
+	nearby.Participants[0].Hand = append(nearby.Participants[0].Hand, duel.Card{TemplateID: 8})
+	if !participating(nearby, combatlog.LocalBattle{}, 0, 0) {
+		t.Fatal("offline log hand fallback missing")
+	}
+}
 
 func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	var selector wizardSelector

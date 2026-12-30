@@ -7,6 +7,35 @@ import (
 	"wizoracle/internal/duel"
 )
 
+func TestLocalPhaseAndExplicitPass(t *testing.T) {
+	log := ClientLog{Path: filepath.Join(t.TempDir(), "client.log")}
+	d := &duel.Duel{DuelID: 2465720795998552171, Round: 10, Participants: []duel.Participant{{GID: 90, SubCircle: 1}}}
+	data := `[STAT] ClientDuel      Duel 13205611: CombatPlanningPhaseWindow::HandleCombatPhase(kPhase_Execution, Local Player's Duel) playerID:0
+[STAT] ClientDuel      Duel 42: CombatPlanningPhaseWindow::HandleCombatPhase(kPhase_Execution, Other Player's Duel) playerID:0
+[STAT] CombatDetails   CombatResolver::ResolveCombatRound. Duel ID:2465720795998552171 Round:9 Caster:1 Spell:None
+[DBGM] CORE_SEER       {IsSim:0} Participant (sc 2) chose to pass.
+[DBGM] CORE_SEER       {IsSim:0} Participant (sc 1) chose to pass.
+[DBGM] CORE_SEER       {IsSim:0} Participant (sc 1) chose to pass.
+`
+	if err := os.WriteFile(log.Path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if b := log.LocalBattle(); b.ID != uint32(d.DuelID) || b.Ended {
+		t.Fatal(b)
+	}
+	got := log.Read(d)
+	if len(got) != 1 || got[0].Kind != EventPass || got[0].Round != 9 || got[0].CasterGID != 90 || got[0].SpellName != "" {
+		t.Fatal(got)
+	}
+	data += "[STAT] ClientDuel      Duel 13205611: CombatPlanningPhaseWindow::HandleCombatPhase(kPhase_Ended, Local Player's Duel) playerID:0\n"
+	if err := os.WriteFile(log.Path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !log.LocalBattle().Ended || len(log.Read(d)) != 0 {
+		t.Fatal("end marker or duplicate pass")
+	}
+}
+
 func TestBladeRequiresConfirmedCastAndRecipient(t *testing.T) {
 	d := &duel.Duel{DuelID: 7, Round: 3, Participants: []duel.Participant{{GID: 1, SubCircle: 4}, {GID: 2, SubCircle: 5}}}
 	log := ClientLog{}
@@ -19,6 +48,30 @@ func TestBladeRequiresConfirmedCastAndRecipient(t *testing.T) {
 	ev, ok := log.parse(d, line)
 	if !ok || ev.Kind != EventBladeApplied || ev.CasterGID != 1 || ev.TargetGID != 2 || ev.ObservedAmount != 35 {
 		t.Fatalf("bad blade event %+v", ev)
+	}
+}
+
+func TestConfirmedModifierEvents(t *testing.T) {
+	d := &duel.Duel{DuelID: 7, Round: 3, Participants: []duel.Participant{{GID: 1, SubCircle: 4}, {GID: 2, SubCircle: 5}}}
+	log := ClientLog{}
+	log.parse(d, "[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:7 Round:3 Caster:4 Spell:Support")
+	log.parse(d, "[DBGM] CORE_SEER {IsSim:0} Participant (sc 4) cast spell Support")
+	for _, tc := range []struct {
+		line   string
+		event  EventKind
+		kind   string
+		amount int32
+	}{
+		{"CombatParticipant::AddAuraEffect. Target:5 Effect:kModifyIncomingDamage Param:30", EventEffectAdded, "aura", 30},
+		{"CombatParticipant::RemoveCharmByDisposition. Target:5 Effect:kModifyOutgoingDamage Param:-20", EventEffectRemoved, "charm", -20},
+		{"CombatParticipant::RemoveWardByDisposition. Target:5 Effect:kModifyIncomingDamage Param:-50", EventEffectRemoved, "ward", -50},
+		{"EffectTargetPairList::ProcessTargets. Caster:4 Target:5 Effect:kModifyPips Param:2", EventPipsChanged, "pip", 2},
+		{"EffectTargetPairList::ProcessTargets. Caster:4 Target:5 Effect:kRemoveAura Param:1", EventEffectRemoved, "aura", 0},
+	} {
+		ev, ok := log.parse(d, "[STAT] CombatDetails "+tc.line)
+		if !ok || ev.CasterGID != 1 || ev.TargetGID != 2 || ev.Kind != tc.event || ev.Modifier == nil || ev.Modifier.Kind != tc.kind || ev.Modifier.Param != tc.amount {
+			t.Fatalf("unexpected event for %q: %+v", tc.line, ev)
+		}
 	}
 }
 
@@ -46,10 +99,10 @@ func TestResolverStagesFollowEachPartyTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := log.Read(d)
-	if len(events) != 4 {
+	if len(events) != 5 || events[1].Kind != EventEffectAdded || events[1].Modifier.Param != 70 || events[1].TargetGID != 10 {
 		t.Fatalf("got %d events", len(events))
 	}
-	a, b := events[2], events[3]
+	a, b := events[3], events[4]
 	if a.CasterGID != 88 || a.TargetGID != 10 || a.Hit.AfterHP != 6482 || len(a.Hit.Stages) != 3 || a.Hit.Stages[1].Name != "Mass Feint +70%" || a.Hit.Stages[2].Name != "Resist ×0.83" {
 		t.Fatalf("wrong hit %+v", a.Hit)
 	}

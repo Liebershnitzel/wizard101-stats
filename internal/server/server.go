@@ -193,6 +193,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/api/forecast", s.handleForecast)
+	mux.HandleFunc("/api/forecast/pair", s.handlePair)
 	mux.HandleFunc("/api/forecast/aoe", s.handleForecastAOE)
 	mux.HandleFunc("/api/combatlog", s.handleCombatLog)
 	mux.HandleFunc("/api/infer/beliefs", s.handleInferBeliefs)
