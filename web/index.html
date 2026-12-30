@@ -64,48 +64,51 @@
   </header>
 
   <main id="arena-view">
-    <div class="turn-rail">
-      <div class="turns" id="order" aria-label="Turn order"></div>
-      <div class="global-banner" id="global-banner" hidden></div>
+    <div class="duel-board">
+      <div class="turn-rail">
+        <div class="turns" id="order" aria-label="Turn order"></div>
+        <div class="global-banner" id="global-banner" hidden></div>
+      </div>
+      <section class="stage" id="stage" aria-label="Wizard City duel arena">
+        <div class="city"></div>
+        <div class="circle"></div>
+        <div class="actor caster"><img src="art/wizard.webp" alt="Your wizard"></div>
+        <div class="plate player" id="player"></div>
+        <div id="enemies" aria-label="Opponents"></div>
+        <div class="ring-space">
+          <div id="combatants" aria-label="Combatants on the duel circle" hidden></div>
+        </div>
+        <div id="hit-labels"></div>
+        <div id="party-actors" aria-label="Your team from left to right" hidden></div>
+      </section>
+
+      <section id="personal" aria-label="Your battle stats and effects" hidden>
+        <button id="personal-stats" title="Open your wizard stats"></button>
+        <div id="personal-effects"></div>
+      </section>
+
+      <section class="hand" id="hand" aria-labelledby="hand-title">
+        <div class="hand-top">
+          <h2 id="hand-title"><svg class="icon"><use href="#cards"/></svg><span id="hand-label">Your hand</span></h2>
+          <span id="count"></span>
+          <span class="rule"></span>
+          <span class="hover-hint">Hover to preview <b>&middot;</b> Click to pin</span>
+          <span class="touch-hint">Tap a spell to preview</span>
+        </div>
+        <div id="hand-forecast" hidden>
+          <button id="hand-inspect" title="Inspect spell"></button>
+          <label class="target-picker">
+            <svg class="icon"><use href="#reticle"/></svg>
+            Target
+            <select id="target" aria-label="Forecast target"></select>
+            <svg class="icon"><use href="#down"/></svg>
+          </label>
+          <div id="hand-outcome" aria-live="polite" aria-atomic="true"></div>
+        </div>
+        <div id="spells" class="spells"></div>
+      </section>
     </div>
-    <section class="stage" id="stage" aria-label="Wizard City duel arena">
-      <div class="city"></div>
-      <div class="circle"></div>
-      <div class="actor caster"><img src="art/wizard.webp" alt="Your wizard"></div>
-      <div class="plate player" id="player"></div>
-      <div id="enemies" aria-label="Opponents"></div>
-      <div id="combatants" aria-label="Combatants on the duel circle" hidden></div>
-      <div id="hit-labels"></div>
-      <div id="party-actors" aria-label="Your team from left to right" hidden></div>
-    </section>
-
-    <section id="personal" aria-label="Your battle stats and effects" hidden>
-      <button id="personal-stats" title="Open your wizard stats"></button>
-      <div id="personal-effects"></div>
-    </section>
-
-    <section class="hand" id="hand" aria-labelledby="hand-title">
-      <div class="hand-top">
-        <h2 id="hand-title"><svg class="icon"><use href="#cards"/></svg><span id="hand-label">Your hand</span></h2>
-        <span id="count"></span>
-        <span class="rule"></span>
-        <div id="hand-switcher" role="group" aria-label="View wizard hand" hidden></div>
-        <span class="hover-hint">Hover to preview <b>&middot;</b> Click to pin</span>
-        <span class="touch-hint">Tap a spell to preview</span>
-      </div>
-      <div id="hand-forecast" hidden>
-        <button id="hand-inspect" title="Inspect spell"></button>
-        <label class="target-picker">
-          <svg class="icon"><use href="#reticle"/></svg>
-          Target
-          <select id="target" aria-label="Forecast target"></select>
-          <svg class="icon"><use href="#down"/></svg>
-        </label>
-        <div id="hand-outcome" aria-live="polite" aria-atomic="true"></div>
-      </div>
-      <div id="spells" class="spells"></div>
-      <section id="ally-detail" aria-label="Teammate details" hidden></section>
-    </section>
+    <section id="ally-detail" aria-label="Teammate details" hidden></section>
 
     <details id="more">
       <summary>Battle details</summary>
