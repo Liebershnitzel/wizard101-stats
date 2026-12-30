@@ -125,6 +125,25 @@ func (s *wizardSelector) choose(d *duel.Duel, stats *duel.Stats, statsAddr uint6
 	return best
 }
 
+// A partial read can outlast the grace period. Replace a missing provisional
+// hand only when a visible planning card agrees with the stats address.
+func (s *wizardSelector) recoverMissing(d *duel.Duel, stats *duel.Stats, addr uint64) uint64 {
+	if s.handSelected {
+		if s.confirmed != 0 || d.PhaseName != "Planning" || stats == nil || addr == 0 {
+			return 0
+		}
+		for _, p := range d.Participants {
+			if p.IsPlayer && p.GID != 0 && p.GameStatsAddr == addr && visibleCards(p) > 0 {
+				s.previous = p.GID
+				return p.GID
+			}
+		}
+		return 0
+	}
+	*s = wizardSelector{}
+	return s.choose(d, stats, addr)
+}
+
 func statMatch(p duel.Participant, stats *duel.Stats, addr uint64) int {
 	if stats == nil {
 		return 0

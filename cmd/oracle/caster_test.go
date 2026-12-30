@@ -60,6 +60,27 @@ func TestPlanningHandOutweighsScannedAllyStats(t *testing.T) {
 	check(10)
 }
 
+func TestMissingProvisionalHandAfterGracePeriod(t *testing.T) {
+	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
+	for _, confirmed := range []bool{false, true} {
+		var selector wizardSelector
+		ally := duel.Participant{GID: 10, IsPlayer: true, Hand: cards}
+		if confirmed {
+			ally.GameStatsAddr = 200
+		}
+		d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Participants: []duel.Participant{ally}}
+		selector.choose(d, &ally.Stats, 200)
+		d.Participants = []duel.Participant{{GID: 20, IsPlayer: true, GameStatsAddr: 100, Hand: cards[:1]}}
+		if selector.choose(d, &duel.Stats{}, 100) != 0 {
+			t.Fatal("switched before the grace period")
+		}
+		got := selector.recoverMissing(d, &duel.Stats{}, 100)
+		if confirmed && got != 0 || !confirmed && got != 20 {
+			t.Fatalf("confirmed=%t, recovered wizard %d", confirmed, got)
+		}
+	}
+}
+
 func TestPlanningRecoversWhenConfirmedWizardLeaves(t *testing.T) {
 	var selector wizardSelector
 	cards := []duel.Card{{TemplateID: 1}, {TemplateID: 2}}
