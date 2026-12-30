@@ -34,6 +34,29 @@ func TestHoverPlanningOnly(t *testing.T) {
 	}
 }
 
+func TestHoverScanCompletesDuringUnchangedTurn(t *testing.T) {
+	snap := &duel.Snapshot{
+		Duel:        &duel.Duel{PhaseName: "Planning"},
+		Predictions: []duel.Prediction{{Card: duel.Card{Name: "Deer Knight"}}},
+	}
+	controls := combatControls{pending: make(chan duel.CombatUI)}
+	if controls.hover(7, nil, snap, nil, nil) != nil {
+		t.Fatal("guessed before discovery finished")
+	}
+	controls.pending = nil
+	hand := controls.hover(7, nil, snap, nil, nil)
+	if hand == nil || !strings.Contains(hand.cards[0], "Estimated slot 1") {
+		t.Fatal("missing fallback after scan")
+	}
+	if controls.hover(7, nil, snap, nil, hand) != hand {
+		t.Fatal("rebuilt the unchanged forecast")
+	}
+	snap.Duel.PhaseName = "Execution"
+	if controls.hover(7, nil, snap, nil, hand) != nil {
+		t.Fatal("reused a cached forecast after planning")
+	}
+}
+
 func TestHoverLiveForecast(t *testing.T) {
 	db := builtInDemoSpellDB()
 	d := &duel.Duel{DuelID: 1, PhaseName: "Planning", Round: 2, Participants: []duel.Participant{
