@@ -58,6 +58,10 @@
 #guide-body { min-width: 0; }
 #guide-body > * + * { margin-top: 24px; }
 #guide-body .pips { margin-bottom: 10px; }
+.guide-effect[data-enchanted] {
+  color: var(--enchant);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--enchant) 55%, transparent);
+}
 .guide-rules > div, .guide-history > div {
   display: grid;
   grid-template-columns: minmax(112px, 24%) 1fr;

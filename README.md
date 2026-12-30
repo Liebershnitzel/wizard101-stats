@@ -157,6 +157,12 @@ For a stable release, set the exact GitHub tag at build time, for example `go bu
 
 Zero external dependencies — stdlib only (`debug/pe`, `syscall.LazyDLL`, SSE).
 
+## Battle Guide and Wizard Stats
+
+Open **Battle guide** to see the current or last battle, active globals and recent events. Select an enemy for its effects, observed casts, decoded stats and inferred defenses. The encounter picker also works outside combat. Reference decks and cheats cover selected creatures and encounters. Each profile links to available sources. The bundled creature reference adapts [Hivearchy Wizard101 Wiki data](https://wizard101.hivearchy.com/data/creatures.jsonl) under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), selecting locations, stats, spells and confirmed community rules by template. The adapted dataset carries the same license.
+
+**Wizard Stats** shows your wizard and party members. Your power pip chance includes both the base chance and the gear bonus when the game supplies both. Stunned combatants have a badge, and enchanted cards and effects glow in the enchantment’s color.
+
 ## Optional command-line flags
 
 When using flags, open the URL printed by Oracle.

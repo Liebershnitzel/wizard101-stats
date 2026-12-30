@@ -3267,7 +3267,8 @@ function guideRules(title, rules, fallback = "") {
 function guideEffects(effects) {
   return (effects || []).map(effect => {
     const meta = effectChipMeta(effect);
-    return `<div class="guide-effect">${icon(meta.icon || "spark")}${escapeHTML(effect.cloaked ? "Cloaked effect" : meta.title || meta.text)}</div>`;
+    const label = effect.cloaked ? "Cloaked effect" : meta.title || meta.text;
+    return `<div class="guide-effect" ${effectAttributes(effect, label)}>${icon(meta.icon || "spark")}${escapeHTML(label)}</div>`;
   }).join("");
 }
 
@@ -3319,11 +3320,12 @@ function guideEnemy(entry, battle, encounter) {
     unit?.stunned && "Stunned", unit?.untargetable && "Untargetable"].filter(Boolean);
   const hp = unit?.max_hp ? `${int(unit.hp)} / ${int(unit.max_hp)} HP` : profile.hp ? `${int(profile.hp)} HP · Guide` : "";
   const subtitle = [info.join(" · "), hp, profile.place || encounter?.place].filter(Boolean);
-  const personal = guideRules("Enemy cheats", profile.rules, encounter?.rules
+  const personal = guideRules("Enemy cheats · Reference", profile.rules, encounter?.rules
     ? "See the shared mechanics below." : "No verified cheat entry for this enemy yet.");
-  let html = `<header class="guide-heading"><h3>${escapeHTML(name)}</h3>
+  const heading = unit?.name && !isHexName(unit.name) ? displayUnitName(unit, [...battle.enemies.values()]) : name;
+  let html = `<header class="guide-heading"><h3>${escapeHTML(heading)}</h3>
     ${subtitle.map(line => `<p>${escapeHTML(line)}</p>`).join("")}</header>
-    ${personal}${guideRules("Battle-wide cheats", encounter?.rules)}${guideReferences(encounter, entry)}`;
+    ${personal}${guideRules("Battle-wide cheats · Reference", encounter?.rules)}${guideReferences(encounter, entry)}`;
   if (unit) {
     const state = current && liveSnap ? "Current effects" : "Last observed effects";
     const pips = unit.pips ? `<div class="pips">${pipMarkup(unit.pips, unit.archmastery)}</div>` : "";
@@ -3351,13 +3353,22 @@ function guideEnemy(entry, battle, encounter) {
   return html;
 }
 
+// Planning timers generate frequent snapshots. Preserve focus, text selections
+// and the user's place in long entries when the visible content is identical.
+const guideMarkup = new WeakMap();
+function updateGuidePanel(panel, html) {
+  if (guideMarkup.get(panel) === html) return;
+  panel.innerHTML = html;
+  guideMarkup.set(panel, html);
+}
+
 function renderGuide() {
   const picker = $("guide-encounter");
   const preset = encounters.find(item => item.title === picker.value);
   const battle = preset ? null : lastBattle;
   picker.options[0].textContent = liveSnap || !lastBattle ? "Current battle" : "Last battle";
   const entries = preset ? preset.enemies.map(profile => ({
-    key: String(profile.id), name: profile.name, profile,
+    key: String(profile.id), name: profile.name, profile: enemyProfile({ template_id: profile.id }, creatureIndex),
   })) : [...(battle?.enemies.values() || [])].map(unit => {
     const profile = unit.is_player ? {} : enemyProfile(unit, creatureIndex);
     const name = unit.name && !isHexName(unit.name) ? unit.name : profile.name;
@@ -3372,13 +3383,13 @@ function renderGuide() {
   const roster = $("guide-roster");
   const body = $("guide-body");
   if (!duel && !preset) {
-    roster.innerHTML = "";
-    body.innerHTML = `<div class="stats-empty"><strong>No battle loaded</strong><p>Choose an encounter above to look up boss cheats before a fight.</p></div>`;
+    updateGuidePanel(roster, "");
+    updateGuidePanel(body, `<div class="stats-empty"><strong>No battle loaded</strong><p>Choose an encounter above to look up boss cheats before a fight.</p></div>`);
     return;
   }
   const nav = `<button data-guide="" aria-pressed="${!selected}">${icon("sword")}Battle overview</button>` +
     entries.map(({ unit, profile, name, key }) => {
-      const label = unit && !isHexName(unit.name) && unit.name ? displayUnitName(unit) : name || displayUnitName(unit);
+      const label = unit?.name && !isHexName(unit.name) ? displayUnitName(unit, [...battle.enemies.values()]) : name || displayUnitName(unit);
       const status = unit && !duel.participants.includes(unit) ? "Last seen" : unit?.stunned ? "Stunned" : "";
       const hp = unit?.max_hp ? `${int(unit.hp)} / ${int(unit.max_hp)} HP` : "";
       const details = [status, SCHOOL_IDS[unit?.school_id] || profile.school, hp].filter(Boolean);
@@ -3388,12 +3399,12 @@ function renderGuide() {
       </button>`;
     }).join("");
   const focused = roster.contains(document.activeElement) && document.activeElement.dataset.guide;
-  if (roster.innerHTML !== nav) {
-    roster.innerHTML = nav;
+  if (guideMarkup.get(roster) !== nav) {
+    updateGuidePanel(roster, nav);
     if (typeof focused === "string") [...roster.children].find(b => b.dataset.guide === focused)?.focus({ preventScroll: true });
   }
   if (selected) {
-    body.innerHTML = guideEnemy({ ...selected, unknownName: !selected.name, name: selected.name || displayUnitName(selected.unit) }, battle, encounter);
+    updateGuidePanel(body, guideEnemy({ ...selected, unknownName: !selected.name, name: selected.name || displayUnitName(selected.unit) }, battle, encounter));
     return;
   }
   const title = encounter?.title || entries.find(entry => entry.unit.is_boss)?.name || "Battle overview";
@@ -3402,12 +3413,12 @@ function renderGuide() {
     guideRules(escapeHTML(entry.name || "Enemy") + " · Cheats", entry.profile.rules) +
     (entry.profile.slug && !entry.profile.encounter ? guideReferences(null, entry) : "")
   ).join("");
-  body.innerHTML = `<header class="guide-heading"><h3>${escapeHTML(title)}</h3>
+  updateGuidePanel(body, `<header class="guide-heading"><h3>${escapeHTML(title)}</h3>
     <p>${escapeHTML(encounter?.place || entries.find(e => e.profile.place)?.profile.place || "")}</p>
     ${party.length ? `<p>Party · ${escapeHTML(party.join(", "))}</p>` : ""}</header>
-    ${guideRules("Battle-wide cheats", encounter?.rules, "No shared rules documented for this lineup.")}
+    ${guideRules("Battle-wide cheats · Reference", encounter?.rules, "No shared rules documented for this lineup.")}
     ${rules}${guideReferences(encounter)}
-    ${duel ? guideSection("Global effects", guideEffects(duel.globals) || "No active global observed.") + guideHistory(battle) : ""}`;
+    ${duel ? guideSection("Global effects", guideEffects(duel.globals) || "No active global observed.") + guideHistory(battle) : ""}`);
 }
 
 for (const entry of encounters) $("guide-encounter").add(new Option(entry.title, entry.title));
