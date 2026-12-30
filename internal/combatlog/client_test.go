@@ -36,6 +36,40 @@ func TestLocalPhaseAndExplicitPass(t *testing.T) {
 	}
 }
 
+func TestConfirmedPetCastsKeepSeparateEffects(t *testing.T) {
+	const owner = 1<<60 | 42
+	d := &duel.Duel{DuelID: 123, Round: 2, Participants: []duel.Participant{{GID: owner, SubCircle: 7, IsPlayer: true}}}
+	log := ClientLog{Path: filepath.Join(t.TempDir(), "client.log")}
+	data := `[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:7 Spell:Pet - Dark Pact
+[DBGM] CORE_SEER {IsSim:1} Participant (sc 7) cast spell Pet - Dark Pact
+[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:7 Spell:Pet - Dark Pact
+[DBGM] CORE_SEER {IsSim:0} Participant (sc 7) is dead after DoTs, move on to the next action
+[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:7 Spell:Pet - Tower Shield
+[DBGM] CORE_SEER {IsSim:0} Participant (sc 7) cast spell Pet - Tower Shield
+[STAT] CombatDetails CombatParticipant::AddHangingEffect. Target:7 Effect:kModifyIncomingDamage Charm:No Param:-50
+[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:7 Spell:Tempest
+[DBGM] CORE_SEER {IsSim:0} Participant (sc 7) cast spell Tempest
+[STAT] CombatDetails CombatResolver::ResolveCombatRound. Duel ID:123 Round:2 Caster:7 Spell:Pet - Pixie Life
+[DBGM] CORE_SEER {IsSim:0} Participant (sc 7) cast spell Pet - Pixie Life
+[STAT] CombatDetails EffectTargetPairList::ProcessTargets. Caster:7 Target:7 Effect:kHeal Param:480
+[DBGM] CORE_SEER ProcessHeal modifying health spell Pet - Pixie Life
+[DBGM] CORE_SEER ModifyHealth called OwnerID:42, m_playerHealth:2400, a_deltaHealth:609
+`
+	if err := os.WriteFile(log.Path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := log.Read(d)
+	if len(got) != 5 || got[0].SpellName != "Pet - Tower Shield" || got[2].SpellName != "Tempest" || got[3].SpellName != "Pet - Pixie Life" {
+		t.Fatalf("unexpected resolver sequence %+v", got)
+	}
+	if got[1].Kind != EventEffectAdded || got[1].SpellName != got[0].SpellName || got[1].Modifier.Param != -50 {
+		t.Fatalf("unexpected shield %+v", got[1])
+	}
+	if got[4].Kind != EventHeal || got[4].SpellName != got[3].SpellName || got[4].TargetGID != owner || got[4].ObservedAmount != 609 {
+		t.Fatalf("unexpected heal %+v", got[4])
+	}
+}
+
 func TestBladeRequiresConfirmedCastAndRecipient(t *testing.T) {
 	d := &duel.Duel{DuelID: 7, Round: 3, Participants: []duel.Participant{{GID: 1, SubCircle: 4}, {GID: 2, SubCircle: 5}}}
 	log := ClientLog{}

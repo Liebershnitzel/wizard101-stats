@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyHydration, combatRequest, forecast, forecastCombat, forecastKey, hydrateSpell, pipValue, spells,
-  duelLineup, plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, castRecipients, estimateAttack,
+  duelLineup, plannedBlade, projectedAttack, pairOutcomes, partyOutcomes, summarizeOverTime, recentAction, castRecipients, extraPetCasts, estimateAttack,
 } from "./forecast.js";
 
 test("near-side controls mirror the circle while casts follow initiative and ascending seats", () => {
@@ -73,6 +73,85 @@ test("a pass replaces Medusa and a missing round never implies a pass", () => {
   assert.equal(recentAction(snap, gid), current);
   snap.combat_log.push({ ...pass, round: 10 });
   assert.equal(recentAction(snap, gid).kind, "pass");
+});
+
+function petRound() {
+  const owner = 9007199254740993n;
+  const duel = {
+    duel_id: 2465720795998552171n, round: 3, phase_name: "Execution",
+    participants: [4, 5, 6, owner].map(gid => ({ gid, is_player: true })),
+  };
+  const snap = { duel, local_player_gid: owner, combat_log: [] };
+  const cast = spell_name => ({
+    spell_name, duel_id: duel.duel_id, round: duel.round, caster_gid: owner, source: "client_log", kind: "cast",
+  });
+  return { snap, cast, owner };
+}
+
+test("pet casts before and after Tempest appear as confirmed and keep the regular spell", () => {
+  const { snap, cast, owner } = petRound();
+  const tower = cast("Pet - Tower Shield");
+  const tempest = cast("Tempest");
+  const pixie = cast("Pet - Pixie Life");
+  snap.combat_log.push(tower);
+  assert.deepEqual(extraPetCasts(snap), []);
+  snap.combat_log.push(tempest);
+  assert.deepEqual(extraPetCasts(snap), [tower]);
+  snap.combat_log.push(pixie);
+  assert.deepEqual(extraPetCasts(snap), [tower, pixie]);
+  const heal = { ...pixie, kind: "heal", target_gid: owner, observed_amount: 609,
+    hit: { stages: [{ name: "Outgoing", amount: 480 }] } };
+  snap.combat_log.push(heal);
+  assert.deepEqual(castRecipients(snap.combat_log, pixie).get(owner), [heal]);
+  assert.equal(castRecipients(snap.combat_log, tower).size, 0);
+  assert.equal(recentAction(snap, owner), tempest);
+  snap.duel.phase_name = "Planning";
+  assert.deepEqual(extraPetCasts(snap), []);
+  snap.duel.round++;
+  assert.equal(recentAction(snap, owner), tempest);
+  snap.duel.phase_name = "Execution";
+  assert.deepEqual(extraPetCasts(snap), []);
+  assert.deepEqual(extraPetCasts(null), []);
+});
+
+test("a teammate's extra Legion Shield keeps all four wards separate from Tri Blade", () => {
+  const { snap, cast, owner } = petRound();
+  snap.local_player_gid = 4;
+  const shield = cast("Pet - Legion Shield");
+  const wards = snap.duel.participants.map(p => ({ ...shield, kind: "effect_added", target_gid: p.gid,
+    modifier: { kind: "ward", type: "kModifyIncomingDamage", param: -45 } }));
+  const blade = cast("Tri Blade");
+  snap.combat_log.push(shield, ...wards, blade);
+  assert.deepEqual(extraPetCasts(snap), [shield]);
+  assert.deepEqual([...castRecipients(snap.combat_log, shield).keys()], [4, 5, 6, owner]);
+  assert.equal(recentAction(snap, owner), blade);
+});
+
+test("manual Pet cards, passes and unrelated or unconfirmed actions never trigger a pet alert", () => {
+  const { snap, cast, owner } = petRound();
+  const manual = cast("Pet - Dark Pact");
+  const normal = cast("Tempest");
+  snap.combat_log.push(manual);
+  assert.equal(recentAction(snap, owner), manual);
+  assert.deepEqual(extraPetCasts(snap), []);
+  snap.combat_log.push(cast("Pet - Pixie Life"));
+  assert.deepEqual(extraPetCasts(snap), []);
+  for (const other of [
+    { caster_gid: 4 }, { caster_gid: owner - 1n }, { duel_id: normal.duel_id - 1n }, { round: 2 },
+    { kind: "pass" }, { kind: "card_revealed" }, { kind: "fizzle" }, { source: "snapshot_diff" },
+    { source: "manual" }, { source: "combat_result" }, { spell_name: "" },
+  ]) {
+    snap.combat_log = [manual, { ...normal, ...other }];
+    assert.deepEqual(extraPetCasts(snap), []);
+    snap.combat_log = [normal, { ...manual, ...other }];
+    assert.deepEqual(extraPetCasts(snap), []);
+  }
+  snap.combat_log = [manual, normal];
+  snap.local_player_gid = 0;
+  assert.deepEqual(extraPetCasts(snap), []);
+  snap.local_player_gid = 4;
+  snap.duel.participants.at(-1).is_player = false;
+  assert.deepEqual(extraPetCasts(snap), []);
 });
 
 test("before the first cast there is no previous round to report", () => {

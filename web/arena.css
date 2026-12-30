@@ -2358,11 +2358,36 @@ dialog:has(.catalog) { width: min(920px, 95vw); }
 }
 .in-duel .circle { display: none; }
 .in-duel .ring-space {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
   container-type: size;
   flex: 1 0 108px;
 }
+/* Share the ring's fixed budget so alerts never push the hand down. */
+.ring-canvas {
+  display: grid;
+  place-items: center;
+  container-type: size;
+  flex: 1;
+}
+#pet-casts {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 16px;
+  max-width: 100%;
+  max-height: 50cqh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 3px 12px;
+  background: #16112dee;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+}
+#pet-casts strong { color: var(--green); }
+#pet-casts b { color: var(--champagne); }
 #combatants {
   position: relative;
   container-type: size;

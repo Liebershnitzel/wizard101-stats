@@ -26,14 +26,39 @@ export function duelLineup(duel, player) {
   return { allies, enemies, near, turns };
 }
 
+// Only client_log casts have a matching non-simulated resolver confirmation.
+function confirmedAction(ev, duelID, round) {
+  return ev.duel_id === duelID && ev.round === round && ev.source === "client_log" &&
+    (ev.kind === "pass" || (ev.kind === "cast" && ev.spell_name));
+}
+
+const isPetCast = ev => ev?.kind === "cast" && ev.spell_name.startsWith("Pet - ");
+const isRegularCast = ev => ev.kind === "cast" && !isPetCast(ev);
+
+// A Pet card can be played manually. Require a separate spell from that
+// wizard, in either order, and retain each extra cast in resolver order.
+export function extraPetCasts(snap) {
+  const duel = snap?.duel;
+  if (duel?.phase_name !== "Execution" || !duel.duel_id || !(duel.round > 0)) return [];
+  const wizards = new Set((duel.participants || []).filter(p => p.is_player && p.gid).map(p => p.gid));
+  if (!wizards.has(snap.local_player_gid)) return [];
+  const actions = (snap.combat_log || []).filter(ev =>
+    wizards.has(ev.caster_gid) && confirmedAction(ev, duel.duel_id, duel.round));
+  const owners = new Set(actions.filter(isRegularCast).map(ev => ev.caster_gid));
+  return actions.filter(ev => isPetCast(ev) && owners.has(ev.caster_gid));
+}
+
 // The client log can arrive late. Prefer the current round even if an older
 // event was appended after it, and never infer a pass from a missing entry.
 export function recentAction(snap, gid) {
   const duel = snap?.duel;
   if (!gid || !duel?.duel_id || !(duel.round > 0)) return null;
-  const actionIn = round => snap.combat_log?.findLast(ev =>
-    ev.duel_id === duel.duel_id && ev.round === round && ev.caster_gid === gid &&
-    ev.source === "client_log" && (ev.kind === "pass" || (ev.kind === "cast" && ev.spell_name)));
+  const actionIn = round => {
+    const matches = ev => ev.caster_gid === gid && confirmedAction(ev, duel.duel_id, round);
+    const last = snap.combat_log?.findLast(matches);
+    if (!isPetCast(last)) return last;
+    return snap.combat_log.findLast(ev => matches(ev) && isRegularCast(ev)) || last;
+  };
   return actionIn(duel.round) || (duel.round > 1
     ? actionIn(duel.round - 1) || { kind: "unobserved", round: duel.round - 1 }
     : null);
