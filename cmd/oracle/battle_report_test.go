@@ -70,6 +70,26 @@ func TestBattleKOsAfterTargetsLeave(t *testing.T) {
 	}
 }
 
+func TestFinalKOAfterLongAnimation(t *testing.T) {
+	s := reportSnapshot()
+	now := time.Now()
+	var j battleJournal
+	j.observe(s, nil, now)
+	hit := targetHit{damage: 5210, before: 4625, knownHP: true, round: s.Duel.Round, until: now.Add(resultDuration)}
+	j.enemies[2].hit = hit
+	j.enemies[3].hit = hit
+	j.enemies[3].hit.round--
+	j.ended = now.Add(10 * time.Second)
+	h := withReport(7, nil, j.report(s, nil, nil))
+	p := hoverPosition{width: 800, height: 600, visible: image.Rect(0, 0, 800, 600)}
+	if labels := h.battleLabels(p, seatRings{}, j.ended, false); len(labels) != 1 || !labels[0].ko {
+		t.Fatal(labels)
+	}
+	if labels := h.battleLabels(p, seatRings{}, j.ended.Add(resultDuration), false); len(labels) != 0 {
+		t.Fatal("end window restarted", labels)
+	}
+}
+
 func TestBattleCastAttribution(t *testing.T) {
 	s := reportSnapshot()
 	now := time.Now()

@@ -144,7 +144,13 @@ func (j *battleJournal) report(s *duel.Snapshot, db *spelldb.DB, icon func(*comb
 	}
 	b := &battleReport{id: j.duelID, planning: j.ended.IsZero() && s.Duel.PhaseName == "Planning", db: db, icon: icon}
 	for _, enemy := range j.enemies {
-		b.enemies[enemy.seat] = *enemy
+		result := *enemy
+		// A long spell animation can outlast the floating numbers. Give
+		// final-round KOs a fixed window from the first duel-end signal.
+		if !j.ended.IsZero() && result.hit.round == s.Duel.Round && result.hit.lethal() && !result.hit.until.IsZero() {
+			result.hit.until = j.ended.Add(resultDuration)
+		}
+		b.enemies[enemy.seat] = result
 	}
 	return b
 }
