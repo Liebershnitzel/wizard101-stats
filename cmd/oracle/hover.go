@@ -17,6 +17,7 @@ import (
 // engine or hold its locks while painting.
 type hoverData = atomic.Pointer[hoverHand]
 type hoverHand struct {
+	report   *battleReport
 	frames   map[uint64]image.Rectangle
 	pid      uint32
 	cards    []string

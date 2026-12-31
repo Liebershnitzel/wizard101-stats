@@ -124,6 +124,9 @@ func (p hoverPanel) background(school string) *image.RGBA {
 			img.SetRGBA(x, y, c)
 		}
 	}
+	if school == "pages" {
+		return img
+	}
 	icon := art[strings.ToLower(school)+".webp"]
 	if icon == nil {
 		icon = art["book.webp"]

@@ -150,22 +150,26 @@ type hoverLabel struct {
 // on hover. Use the space beside the name and HP, reserving the next
 // combatant's school badge and seat diamond to the left of their frame.
 func (h *hoverHand) healthCaption(p hoverPosition, t hoverTarget) image.Rectangle {
-	frame := h.frames[t.gid]
+	return h.frameCaption(p, t.gid, t.critical.label != "", t.schedule)
+}
+
+func (h *hoverHand) frameCaption(p hoverPosition, gid uint64, twoLines bool, schedule *hoverSchedule) image.Rectangle {
+	frame := h.frames[gid]
 	if frame.Empty() || h.size.X <= 0 || h.size.Y <= 0 {
 		return image.Rectangle{}
 	}
 	box := h.scaleBox(frame, p.width, p.height)
 	unit := box.Dy()
 	height := max(36, unit*2/3)
-	if t.critical.label == "" {
+	if !twoLines {
 		height = height * 3 / 5
 	}
-	if t.schedule != nil {
+	if schedule != nil {
 		line := max(14, unit/5)
-		if t.schedule.hasRanges {
+		if schedule.hasRanges {
 			line *= 2
 		}
-		height = min((len(t.schedule.rows)+2)*line, p.height/3)
+		height = min((len(schedule.rows)+2)*line, p.height/3)
 	}
 	left := box.Max.X - unit/28
 	right := min(p.visible.Max.X, left+unit*8/5)
@@ -196,7 +200,7 @@ func (h *hoverHand) healthCaption(p hoverPosition, t hoverTarget) image.Rectangl
 		y = box.Min.Y - clearance - height
 	}
 	area := image.Rect(box.Min.X, y, box.Max.X, y+height)
-	if t.schedule != nil && area.Dx() < 122 {
+	if schedule != nil && area.Dx() < 122 {
 		x := max(p.visible.Min.X, min(box.Min.X+(box.Dx()-122)/2, p.visible.Max.X-122))
 		area = image.Rect(x, y, x+122, y+height)
 	}

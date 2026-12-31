@@ -28,6 +28,9 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, d
 	if !hasHoverForecast(snap) {
 		return nil
 	}
+	if cached != nil && len(cached.cards) == 0 {
+		cached = nil
+	}
 	if !w.hand.Found() {
 		if w.pending != nil {
 			return nil
