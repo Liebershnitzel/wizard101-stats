@@ -80,10 +80,15 @@ func (j *battleJournal) observe(s *duel.Snapshot, events []combatlog.Event, now 
 	j.record(events, now)
 	// A mid-duel attach reads earlier rounds for totals. Don't flash
 	// their old hits as if the player had just cast them.
-	if first {
+	if first || s.Duel.PhaseName == "Planning" {
 		for _, e := range j.enemies {
 			if e.hit.round < s.Duel.Round {
-				e.hit.until = time.Time{}
+				// A new planning phase ends the previous cast even if the
+				// next round ends on a tick before anyone casts again.
+				e.hit.cast = 0
+				if first {
+					e.hit.until = time.Time{}
+				}
 			}
 		}
 	}
@@ -147,7 +152,7 @@ func (j *battleJournal) report(s *duel.Snapshot, db *spelldb.DB, icon func(*comb
 		result := *enemy
 		// The client can advance the round during a finishing animation.
 		// Keep the last cast eligible until a new planning phase starts.
-		finalCast := j.cast > 0 && result.hit.cast == j.cast && result.hit.round+1 == s.Duel.Round && s.Duel.PhaseName != "Planning"
+		finalCast := j.cast > 0 && result.hit.cast == j.cast && result.hit.round+1 == s.Duel.Round
 		if !j.ended.IsZero() && (result.hit.round == s.Duel.Round || finalCast) && result.hit.lethal() && !result.hit.until.IsZero() {
 			result.hit.until = j.ended.Add(resultDuration)
 		}

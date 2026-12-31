@@ -71,6 +71,25 @@ func TestBattleKOsAfterTargetsLeave(t *testing.T) {
 	}
 }
 
+func TestTickAfterPlanningDoesNotReplayOldKO(t *testing.T) {
+	s := reportSnapshot()
+	now := time.Now()
+	var j battleJournal
+	j.observe(s, nil, now)
+	j.cast = 1
+	j.enemies[2].hit = targetHit{cast: 1, round: s.Duel.Round, before: 100, damage: 120, knownHP: true, until: now.Add(resultDuration)}
+	s.Duel.Round++
+	s.Duel.PhaseName = "Planning"
+	j.observe(s, nil, now.Add(time.Second))
+	s.Duel.PhaseName = "Execution"
+	j.observe(s, []combatlog.Event{{Kind: combatlog.EventDoTTick, DuelID: 99, Round: s.Duel.Round,
+		TargetGID: 3, ObservedAmount: 500, Source: combatlog.SourceClientLog}}, now.Add(20*time.Second))
+	j.ended = now.Add(21 * time.Second)
+	if hit := j.report(s, nil, nil).enemies[0].hit; hit.until.After(j.ended) {
+		t.Fatal("previous round KO reappeared", hit)
+	}
+}
+
 func TestFinalKOAfterLongAnimation(t *testing.T) {
 	s := reportSnapshot()
 	now := time.Now()
