@@ -62,10 +62,16 @@ func TestHandControlsMatchCurrentSpellAcrossDiscards(t *testing.T) {
 }
 
 func TestWizardLabelRequiresParticipantIdentity(t *testing.T) {
-	b := newMem(testBase, 0x4000)
+	b := newMem(testBase, 0x8000)
 	player, control, frame, label := testBase, testBase+0x1000, testBase+0x2000, testBase+0x3000
-	b.uiControl(control, 0, "CombatantControl", image.Rectangle{})
-	b.uiControl(frame, control, "BackFrame", image.Rectangle{})
+	root, world, planning, roster := testBase+0x4000, testBase+0x5000, testBase+0x6000, testBase+0x7000
+	full := image.Rect(0, 0, 1405, 878)
+	b.uiControl(root, 0, "Root", full)
+	b.uiControl(world, root, "WorldView", full)
+	b.uiControl(planning, world, "PlanningPhase", full)
+	b.uiControl(roster, planning, "", image.Rectangle{Max: image.Pt(-1, -1)})
+	b.uiControl(control, roster, "CombatantControl", image.Rect(1068, 753, 1230, 868))
+	b.uiControl(frame, control, "BackFrame", image.Rect(34, 40, 162, 115))
 	b.uiControl(label, frame, "Name", image.Rectangle{})
 	b.u64(control+controlParticipant, player)
 	b.u64(player+0x70, 123)
@@ -75,11 +81,26 @@ func TestWizardLabelRequiresParticipantIdentity(t *testing.T) {
 	b.u64(label+labelText+16, 4)
 	b.u64(label+labelText+24, 7)
 	players := map[uint64]uint64{player: 123}
-	if gid, name := matchWizardLabel(b.m, label, players, 0x70); gid != 123 || name != "Cody" {
+	gid, name, plate := matchWizardLabel(b.m, label, players, 0x70)
+	if gid != 123 || name != "Cody" {
 		t.Fatal(gid, name)
 	}
+	if got := plate.Bounds(b.m, gid, full.Size()); got != image.Rect(1102, 793, 1230, 868) {
+		t.Fatalf("misplaced health strip %v", got)
+	}
+	if !plate.Bounds(b.m, gid, image.Pt(1440, 900)).Empty() {
+		t.Fatal("mixed UI sizes after resize")
+	}
+	b.u8(planning+controlFlags, 0)
+	if !plate.Bounds(b.m, gid, full.Size()).Empty() {
+		t.Fatal("matched hidden health strip")
+	}
+	b.u8(planning+controlFlags, 3)
 	b.u64(player+0x70, 456)
-	if _, name := matchWizardLabel(b.m, label, players, 0x70); name != "" {
+	if !plate.Bounds(b.m, gid, full.Size()).Empty() {
+		t.Fatal("participant replacement inherited forecast")
+	}
+	if _, name, _ := matchWizardLabel(b.m, label, players, 0x70); name != "" {
 		t.Fatalf("reused participant inherited name %q", name)
 	}
 }

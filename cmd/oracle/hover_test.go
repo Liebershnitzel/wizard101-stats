@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,84 @@ func TestHoverPlanningOnly(t *testing.T) {
 	s.Duel.PhaseName = "Execution"
 	if makeHand(7, s, nil) != nil {
 		t.Fatal("stale overlay")
+	}
+}
+
+func TestHoverHealthStrips(t *testing.T) {
+	enemy := duel.Participant{GID: 11, HP: 13898}
+	ally := duel.Participant{GID: 22, HP: 8091, MaxHP: 9459}
+	hit := previewTarget(enemy, duel.TargetPredict{
+		Min: 2000, Max: 3000, CritMin: 14000, CritMax: 14000, CriticalChance: 0.5,
+		EvidenceTier: string(combat.TierDecoded),
+	})
+	heal := previewTarget(ally, duel.TargetPredict{
+		SpellType: string(combat.SpellHealing), Min: 2000, Max: 2000,
+		EvidenceTier: string(combat.TierInferred),
+	})
+	if hit.normal != (hoverOutcome{"Hit", "2,000–3,000", "10,898–11,898"}) || hit.critical != (hoverOutcome{"Crit", "14,000", "KO"}) ||
+		!heal.heal || heal.normal != (hoverOutcome{"Heal", "~2,000", "9,459"}) {
+		t.Fatal(hit, heal)
+	}
+	h := &hoverHand{
+		size: image.Pt(1405, 878),
+		frames: map[uint64]image.Rectangle{
+			11: image.Rect(100, 0, 233, 75),
+		},
+		previews: []hoverPreview{{targets: []hoverTarget{heal, hit}}, {effects: "Known effects\n+300 base damage"}},
+		bounds:   []image.Rectangle{{}, {}},
+	}
+	for _, size := range []image.Point{{800, 600}, {1440, 900}, {2560, 1600}, {3440, 1440}, {3840, 2160}} {
+		p := hoverPosition{width: size.X, height: size.Y, visible: image.Rectangle{Max: size},
+			card: image.Rect(size.X/2-40, size.Y*2/5, size.X/2+40, size.Y*3/5)}
+		// Use the same logical aspect ratio as the client for each monitor.
+		h.size.X = size.X * h.size.Y / size.Y
+		h.frames[22] = image.Rect(h.size.X-303, 793, h.size.X-175, 868)
+		labels := h.labels(p)
+		if len(labels) != 2 || labels[0].target != heal || labels[1].target != hit {
+			t.Fatalf("incorrect health placement at %v: %+v", size, labels)
+		}
+		for _, label := range labels {
+			frame := h.scaleBox(h.frames[label.target.gid], p.width, p.height)
+			if label.area.Overlaps(frame.Inset(frame.Dy()/20)) ||
+				!label.area.Overlaps(frame.Inset(-frame.Dy())) {
+				t.Fatalf("caption displaces or detaches from %v: %v", frame, label.area)
+			}
+		}
+		p.slot = 1
+		captions := h.labels(p)
+		if len(captions) != 1 || captions[0].first != "+300 base damage" {
+			t.Fatal(captions)
+		}
+		for _, label := range append(labels, captions...) {
+			if label.area.Overlaps(p.card) || !label.area.In(p.visible) {
+				t.Errorf("misplaced label at %v: %+v", size, label)
+			}
+		}
+	}
+}
+
+func TestHoverFourEnemiesLeaveRoomForGameIcons(t *testing.T) {
+	h := &hoverHand{size: image.Pt(1405, 878), frames: make(map[uint64]image.Rectangle), previews: make([]hoverPreview, 1)}
+	for i := 0; i < 4; i++ {
+		gid := uint64(i + 1)
+		h.frames[gid] = image.Rect(100, 0, 233, 75).Add(image.Pt(312*i, 0))
+		h.previews[0].targets = append(h.previews[0].targets, hoverTarget{gid: gid, normal: hoverOutcome{label: "Hit"}, critical: hoverOutcome{label: "Crit"}})
+	}
+	for _, size := range []image.Point{{1440, 900}, {2560, 1600}, {3840, 2400}} {
+		p := hoverPosition{width: size.X, height: size.Y, visible: image.Rectangle{Max: size}}
+		labels := h.labels(p)
+		if len(labels) != 4 {
+			t.Fatalf("expected all four targets, got %v", labels)
+		}
+		for i, label := range labels {
+			// Includes the expanded wizard, fist and shield bar below HP.
+			plate := image.Rect(34+312*i, 0, 229+312*i, 115)
+			reserved := h.scaleBox(plate, p.width, p.height)
+			if !label.area.In(p.visible) || label.area.Min.X < reserved.Max.X || label.area.Max.Y > reserved.Max.Y ||
+				i > 0 && labels[i-1].area.Overlaps(reserved) {
+				t.Errorf("%v caption %v crosses game strip %v", size, label.area, reserved)
+			}
+		}
 	}
 }
 
@@ -104,6 +183,23 @@ func TestHoverDeerKnight(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(forecastDetails(&f, f.CriticalChance), "\n")
+	target := previewTarget(duel.Participant{GID: 1, HP: 2000}, duel.TargetPredict{
+		Forecast: &f, Min: f.NormalMin, Max: f.NormalMax, CritMin: f.CritMin, CritMax: f.CritMax,
+		CriticalChance: f.CriticalChance, EvidenceTier: string(combat.TierDecoded),
+	})
+	wantRows := []pulseRow{
+		{"Now", "717", "1,091"}, {"Tick 1", "223", "340"}, {"Tick 2", "223", "340"}, {"Tick 3", "223", "340"},
+		{"DoT", "669", "1,020"}, {"Total", "1,386", "2,111"}, {"HP left", "614", "KO"},
+	}
+	if target.schedule == nil || !slices.Equal(target.schedule.rows, wantRows) {
+		t.Fatalf("wrong DoT schedule %+v", target.schedule)
+	}
+	details := strings.Join(targetLines(duel.Participant{HP: 2000}, duel.TargetPredict{Forecast: &f, CriticalChance: f.CriticalChance}), "\n")
+	for _, line := range []string{"After hit   1283 HP   •   Crit 909 HP", "After tick 2   837 HP   •   Crit 229 HP", "After tick 3   614 HP   •   Crit 0 HP"} {
+		if !strings.Contains(details, line) {
+			t.Errorf("missing %q in %s", line, details)
+		}
+	}
 	for _, want := range []string{
 		"Normal   Now 717   •   Ticks 223 + 223 + 223   •   DoT total 669",
 		"Crit   Now 1091   •   Ticks 340 + 340 + 340   •   DoT total 1020",
@@ -111,6 +207,85 @@ func TestHoverDeerKnight(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in\n%s", want, got)
 		}
+	}
+}
+
+func TestHoverPureDoTWithChangingTicks(t *testing.T) {
+	ot := &combat.OverTimeForecast{}
+	for i := 1; i <= 12; i++ {
+		ot.Ticks = append(ot.Ticks, combat.TickForecast{Forecast: combat.Forecast{NormalMin: float64(i), NormalMax: float64(i + 1)}})
+	}
+	target := previewTarget(duel.Participant{GID: 1, HP: 100}, duel.TargetPredict{
+		Forecast: &combat.Forecast{OverTime: ot}, Min: 78, Max: 90, EvidenceTier: string(combat.TierDecoded),
+	})
+	s := target.schedule
+	if !s.hasRanges || s.rows[0] != (pulseRow{"Tick 1", "1–2", ""}) || s.rows[11] != (pulseRow{"Tick 12", "12–13", ""}) {
+		t.Fatalf("unexpected ticks %+v", s)
+	}
+	var all []pulseRow
+	_, _, pages := s.page(200, 0)
+	for i := 0; i < pages; i++ {
+		pulses, totals, _ := s.page(200, i)
+		all = append(all, pulses...)
+		if !slices.Equal(totals, []pulseRow{{"Total", "78–90", ""}, {"HP left", "10–22", ""}}) {
+			t.Fatalf("missing totals on page %d: %v", i, totals)
+		}
+	}
+	if !slices.Equal(all, s.rows[:12]) {
+		t.Fatalf("dropped pulses %v", all)
+	}
+}
+
+func TestHoverDoTLayout(t *testing.T) {
+	ot := &combat.OverTimeForecast{Initial: &combat.TickForecast{}, Ticks: make([]combat.TickForecast, 3)}
+	h := &hoverHand{frames: make(map[uint64]image.Rectangle), previews: make([]hoverPreview, 1)}
+	for gid := uint64(1); gid <= 4; gid++ {
+		target := previewTarget(duel.Participant{GID: gid, HP: 4436}, duel.TargetPredict{
+			Forecast: &combat.Forecast{OverTime: ot}, Min: 2363, Max: 2363, CritMin: 3121, CritMax: 3121, CriticalChance: .74,
+		})
+		h.previews[0].targets = append(h.previews[0].targets, target)
+	}
+	for _, size := range []image.Point{{800, 600}, {1440, 900}, {2560, 1600}, {3440, 1440}, {3840, 2160}} {
+		h.size = image.Pt(size.X*878/size.Y, 878)
+		for i := 0; i < 4; i++ {
+			h.frames[uint64(i+1)] = image.Rect(100, 0, 233, 75).Add(image.Pt(i*(h.size.X-157)/4, 0))
+		}
+		p := hoverPosition{width: size.X, height: size.Y, visible: image.Rectangle{Max: size},
+			card: image.Rect(size.X/2-50, size.Y*2/5, size.X/2+50, size.Y*3/5)}
+		labels := h.labels(p)
+		if len(labels) != 4 {
+			t.Fatalf("missing DoT targets at %v: %v", size, labels)
+		}
+		for i, l := range labels {
+			if l.target.schedule == nil || l.area.Overlaps(p.card) || !l.area.In(p.visible) || l.area.Dx() < 100 {
+				t.Fatalf("misplaced DoT at %v: %+v", size, l)
+			}
+			pulses, totals, pages := l.target.schedule.page(l.area.Dy(), 0)
+			if len(pulses) != 4 || len(totals) != 3 || pages != 1 {
+				t.Errorf("incomplete Deer Knight tab at %v", size)
+			}
+			for _, other := range labels[:i] {
+				if l.area.Overlaps(other.area) {
+					t.Errorf("overlapping DoTs at %v: %v %v", size, l.area, other.area)
+				}
+			}
+			for _, frame := range h.frames {
+				frame.Min.X -= 66
+				frame.Max.X -= 4
+				frame.Max.Y = 115
+				if l.area.Overlaps(h.scaleBox(frame, p.width, p.height)) {
+					t.Errorf("DoT covers icons at %v: %v", size, l.area)
+				}
+			}
+		}
+	}
+}
+
+func TestHoverSingleTick(t *testing.T) {
+	ot := &combat.OverTimeForecast{Ticks: []combat.TickForecast{{Forecast: combat.Forecast{NormalMin: 45, NormalMax: 45}}}}
+	target := previewTarget(duel.Participant{HP: 60}, duel.TargetPredict{Forecast: &combat.Forecast{OverTime: ot}, Min: 45, Max: 45, EvidenceTier: string(combat.TierInferred)})
+	if !slices.Equal(target.schedule.rows, []pulseRow{{"Tick 1", "45", ""}, {"Total", "~45", ""}, {"HP left", "15", ""}}) {
+		t.Fatalf("single tick: %+v", target.schedule)
 	}
 }
 
@@ -125,6 +300,10 @@ func TestHoverHealOverTime(t *testing.T) {
 	pred := duel.TargetPredict{Supported: true, Forecast: &f, Min: f.NormalMin, Max: f.NormalMax, CritMin: f.CritMin, CritMax: f.CritMax,
 		CriticalChance: f.CriticalChance, Accuracy: f.Accuracy}
 	got := strings.Join(targetLines(p, pred), "\n")
+	rows := previewTarget(p, pred).schedule.rows
+	if rows[4] != (pulseRow{"HoT", "108", "216"}) || rows[6] != (pulseRow{"HP left", "918", "1,000"}) {
+		t.Fatalf("healing tab: %v", rows)
+	}
 	for _, want := range []string{"168 total healing", "918 HP", "1000 HP", "Now 60/120", "Ticks 36/72 + 36/72 + 36/72", "×1.2 outgoing"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in\n%s", want, got)
@@ -256,7 +435,7 @@ func TestHoverChangingMonitorAndPagination(t *testing.T) {
 		if panel.area.Empty() || !panel.area.In(visible) || panel.area.Overlaps(card) {
 			t.Fatalf("spanning displays %+v", panel)
 		}
-		last := (len(lines) - 1) / (panel.rows - 1)
+		last := (len(lines) - 1) / panel.rows
 		if !strings.Contains(panel.page(last), "last target") || panel.page(last+1) != panel.page(0) {
 			t.Fatal("missing forecast lines or page rotation")
 		}

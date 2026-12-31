@@ -83,33 +83,83 @@ func wizardLabel(r proc.Reader, label uint64) string {
 	return string(name)
 }
 
-func matchWizardLabel(r proc.Reader, label uint64, players map[uint64]uint64, ownerOffset uint64) (uint64, string) {
+func matchWizardLabel(r proc.Reader, label uint64, players map[uint64]uint64, ownerOffset uint64) (uint64, string, CombatantFrame) {
 	if !namedControl(r, label, "Name") {
-		return 0, ""
+		return 0, "", CombatantFrame{}
 	}
 	frame, err := proc.U64(r, label+controlParent)
 	if err != nil || !namedControl(r, frame, "BackFrame") {
-		return 0, ""
+		return 0, "", CombatantFrame{}
 	}
 	control, err := proc.U64(r, frame+controlParent)
 	if err != nil || !namedControl(r, control, "CombatantControl") {
-		return 0, ""
+		return 0, "", CombatantFrame{}
 	}
 	addr, err := proc.U64(r, control+controlParticipant)
 	if err != nil || players[addr] == 0 {
-		return 0, ""
+		return 0, "", CombatantFrame{}
 	}
 	name := wizardLabel(r, label)
 	gid, err := proc.U64(r, addr+ownerOffset)
 	if err != nil || gid != players[addr] {
-		return 0, ""
+		return 0, "", CombatantFrame{}
 	}
-	return gid, name
+	return gid, name, CombatantFrame{frame, addr, ownerOffset}
 }
 
 type CombatUI struct {
-	Names map[uint64]string
-	Hand  HandControls
+	Names  map[uint64]string
+	Hand   HandControls
+	Frames map[uint64]CombatantFrame
+}
+
+// BackFrame contains the combatant's name and health. Binding by owner
+// keeps the preview attached when seats move or a creature is replaced.
+type CombatantFrame struct {
+	frame, participant, ownerOffset uint64
+}
+
+func (f CombatantFrame) Bounds(r proc.Reader, gid uint64, size image.Point) image.Rectangle {
+	var box image.Rectangle
+	parent := f.frame
+	// Wizard101 groups the roster in an unnamed, zero-origin container
+	// whose own dimensions are (-1,-1). Only its offset is relevant.
+	for i, name := range []string{"BackFrame", "CombatantControl", "", "PlanningPhase", "WorldView", "Root"} {
+		if !namedControl(r, parent, name) {
+			return image.Rectangle{}
+		}
+		if name == "CombatantControl" {
+			participant, err := proc.U64(r, parent+controlParticipant)
+			if err != nil || participant != f.participant {
+				return image.Rectangle{}
+			}
+			owner, err := proc.U64(r, participant+f.ownerOffset)
+			if err != nil || owner != gid {
+				return image.Rectangle{}
+			}
+		}
+		b, err := proc.ReadBytes(r, parent+controlParent, controlRect-controlParent+16)
+		if err != nil || b[controlFlags-controlParent]&1 == 0 {
+			return image.Rectangle{}
+		}
+		rect := uiRect(b[controlRect-controlParent:])
+		if name != "" && (rect.Empty() || rect.Dx() > 32768 || rect.Dy() > 32768) {
+			return image.Rectangle{}
+		}
+		if name == "Root" && rect.Size() != size {
+			return image.Rectangle{}
+		}
+		if i == 0 {
+			box = rect
+		} else {
+			box = box.Add(rect.Min)
+		}
+		parent = u64at(b, 0)
+	}
+	if !box.In(image.Rectangle{Max: size}) {
+		return image.Rectangle{}
+	}
+	return box
 }
 
 // Card1 through Card7 are physical controls, not indices into the hand.
@@ -199,7 +249,7 @@ func (h HandControls) Bounds(r proc.Reader, predictions []Prediction) (image.Poi
 // ReadCombatUI runs off the polling path. players is keyed by the current
 // participant address, with the full owner ID as the value.
 func ReadCombatUI(pid uint32, players map[uint64]uint64, layout Layout, findHand bool) CombatUI {
-	ui := CombatUI{Names: make(map[uint64]string)}
+	ui := CombatUI{Names: make(map[uint64]string), Frames: make(map[uint64]CombatantFrame)}
 	pr, err := proc.Attach(pid)
 	if err != nil {
 		return ui
@@ -235,7 +285,11 @@ func ReadCombatUI(pid uint32, players map[uint64]uint64, layout Layout, findHand
 			if pos < controlName || pos%8 != 0 || pos+32 > len(data) || u64at(data, pos+16) != 4 || u64at(data, pos+24) != 15 {
 				continue
 			}
-			gid, name := matchWizardLabel(pr, reg.Base+uint64(pos-controlName), players, offset)
+			label := reg.Base + uint64(pos-controlName)
+			gid, name, frame := matchWizardLabel(pr, label, players, offset)
+			if gid != 0 {
+				ui.Frames[gid] = frame
+			}
 			if name != "" {
 				ui.Names[gid] = name
 			}

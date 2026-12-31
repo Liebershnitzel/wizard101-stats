@@ -35,6 +35,39 @@ func TestWindowsHoverFollowsCard(t *testing.T) {
 	}
 }
 
+func TestWindowsHoverWindowLifecycle(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer enablePerMonitorDPI()()
+
+	// Exercise consecutive hovers without displaying a panel on the desktop.
+	for i := 0; i < 2; i++ {
+		window := newHoverWindow(point{100, 100})
+		if window == 0 {
+			t.Fatal("failed to create hover window")
+		}
+		if !hoverTopmost(window) {
+			t.Error("forecast started below the topmost window group")
+		}
+		p := hoverPosition{visible: image.Rect(0, 0, 1440, 900), card: image.Rect(630, 400, 750, 540)}
+		hand := &hoverHand{previews: []hoverPreview{{title: "Deer Knight", school: "Death", effects: "Forecast unavailable"}}}
+		hand.cards = []string{"Slot 1\nDeath\nForecast unavailable"}
+		paintHover(window, detailView(window, p, hand))
+		const noMoveSizeActivate = 0x02 | 0x01 | 0x10
+		const notTopmost = ^uintptr(1) // HWND_NOTOPMOST
+		if ok, _, err := setPosition.Call(window, notTopmost, 0, 0, 0, 0, noMoveSizeActivate); ok == 0 {
+			t.Errorf("demote hover window: %v", err)
+		}
+		if hoverTopmost(window) {
+			t.Error("missed loss of topmost status on an unchanged forecast")
+		}
+		closeHoverWindow(window)
+		if exists, _, _ := user32.NewProc("IsWindow").Call(window); exists != 0 {
+			t.Error("forecast window survived the end of the hover")
+		}
+	}
+}
+
 func TestWindowsHoverWrapping(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
