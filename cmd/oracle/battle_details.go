@@ -169,6 +169,10 @@ func liveEffect(e duel.Effect) string {
 	school := string(live.SchoolFromID(e.DamageType))
 	detail := e.Kind
 	switch {
+	case e.Kind == "overtime" || e.Kind == "overtime-related":
+		// The raw parameter can be HP or a countdown. ActiveDOTs
+		// supplies the resolved amounts and remaining ticks below.
+		detail = name
 	case e.Kind == "prism":
 		detail = school + " → " + string(live.SchoolFromID(e.ConvertTo))
 	case e.AmountPct != 0:

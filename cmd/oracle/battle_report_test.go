@@ -109,6 +109,12 @@ func TestBattleFinishingDrainAndEffects(t *testing.T) {
 }
 
 func TestStackedForecast(t *testing.T) {
+	for _, name := range []string{"kDamageOverTime", "kHealOverTime"} {
+		label := liveEffect(duel.Effect{Name: name, Kind: "overtime", AmountPct: 300, RoundsLeft: 3})
+		if strings.Contains(label, "%") || !strings.Contains(label, "3r") {
+			t.Fatalf("invalid periodic effect: %s", label)
+		}
+	}
 	p := duel.Participant{HP: 950, MaxHP: 1000, ActiveDOTs: []duel.ActiveOverTime{
 		{IsHeal: true, RoundsLeft: 1, Ticks: []duel.ActiveOverTimeTick{{Tick: 1, Damage: 200}}},
 		{RoundsLeft: 3, Ticks: []duel.ActiveOverTimeTick{{Tick: 1, Damage: 0}, {Tick: 2, Damage: 700}, {Tick: 3, Damage: 700}}},
