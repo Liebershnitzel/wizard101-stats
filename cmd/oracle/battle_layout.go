@@ -32,13 +32,16 @@ func (b *battleReport) tab(u *combatantReport) battleTab {
 	tab.summary = fmt.Sprintf("%d active", len(u.unit.Effects))
 	if c := u.latest(); c != nil {
 		tab.title = compactAction(c.action)
+		if c.action.Round < b.round-1 {
+			tab.title = fmt.Sprintf("R%d · %s", c.action.Round, tab.title)
+		}
 		tab.summary = b.castSummary(c)
 		tab.spell = b.spell(c.action)
 		if tab.spell != nil {
 			tab.school = tab.spell.School
 		}
-	}
-	if u.taken > 0 && (u.latest() == nil || b.planning && u.unit.GID == b.player) {
+	} else if u.taken > 0 {
+		tab.title = "This fight"
 		tab.summary = number(u.taken) + " taken"
 	}
 	return tab

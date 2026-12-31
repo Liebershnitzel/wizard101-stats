@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -201,6 +202,10 @@ func unitDetails(p duel.Participant, d *duel.Duel) []string {
 	for _, e := range d.Globals {
 		lines = append(lines, "Global   •   "+liveEffect(e))
 	}
+	stacked := len(p.ActiveDOTs) > 1
+	if stacked {
+		lines = append(lines, stackedForecast(p)...)
+	}
 	for _, ot := range p.ActiveDOTs {
 		kind := "DoT"
 		if ot.IsHeal {
@@ -213,7 +218,7 @@ func unitDetails(p duel.Participant, d *duel.Duel) []string {
 		lines = append(lines, label)
 		for _, tick := range ot.Ticks {
 			row := fmt.Sprintf("Tick %d   %.0f   •   %.0f total", tick.Tick, tick.Damage, tick.Cumulative)
-			if tick.Kills {
+			if tick.Kills && !stacked {
 				row += "   •   KO"
 			}
 			if len(tick.ConsumedWards) > 0 {
@@ -221,7 +226,9 @@ func unitDetails(p duel.Participant, d *duel.Duel) []string {
 			}
 			lines = append(lines, row)
 		}
-		lines = append(lines, "Projected HP   "+number(ot.RemainingHP))
+		if !stacked {
+			lines = append(lines, "Projected HP   "+number(ot.RemainingHP))
+		}
 	}
 	var pips []string
 	for school, n := range p.Pips.School {
@@ -245,6 +252,47 @@ func unitDetails(p duel.Participant, d *duel.Duel) []string {
 	if p.Stats.DamageByIndex.Valid || caster.Damage != 0 || target.Resist != 0 || caster.Critical != 0 || target.Block != 0 {
 		lines = append(lines, fmt.Sprintf("%s   •   %+.0f%% damage   •   %.0f%% pierce", caster.School, caster.Damage, caster.Pierce),
 			fmt.Sprintf("%.0f%% resist   •   %.0f crit   •   %.0f block", target.Resist, caster.Critical, target.Block))
+	}
+	return lines
+}
+
+// EvaluateActiveOverTimes already spends wards in application order. Walk
+// those resolved ticks in the same order so each heal respects the HP cap.
+func stackedForecast(p duel.Participant) []string {
+	hp := p.HP
+	lines := []string{"Combined forecast   •   Active ticks only"}
+	for round := 0; hp > 0; round++ {
+		var amounts []string
+		for _, effect := range p.ActiveDOTs {
+			if round >= effect.RoundsLeft {
+				continue
+			}
+			if round >= len(effect.Ticks) || effect.Ticks[round].Tick != round+1 {
+				return append(lines, "Incomplete tick forecast")
+			}
+			amount := int(math.Round(effect.Ticks[round].Damage))
+			if effect.IsHeal {
+				amounts = append(amounts, "+"+number(amount))
+				hp += amount
+				if p.MaxHP > 0 {
+					hp = min(hp, p.MaxHP)
+				}
+			} else {
+				amounts = append(amounts, "−"+number(amount))
+				hp = max(0, hp-amount)
+				if hp == 0 {
+					break
+				}
+			}
+		}
+		if len(amounts) == 0 {
+			break
+		}
+		row := fmt.Sprintf("Tick %d   %s   →   %s HP", round+1, strings.Join(amounts, "  "), number(hp))
+		if hp == 0 {
+			row += "   •   KO"
+		}
+		lines = append(lines, row)
 	}
 	return lines
 }

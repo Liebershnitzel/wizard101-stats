@@ -81,6 +81,11 @@ func TestBattleFinishingDrainAndEffects(t *testing.T) {
 		return h
 	}
 	j.observe(s, []combatlog.Event{ev, hit(2, 100, 0, 1000), hit(1, 620, 1000, 500)}, nil)
+	planning := j.report(s, nil, nil, nil)
+	planning.units[1].taken = 321
+	if got := planning.tab(planning.units[1]).summary; got != "1,000 dmg · 1 KO" {
+		t.Fatalf("outgoing spell labeled with unrelated damage: %s", got)
+	}
 	s.Duel.Participants = s.Duel.Participants[:1]
 	j.ended = time.Now()
 	j.observe(s, []combatlog.Event{hit(3, 120, 0, 800), hit(1, 1000, 1000, 400)}, nil)
@@ -100,6 +105,22 @@ func TestBattleFinishingDrainAndEffects(t *testing.T) {
 	}
 	if label := resultText(combatlog.Event{Kind: combatlog.EventEffectRemoved, Modifier: &combatlog.Modifier{Kind: "ward", Type: "kModifyIncomingDamage", Param: 70}}); label != "Removed +70% trap" {
 		t.Fatal(label)
+	}
+}
+
+func TestStackedForecast(t *testing.T) {
+	p := duel.Participant{HP: 950, MaxHP: 1000, ActiveDOTs: []duel.ActiveOverTime{
+		{IsHeal: true, RoundsLeft: 1, Ticks: []duel.ActiveOverTimeTick{{Tick: 1, Damage: 200}}},
+		{RoundsLeft: 3, Ticks: []duel.ActiveOverTimeTick{{Tick: 1, Damage: 0}, {Tick: 2, Damage: 700}, {Tick: 3, Damage: 700}}},
+		{RoundsLeft: 2, Ticks: []duel.ActiveOverTimeTick{{Tick: 1, Damage: 100}, {Tick: 2, Damage: 200}}},
+	}}
+	lines := stackedForecast(p)
+	if len(lines) != 3 || !strings.Contains(lines[1], "900 HP") || !strings.Contains(lines[2], "0 HP   •   KO") {
+		t.Fatalf("expected capped healing, absorbed tick and a second-round KO: %v", lines)
+	}
+	p.ActiveDOTs[2].Ticks = nil
+	if lines := stackedForecast(p); len(lines) != 2 || !strings.Contains(lines[1], "Incomplete") {
+		t.Fatalf("missing tick counted as zero: %v", lines)
 	}
 }
 
