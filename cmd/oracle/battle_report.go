@@ -145,9 +145,10 @@ func (j *battleJournal) report(s *duel.Snapshot, db *spelldb.DB, icon func(*comb
 	b := &battleReport{id: j.duelID, planning: j.ended.IsZero() && s.Duel.PhaseName == "Planning", db: db, icon: icon}
 	for _, enemy := range j.enemies {
 		result := *enemy
-		// A long spell animation can outlast the floating numbers. Give
-		// final-round KOs a fixed window from the first duel-end signal.
-		if !j.ended.IsZero() && result.hit.round == s.Duel.Round && result.hit.lethal() && !result.hit.until.IsZero() {
+		// The client can advance the round during a finishing animation.
+		// Keep the last cast eligible until a new planning phase starts.
+		finalCast := j.cast > 0 && result.hit.cast == j.cast && result.hit.round+1 == s.Duel.Round && s.Duel.PhaseName != "Planning"
+		if !j.ended.IsZero() && (result.hit.round == s.Duel.Round || finalCast) && result.hit.lethal() && !result.hit.until.IsZero() {
 			result.hit.until = j.ended.Add(resultDuration)
 		}
 		b.enemies[enemy.seat] = result

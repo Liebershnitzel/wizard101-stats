@@ -41,8 +41,9 @@ func TestBattleKOsAfterTargetsLeave(t *testing.T) {
 	}
 	s.Duel.Round++
 	s.Duel.Participants = s.Duel.Participants[:1]
-	j.ended = now
+	j.ended = now.Add(10 * time.Second)
 	j.record(client.Read(s.Duel), now)
+	now = j.ended
 	h := withReport(7, nil, j.report(s, nil, nil))
 	p := hoverPosition{width: 2560, height: 1600, visible: image.Rect(0, 0, 2560, 1600)}
 	rings := seatRings{image.Rect(1320, 280, 1600, 388), image.Rect(1696, 376, 2004, 500)}
