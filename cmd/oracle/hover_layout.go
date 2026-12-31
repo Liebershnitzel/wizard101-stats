@@ -179,6 +179,28 @@ func panelLayout(visible, card image.Rectangle, dpi, lines int) hoverPanel {
 	return best
 }
 
+// Insert continuation headings after wrapping so they count toward the
+// page height and never displace a forecast line.
+func (p hoverPanel) withTargetHeadings(lines []string, targets []hoverTarget) []string {
+	if len(targets) == 0 || len(lines) <= p.rows || p.rows < 2 {
+		return lines
+	}
+	var current string
+	var out []string
+	for _, line := range lines {
+		if len(targets) > 0 && strings.HasPrefix(line, targets[0].name+"  •") {
+			current = targets[0].name
+			targets = targets[1:]
+		} else if strings.HasPrefix(line, "Some targets unavailable") {
+			current = ""
+		} else if current != "" && len(out)%p.rows == 0 {
+			out = append(out, current+"  •  continued")
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
 func (p *hoverPanel) setLines(lines []string) {
 	p.lines = lines
 	p.area.Max.Y = p.area.Min.Y + p.px(headerHeight+footerHeight+min(p.rows, len(lines))*lineHeight)

@@ -438,6 +438,24 @@ func TestHoverDisplayScaling(t *testing.T) {
 	}
 }
 
+func TestHoverContinuedTargets(t *testing.T) {
+	panel := hoverPanel{rows: 3}
+	targets := []hoverTarget{{name: "#1 Hunter"}, {name: "#2 Hunter"}}
+	lines := []string{"#1 Hunter  •  900 HP", "Normal", "Crit", "Tick 1", "Tick 2",
+		"#2 Hunter  •  800 HP", "Normal", "Crit", "Tick 1"}
+	panel.setLines(panel.withTargetHeadings(lines, targets))
+	for i, want := range []string{
+		"#1 Hunter  •  900 HP\nNormal\nCrit",
+		"#1 Hunter  •  continued\nTick 1\nTick 2",
+		"#2 Hunter  •  800 HP\nNormal\nCrit",
+		"#2 Hunter  •  continued\nTick 1",
+	} {
+		if got := panel.page(i); got != want {
+			t.Errorf("page %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
 func TestHoverChangingMonitorAndPagination(t *testing.T) {
 	card := image.Rect(1880, 975, 2010, 1200)
 	view := image.Rect(0, 0, 3840, 2160)

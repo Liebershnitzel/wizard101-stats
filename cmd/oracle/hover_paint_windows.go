@@ -29,7 +29,8 @@ func detailView(window uintptr, p hoverPosition, h *hoverHand) hoverView {
 	}
 	maxBody := p.visible.Dy()*3/5*panelWidth/view.area.Dx() - headerHeight - footerHeight
 	view.rows = min(view.rows, max(targetHeight/lineHeight, maxBody/lineHeight))
-	view.setLines(wrapHover(window, view.hoverPanel, text))
+	lines := wrapHover(window, view.hoverPanel, text)
+	view.setLines(view.withTargetHeadings(lines, view.card.targets))
 	view.pages = pageCount(len(view.lines), view.rows)
 	return view
 }
