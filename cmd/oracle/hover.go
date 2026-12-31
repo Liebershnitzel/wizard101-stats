@@ -59,12 +59,13 @@ func targetName(p duel.Participant) string {
 	return shortLabel(p.Name, 19)
 }
 
-func hasHoverForecast(s *duel.Snapshot) bool {
-	return s != nil && s.Err == "" && s.Duel != nil && s.Duel.PhaseName == "Planning" && len(s.Predictions) > 0
+// Enemy health strips remain interactive even when the hand is empty.
+func canHover(s *duel.Snapshot) bool {
+	return s != nil && s.Err == "" && s.Duel != nil && s.Duel.PhaseName == "Planning"
 }
 
 func makeHand(pid uint32, s *duel.Snapshot) *hoverHand {
-	if !hasHoverForecast(s) {
+	if !canHover(s) {
 		return nil
 	}
 	h := &hoverHand{pid: pid, cards: make([]string, len(s.Predictions)), previews: make([]hoverPreview, len(s.Predictions))}

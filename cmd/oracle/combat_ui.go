@@ -24,10 +24,10 @@ type combatControls struct {
 // Card positions can change independently of the combat snapshot. Reuse the
 // published hand only while both its forecast and its bounds are current.
 func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, cached *hoverHand) *hoverHand {
-	if !hasHoverForecast(snap) {
+	if !canHover(snap) {
 		return nil
 	}
-	if cached != nil && len(cached.cards) == 0 {
+	if cached != nil && len(cached.cards) != len(snap.Predictions) {
 		cached = nil
 	}
 	if !w.hand.Found() {
@@ -60,7 +60,7 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, c
 		hand.setBounds(size.X, size.Y, boxes)
 		hand.frames = frames
 	}
-	if time.Now().After(w.retry) && !hand.hasVisibleCard() {
+	if len(hand.cards) > 0 && time.Now().After(w.retry) && !hand.hasVisibleCard() {
 		w.hand = duel.HandControls{}
 	}
 	return hand

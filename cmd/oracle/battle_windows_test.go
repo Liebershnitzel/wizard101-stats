@@ -26,8 +26,13 @@ func TestBattleHoverLine(t *testing.T) {
 	pass := cast
 	pass.Kind, pass.SpellName, pass.Round = combatlog.EventPass, "", cast.Round+1
 	j.record([]combatlog.Event{pass}, now)
-	h := withReport(7, nil, j.report(s, nil, nil))
-	h.size = image.Pt(1440, 900)
+	var controls combatControls
+	empty := controls.hover(7, nil, s, nil)
+	if empty == nil || len(empty.cards) != 0 {
+		t.Fatal("empty hand disabled planning hover")
+	}
+	empty.setBounds(1440, 900, nil)
+	h := withReport(7, empty, j.report(s, nil, nil))
 	h.frames = map[uint64]image.Rectangle{2: image.Rect(100, 0, 233, 75)}
 	p := hoverPosition{width: 1440, height: 900, slot: -1, visible: image.Rectangle{Max: h.size}, cursor: point{120, 30}}
 	var o battleOverlay
