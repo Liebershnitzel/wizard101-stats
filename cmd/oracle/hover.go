@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -194,7 +195,14 @@ func targetLines(p duel.Participant, t duel.TargetPredict) []string {
 				hp += "   •   Crit " + hpAfter(p, tick.CumulativeCritMin, tick.CumulativeCritMax, false)
 			}
 			lines = append(lines, fmt.Sprintf("%s   %s   •   %s KO", label, hp, chance(100*tick.CumulativeKOProb)))
-			if len(tick.ConsumedWards) > 0 {
+			if t.CriticalChance > 0 && !slices.Equal(tick.ConsumedWards, tick.CritConsumedWards) {
+				if len(tick.ConsumedWards) > 0 {
+					lines = append(lines, "Normal spent   "+strings.Join(tick.ConsumedWards, ", "))
+				}
+				if len(tick.CritConsumedWards) > 0 {
+					lines = append(lines, "Crit spent   "+strings.Join(tick.CritConsumedWards, ", "))
+				}
+			} else if len(tick.ConsumedWards) > 0 {
 				lines = append(lines, "Spent   "+strings.Join(tick.ConsumedWards, ", "))
 			}
 		}

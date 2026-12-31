@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"slices"
 	"strings"
@@ -170,6 +171,23 @@ func TestHoverLiveForecast(t *testing.T) {
 	}
 	if strings.Contains(h.cards[2], " KO") || strings.Contains(h.cards[2], "Boss") {
 		t.Error(h.cards[2])
+	}
+}
+
+func TestHoverCriticalAbsorbTiming(t *testing.T) {
+	spell := combat.Spell{School: combat.SchoolDeath, Type: combat.SpellDamageOverTime,
+		OverTime: &combat.OverTimeSpec{TotalMax: 300, NumRounds: 3}}
+	target := combat.Target{Effects: []combat.Effect{{Kind: combat.Absorb, Name: "Armor", Amount: 150}}}
+	f, err := combat.ForecastSpell(spell, combat.Caster{Level: 100, Critical: 100}, target, combat.DefaultRules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := targetLines(duel.Participant{HP: 1000}, duel.TargetPredict{Forecast: &f, CriticalChance: f.CriticalChance})
+	for tick, expected := range []string{"Crit spent   Armor", "Normal spent   Armor"} {
+		index := slices.Index(lines, expected)
+		if index < 1 || !strings.HasPrefix(lines[index-1], fmt.Sprintf("After tick %d ", tick+1)) {
+			t.Fatalf("wrong absorb timing: %v", lines)
+		}
 	}
 }
 

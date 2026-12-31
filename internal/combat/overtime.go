@@ -12,6 +12,7 @@ type TickForecast struct {
 	Forecast              Forecast      `json:"forecast"`
 	Heal                  *HealForecast `json:"heal,omitempty"`
 	ConsumedWards         []string      `json:"consumed_wards,omitempty"`
+	CritConsumedWards     []string      `json:"crit_consumed_wards,omitempty"`
 	CumulativeNormalMin   float64       `json:"cumulative_normal_min"`
 	CumulativeNormalMax   float64       `json:"cumulative_normal_max"`
 	CumulativeCritMin     float64       `json:"cumulative_crit_min"`
@@ -352,8 +353,13 @@ func ForecastOverTime(sp Spell, c Caster, t Target, r Rules) (OverTimeForecast, 
 				firstRoll = rolls[0]
 			}
 			_, _, _, _, remEffects, remAbsorb := directDamageWithOptions(firstRoll, pulseSpell, c, curTarget, r, opts)
+			critEffects := critTarget.Effects
 			pf := forecastDirectWithOptions(pulseSpell, c, curTarget, r, opts)
 			tf.ConsumedWards = diffConsumedWards(curTarget.Effects, remEffects)
+			tf.CritConsumedWards = tf.ConsumedWards
+			if opts.critTarget != nil {
+				tf.CritConsumedWards = diffConsumedWards(critEffects, critTarget.Effects)
+			}
 			curTarget.Effects = remEffects
 			curTarget.Absorb = remAbsorb
 			if isInitial {
