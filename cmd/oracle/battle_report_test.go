@@ -130,6 +130,20 @@ func TestStackedForecast(t *testing.T) {
 	}
 }
 
+func TestPartialFramesRetainHistory(t *testing.T) {
+	s := reportSnapshot()
+	var j battleJournal
+	j.observe(s, nil, nil)
+	h := withReport(1, nil, j.report(s, nil, nil, nil))
+	h.size = image.Pt(800, 600)
+	h.frames = map[uint64]image.Rectangle{2: image.Rect(350, 0, 450, 55)}
+	p := hoverPosition{width: 800, height: 600, visible: image.Rectangle{Max: h.size}}
+	tabs := h.battleTabs(p)
+	if len(tabs) != 3 || tabs[0].gid != 2 || tabs[1].gid != 3 || tabs[1].area.Overlaps(tabs[0].area) || !strings.Contains(tabs[1].title, "Hunter") {
+		t.Fatalf("missing or overlapping fallback: %v", tabs)
+	}
+}
+
 func TestBattleTabSpacing(t *testing.T) {
 	s := reportSnapshot()
 	s.Duel.Participants = append(s.Duel.Participants, duel.Participant{GID: 4, TeamID: 1, SubCircle: 2}, duel.Participant{GID: 5, TeamID: 1, SubCircle: 3})

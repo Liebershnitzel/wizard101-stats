@@ -61,12 +61,16 @@ func (h *hoverHand) battleTabs(p hoverPosition) []battleTab {
 				tabs = append(tabs, t)
 			}
 		}
-		return tabs
 	}
+	// Use named rows only for participants without a usable plate.
+	attached := tabs
 	for _, enemy := range []bool{true, false} {
 		var row []battleTab
 		for _, u := range b.order {
 			if (u.unit.TeamID != b.units[b.player].unit.TeamID) != enemy {
+				continue
+			}
+			if slices.ContainsFunc(attached, func(t battleTab) bool { return t.gid == u.unit.GID }) {
 				continue
 			}
 			if u.latest() == nil && u.taken == 0 && !b.planning {
@@ -94,6 +98,13 @@ func (h *hoverHand) battleTabs(p hoverPosition) []battleTab {
 				y += p.height / 7
 			} else {
 				y -= p.height / 7
+			}
+			for _, t := range attached {
+				if enemy && t.area.Max.Y < p.height/2 {
+					y = max(y, t.area.Max.Y+gap)
+				} else if !enemy && t.area.Min.Y > p.height/2 {
+					y = min(y, t.area.Min.Y-height-gap)
+				}
 			}
 		}
 		x := p.visible.Min.X + (p.visible.Dx()-len(row)*(width+gap)+gap)/2
