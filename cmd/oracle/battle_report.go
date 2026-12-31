@@ -65,9 +65,23 @@ func (j *battleJournal) observe(s *duel.Snapshot, events []combatlog.Event, enem
 			j.roster[p.GID] = p
 		}
 	}
+	j.record(events, s.Duel.Round)
+}
+
+// Advance the roster only from a matching pre-hit HP value. A later
+// snapshot supersedes these hits, including any unlogged heals or revives.
+func (j *battleJournal) record(events []combatlog.Event, round int) {
 	for _, ev := range events {
-		if ev.DuelID == j.duelID && ev.Source == combatlog.SourceClientLog {
-			j.events = append(j.events, ev)
+		if ev.DuelID != j.duelID || ev.Source != combatlog.SourceClientLog {
+			continue
+		}
+		j.events = append(j.events, ev)
+		if ev.Hit == nil || ev.Round < round {
+			continue
+		}
+		if p, ok := j.roster[ev.TargetGID]; ok && p.HP == ev.Hit.BeforeHP {
+			p.HP = ev.Hit.AfterHP
+			j.roster[ev.TargetGID] = p
 		}
 	}
 }
@@ -175,16 +189,6 @@ func (j *battleJournal) report(s *duel.Snapshot, db *spelldb.DB, icon func(*comb
 		sort.SliceStable(u.casts, func(i, k int) bool { return u.casts[i].action.Round > u.casts[k].action.Round })
 		slices.Reverse(u.received)
 		sort.SliceStable(u.received, func(i, k int) bool { return u.received[i].Round > u.received[k].Round })
-		// The last snapshot can precede the finishing cast. Its HP bars
-		// disappear before the final resolver lines arrive.
-		if !b.until.IsZero() {
-			for _, ev := range u.received {
-				if ev.Hit != nil {
-					u.unit.HP = ev.Hit.AfterHP
-					break
-				}
-			}
-		}
 	}
 	return b
 }

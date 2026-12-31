@@ -601,7 +601,7 @@ func runLive() {
 				final := clientLog.Read(lastLive.Duel)
 				status.BladedAttacks = eng.FinishTurn(final)
 				if *hoverHUD {
-					journal.observe(lastLive, final, srv.EnemyName)
+					journal.record(final, lastLive.Duel.Round)
 				}
 				if *hoverHUD && (event == "duel_ended" || event == "duel_invalidated" || !journal.ended.IsZero()) {
 					if journal.ended.IsZero() {

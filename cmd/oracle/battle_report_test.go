@@ -130,6 +130,26 @@ func TestStackedForecast(t *testing.T) {
 	}
 }
 
+func TestRecapRespectsNewerHP(t *testing.T) {
+	s := reportSnapshot()
+	var j battleJournal
+	ev := combatlog.Event{Kind: combatlog.EventDamage, Source: combatlog.SourceClientLog, DuelID: 99, Round: 3, TargetGID: 1,
+		Hit: &combatlog.HitDetails{BeforeHP: 620, AfterHP: 500}}
+	j.observe(s, []combatlog.Event{ev}, nil)
+	s.Duel.Participants[0].HP = 800
+	j.observe(s, nil, nil)
+	j.ended = time.Now()
+	if got := j.report(s, nil, nil, nil).units[1].unit.HP; got != 800 {
+		t.Fatalf("rolled back later snapshot to %d", got)
+	}
+	ev.Hit = &combatlog.HitDetails{BeforeHP: 800, AfterHP: 0}
+	j.record([]combatlog.Event{ev}, 3)
+	j.record(nil, 3)
+	if got := j.report(s, nil, nil, nil).units[1].unit.HP; got != 0 {
+		t.Fatalf("missed post-snapshot KO: %d", got)
+	}
+}
+
 func TestInferredOnlyRecap(t *testing.T) {
 	s := reportSnapshot()
 	var j battleJournal
