@@ -143,8 +143,9 @@ func TestRecapRespectsNewerHP(t *testing.T) {
 		t.Fatalf("rolled back later snapshot to %d", got)
 	}
 	ev.Hit = &combatlog.HitDetails{BeforeHP: 800, AfterHP: 0}
-	j.record([]combatlog.Event{ev}, 3)
-	j.record(nil, 3)
+	s.Duel.Round++
+	j.record([]combatlog.Event{ev})
+	j.record(nil)
 	if got := j.report(s, nil, nil, nil).units[1].unit.HP; got != 0 {
 		t.Fatalf("missed post-snapshot KO: %d", got)
 	}

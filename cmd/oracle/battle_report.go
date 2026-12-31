@@ -65,18 +65,18 @@ func (j *battleJournal) observe(s *duel.Snapshot, events []combatlog.Event, enem
 			j.roster[p.GID] = p
 		}
 	}
-	j.record(events, s.Duel.Round)
+	j.record(events)
 }
 
 // Advance the roster only from a matching pre-hit HP value. A later
 // snapshot supersedes these hits, including any unlogged heals or revives.
-func (j *battleJournal) record(events []combatlog.Event, round int) {
+func (j *battleJournal) record(events []combatlog.Event) {
 	for _, ev := range events {
 		if ev.DuelID != j.duelID || ev.Source != combatlog.SourceClientLog {
 			continue
 		}
 		j.events = append(j.events, ev)
-		if ev.Hit == nil || ev.Round < round {
+		if ev.Hit == nil {
 			continue
 		}
 		if p, ok := j.roster[ev.TargetGID]; ok && p.HP == ev.Hit.BeforeHP {
