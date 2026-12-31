@@ -96,7 +96,7 @@ func (j *battleJournal) record(events []combatlog.Event, now time.Time) {
 		}
 		enemy := j.enemies[ev.CasterGID]
 		switch ev.Kind {
-		case combatlog.EventCast, combatlog.EventPass:
+		case combatlog.EventCast:
 			j.cast++
 			if enemy != nil {
 				enemy.spell, enemy.template, enemy.round = ev.SpellName, ev.SpellTemplateID, ev.Round

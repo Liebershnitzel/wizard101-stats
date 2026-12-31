@@ -23,6 +23,9 @@ func TestBattleHoverLine(t *testing.T) {
 	var j battleJournal
 	now := time.Now()
 	j.observe(s, []combatlog.Event{cast, hit, cast, hit, second}, now)
+	pass := cast
+	pass.Kind, pass.SpellName, pass.Round = combatlog.EventPass, "", cast.Round+1
+	j.record([]combatlog.Event{pass}, now)
 	h := withReport(7, nil, j.report(s, nil, nil))
 	h.size = image.Pt(1440, 900)
 	h.frames = map[uint64]image.Rectangle{2: image.Rect(100, 0, 233, 75)}
