@@ -44,7 +44,15 @@ func TestBattleHoverLine(t *testing.T) {
 		t.Fatal(got)
 	}
 	p.cursor = point{600, 200}
-	if !o.show(p, h, now) || len(o.layers) != 0 {
-		t.Fatal("stale hover", o.previous)
+	if !o.show(p, h, now) || len(o.layers) != 1 || o.previous[0].text != "881 to you" {
+		t.Fatal("missing compact result", o.previous)
+	}
+	tab := o.previous[0].area
+	if tab.Dy() > 24 || tab.Dx() > 80 || tab.Min.X < h.frames[2].Max.X-3 {
+		t.Fatal("oversized or misplaced", tab)
+	}
+	p.cursor = point{int32(tab.Min.X + 3), int32(tab.Min.Y + 3)}
+	if !o.show(p, h, now) || len(o.layers) != 1 || o.previous[0].text != "Minotaur  ·  881 to you" {
+		t.Fatal("tab hover", o.previous)
 	}
 }

@@ -141,6 +141,41 @@ func TestBattleLabelSpacing(t *testing.T) {
 	}
 }
 
+func TestCompactIncomingTabs(t *testing.T) {
+	for _, size := range []image.Point{{800, 600}, {1440, 900}, {2560, 1600}, {3440, 1440}, {3840, 2160}} {
+		b := &battleReport{planning: true}
+		h := withReport(7, nil, b)
+		h.size = image.Pt(1405, 1405*size.Y/size.X)
+		h.frames = make(map[uint64]image.Rectangle)
+		for i := range b.enemies {
+			gid := uint64(i + 2)
+			b.enemies[i] = enemyResult{gid: gid, toPlayer: 881, spell: "Minotaur"}
+			x := 100 + i*312
+			h.frames[gid] = image.Rect(x, 0, x+133, 75)
+		}
+		p := hoverPosition{width: size.X, height: size.Y, visible: image.Rectangle{Max: size}}
+		labels := h.battleLabels(p, seatRings{}, time.Now(), false)
+		if len(labels) != 4 {
+			t.Fatal(size, labels)
+		}
+		for i, label := range labels {
+			if label.text != "881 to you" || label.area.Dy() > 48 || label.area.Dx() > 168 || !label.area.In(p.visible) {
+				t.Fatal(size, label)
+			}
+			for gid := range h.frames {
+				if label.area.Overlaps(h.plate(p, gid)) {
+					t.Fatal("covered health", size, label)
+				}
+			}
+			for _, other := range labels[:i] {
+				if label.area.Overlaps(other.area) {
+					t.Fatal("overlap", size, label, other)
+				}
+			}
+		}
+	}
+}
+
 func TestColoredRingDetection(t *testing.T) {
 	const w, h = 640, 400
 	pixels := make([]byte, w*h*4)

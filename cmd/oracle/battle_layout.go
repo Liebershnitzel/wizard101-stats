@@ -105,36 +105,57 @@ func centered(visible image.Rectangle, x, y, width, height int) image.Rectangle 
 	return image.Rect(left, top, left+width, top+height)
 }
 
+func (h *hoverHand) resultTab(p hoverPosition, gid uint64, plate image.Rectangle, width, height int) image.Rectangle {
+	// Use the same gap beside the health strip as the card forecast.
+	gap := h.healthCaption(p, hoverTarget{gid: gid})
+	if gap.Overlaps(plate) {
+		gap.Min.X = plate.Max.X
+	}
+	if gap.Empty() {
+		return image.Rectangle{}
+	}
+	width = min(width, gap.Dx())
+	return centered(p.visible, gap.Min.X+width/2, gap.Min.Y+gap.Dy()/2, width, height)
+}
+
 func (h *hoverHand) battleLabels(p hoverPosition, rings seatRings, now time.Time, shift bool) []battleLabel {
 	b := h.report
 	if p.visible.Dx() < 320 || p.visible.Dy() < 240 {
 		return nil
 	}
 	cursor := image.Pt(int(p.cursor.x-p.origin.x), int(p.cursor.y-p.origin.y))
-	height := max(20, min(p.height/24, p.width/32))
-	width := min(height*4, p.visible.Dx()/4-2)
+	height := max(20, min(p.height/40, p.width/56, 48))
+	width := min(height*7/2, p.visible.Dx()/4-2)
 	var labels []battleLabel
+	occupied := func(area image.Rectangle) bool {
+		return slices.ContainsFunc(labels, func(l battleLabel) bool { return area.Overlaps(l.area) })
+	}
 	var detail battleLabel
 	for seat, e := range b.enemies {
 		if e.gid == 0 {
 			continue
 		}
 		plate := h.plate(p, e.gid)
+		var tab image.Rectangle
+		if b.planning && !plate.Empty() {
+			tab = h.resultTab(p, e.gid, plate, width, height)
+		}
 		var area image.Rectangle
 		if now.Before(e.hit.until) {
 			t := battleLabel{text: number(e.hit.damage), ko: e.hit.lethal()}
 			// Prefer the projected circle; planning plates are measured by GID.
 			if ring := rings[seat]; !ring.Empty() && ring.In(p.visible) && !b.planning {
 				area = centered(p.visible, ring.Min.X+ring.Dx()/2, ring.Min.Y-ring.Dx()*2/5, width, height)
-			} else if !plate.Empty() {
-				area = centered(p.visible, plate.Min.X+plate.Dx()/2, plate.Max.Y+height*2, width, height)
+			} else if !tab.Empty() {
+				area = tab
 			}
-			if area.Empty() || slices.ContainsFunc(labels, func(l battleLabel) bool { return area.Overlaps(l.area) }) {
+			if area.Empty() || occupied(area) {
 				// The animation can hide every anchor. Identify the seat
 				// explicitly instead of moving a KO over another enemy.
 				t.text = fmt.Sprintf("#%d  %s", seat+1, t.text)
-				area = centered(p.visible, p.visible.Min.X+(2*seat+1)*p.visible.Dx()/8, p.visible.Min.Y+p.height/6, width, height)
-				for slices.ContainsFunc(labels, func(l battleLabel) bool { return area.Overlaps(l.area) }) {
+				fallbackWidth := min(height*9/2, p.visible.Dx()/4-2)
+				area = centered(p.visible, p.visible.Min.X+(2*seat+1)*p.visible.Dx()/8, p.visible.Min.Y+p.visible.Dy()/6, fallbackWidth, height)
+				for occupied(area) {
 					area = area.Add(image.Pt(0, height))
 				}
 			}
@@ -148,7 +169,7 @@ func (h *hoverHand) battleLabels(p hoverPosition, rings seatRings, now time.Time
 		case cursor.In(area):
 			line = e.hit.detail()
 			anchor = area
-		case cursor.In(plate) && b.planning:
+		case b.planning && (cursor.In(plate) || e.toPlayer > 0 && cursor.In(tab)):
 			if shift && e.totalToPlayer > 0 {
 				line = number(e.totalToPlayer) + " to you this fight"
 			} else if e.spell != "" {
@@ -162,15 +183,19 @@ func (h *hoverHand) battleLabels(p hoverPosition, rings seatRings, now time.Time
 			}
 		}
 		if line != "" {
-			r := centered(p.visible, anchor.Min.X+anchor.Dx()/2, anchor.Max.Y+height/2+2, min(height*9, p.width/2), height)
+			y := anchor.Max.Y + height/2 + 2
+			if anchor == plate {
+				y += plate.Dy() * 8 / 15
+			}
+			r := centered(p.visible, anchor.Min.X+anchor.Dx()/2, y, min(height*11, p.width/2), height)
 			detail = battleLabel{area: r, text: line, spell: spell, hover: true}
+		} else if area.Empty() && !tab.Empty() && e.toPlayer > 0 && !occupied(tab) {
+			labels = append(labels, battleLabel{area: tab, text: number(e.toPlayer) + " to you"})
 		}
 	}
 	if detail.text != "" {
-		for _, label := range labels {
-			if detail.area.Overlaps(label.area) {
-				detail.area = detail.area.Add(image.Pt(0, label.area.Max.Y-detail.area.Min.Y+1))
-			}
+		for occupied(detail.area) {
+			detail.area = detail.area.Add(image.Pt(0, height+1))
 		}
 		if detail.area.In(p.visible) {
 			labels = append(labels, detail)

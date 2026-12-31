@@ -101,35 +101,23 @@ func (o *battleOverlay) show(p hoverPosition, h *hoverHand, now time.Time) bool 
 }
 
 func paintResult(window uintptr, label battleLabel, b *battleReport) bool {
-	bounds := image.Rectangle{Max: label.area.Size()}
-	img := image.NewRGBA(bounds)
-	height := bounds.Dy()
+	width, height := label.area.Dx(), label.area.Dy()
+	img := labelPaper(width, height, false)
+	bounds := img.Bounds().Inset(max(3, height/8))
 	if label.hover && label.spell != nil && b.icon != nil {
 		if icon := b.icon(label.spell); icon != nil {
-			draw.CatmullRom.Scale(img, image.Rect(0, 0, height, height), icon, icon.Bounds(), draw.Over, nil)
-			bounds.Min.X += height
+			iconArea := image.Rectangle{Min: bounds.Min, Max: bounds.Min.Add(image.Pt(bounds.Dy(), bounds.Dy()))}
+			draw.CatmullRom.Scale(img, iconArea, icon, icon.Bounds(), draw.Over, nil)
+			bounds.Min.X = iconArea.Max.X + 2
 		}
 	}
 	return paintBitmap(window, img, func(dc uintptr) {
-		// The popup's black color key leaves only the outlined glyphs.
-		text := func(value string, area image.Rectangle, size, color int) {
-			edge := max(1, height/20)
-			area = area.Inset(edge)
-			for _, d := range []image.Point{{-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
-				drawFitted(dc, value, area.Add(d.Mul(edge)), size, 9, 0x260e09, centerAlign, false)
-			}
-			drawFitted(dc, value, area, size, 9, color, centerAlign, false)
-		}
-		if label.hover {
-			text(label.text, bounds, height*3/5, cream)
-			return
-		}
 		if label.ko {
 			ko := bounds
 			ko.Min.X = bounds.Max.X - height
-			text("KO", ko, height*3/5, 0xff7850)
+			drawFitted(dc, "KO", ko, height*11/20, 9, claret, centerAlign, false)
 			bounds.Max.X = ko.Min.X
 		}
-		text(label.text, bounds, height*4/5, 0xffe567)
+		drawFitted(dc, label.text, bounds, height*3/5, 9, ink, centerAlign, false)
 	})
 }
