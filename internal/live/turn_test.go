@@ -49,6 +49,21 @@ func hit(gid, target uint64, name string) combatlog.Event {
 	return ev
 }
 
+func TestFallbackForecastReachesOverlay(t *testing.T) {
+	e, d := turnTestDuel()
+	d.Participants[0].Hand = []duel.Card{{TemplateID: 1001}}
+	e.ProcessSnapshot(d, 1)
+	d.PhaseName = "Execution"
+	d.Participants[0].Hand = nil
+	// The hit arrived without a cast line. The planning hand still
+	// identifies a single spent card for the dashboard's comparison.
+	events := []combatlog.Event{hit(1, 3, "Fire Cat")}
+	e.ProcessTurn(d, 1, events)
+	if len(events[0].Changes) != 0 || events[0].PredictedMin != 100 {
+		t.Fatalf("missing fallback forecast on hit: %+v", events[0])
+	}
+}
+
 func TestHiddenCardEstimateIsLabeled(t *testing.T) {
 	e, d := turnTestDuel()
 	member(d, 2).Hand = nil
