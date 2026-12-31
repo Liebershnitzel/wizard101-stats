@@ -3,8 +3,10 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"image"
 	"image/png"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"wizoracle/internal/combatdb"
@@ -70,6 +72,24 @@ func (s *Server) spellIcon(db *spelldb.DB, sp *combatdb.Spell) string {
 		}
 	}
 	return icon
+}
+
+// SpellArt reuses the dashboard's indexed game archives for native hover.
+func (s *Server) SpellArt(sp *combatdb.Spell) image.Image {
+	path := s.spellIcon(s.SpellDB(), sp)
+	if path == "" {
+		return nil
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return nil
+	}
+	data, err := s.art.Texture(u.Query().Get("name"))
+	if err != nil {
+		return nil
+	}
+	img, _ := gamedata.DecodeIcon(data)
+	return img
 }
 
 func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {

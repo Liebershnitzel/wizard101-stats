@@ -19,6 +19,7 @@ type rect struct{ left, top, right, bottom int32 }
 
 var (
 	foreground      = user32.NewProc("GetForegroundWindow")
+	shiftKey        = user32.NewProc("GetAsyncKeyState")
 	windowPID       = user32.NewProc("GetWindowThreadProcessId")
 	clientRect      = user32.NewProc("GetClientRect")
 	toScreen        = user32.NewProc("ClientToScreen")
@@ -100,11 +101,11 @@ func findHover(h *hoverHand) (hoverPosition, bool) {
 		return hoverPosition{}, false
 	}
 	p.width, p.height = int(r.right), int(r.bottom)
+	p.visible = p.visibleClient()
 	p.slot, p.card = h.match(p.width, p.height, int(p.cursor.x-p.origin.x), int(p.cursor.y-p.origin.y))
 	if p.slot < 0 || h.cards[p.slot] == "" {
 		return p, false
 	}
-	p.visible = p.visibleClient()
 	return p, !p.visible.Empty()
 }
 
@@ -327,9 +328,9 @@ func runHover(data *hoverData) {
 	defer runtime.UnlockOSThread()
 	defer enablePerMonitorDPI()()
 	var overlay hoverOverlay
+	var battle battleOverlay
 	var anchor hoverPosition
 	var since time.Time
-	shift := user32.NewProc("GetAsyncKeyState")
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for now := range ticker.C {
@@ -343,6 +344,15 @@ func runHover(data *hoverData) {
 		}
 		h := data.Load()
 		p, ok := findHover(h)
+		if !ok && !p.visible.Empty() && h.report != nil && p.width >= 320 && p.height >= 240 {
+			overlay.close()
+			anchor, since = p, now
+			if !battle.show(p, h, now) {
+				battle.close()
+			}
+			continue
+		}
+		battle.close()
 		if !ok || !p.sameTarget(anchor) {
 			overlay.close()
 			anchor, since = p, now
@@ -351,7 +361,7 @@ func runHover(data *hoverData) {
 		if now.Sub(since) < 250*time.Millisecond {
 			continue
 		}
-		key, _, _ := shift.Call(0x10) // VK_SHIFT, only while hovering a forecast
+		key, _, _ := shiftKey.Call(0x10)
 		if key&0x8000 != 0 {
 			ok = overlay.showDetails(p, h, now)
 		} else {

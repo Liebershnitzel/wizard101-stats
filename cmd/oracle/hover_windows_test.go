@@ -50,7 +50,7 @@ func TestWindowsHoverWindowLifecycle(t *testing.T) {
 			t.Error("forecast started below the topmost window group")
 		}
 		p := hoverPosition{visible: image.Rect(0, 0, 1440, 900), card: image.Rect(630, 400, 750, 540)}
-		hand := &hoverHand{previews: []hoverPreview{{title: "Deer Knight", school: "Death", effects: "Forecast unavailable"}}}
+		hand := &hoverHand{previews: []hoverPreview{{title: "Deer Knight", school: "Death"}}}
 		hand.cards = []string{"Slot 1\nDeath\nForecast unavailable"}
 		paintHover(window, detailView(window, p, hand))
 		const noMoveSizeActivate = 0x02 | 0x01 | 0x10

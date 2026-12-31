@@ -57,7 +57,7 @@ var (
 	demoLive  = flag.Bool("demo-live", false, "alias for -demo")
 	listen    = flag.String("listen", "127.0.0.1:7357", "dashboard listen addr")
 	poll      = flag.Duration("poll", 50*time.Millisecond, "state poll interval")
-	hoverHUD  = flag.Bool("hover", true, "show a Windows forecast when hovering over a card")
+	hoverHUD  = flag.Bool("hover", true, "show Windows combat results and card forecasts")
 	casterGID = flag.Uint64("caster", 0, "caster GID for predictions (0=auto: first player)")
 	combatDB  = flag.String("combatdb", "", "combatdb JSON/gzip from buildcombatdb (default: $WIZORACLE_COMBATDB, then standard cache locations)")
 	logDir    = flag.String("logdir", "logs", "directory for diagnostic log files (empty disables file logging)")
@@ -549,6 +549,8 @@ func runLive() {
 			lastLive        *duel.Snapshot
 			localWizard     wizardSelector
 			controls        combatControls
+			journal         battleJournal
+			report          *battleReport
 			gamePID         uint32
 		)
 		defer func() {
@@ -581,7 +583,7 @@ func runLive() {
 		}
 
 		publishStatus := func(event, msg string) {
-			hud.Store(nil)
+			var recap *hoverHand
 			lastFrame = nil
 			var recent *duel.Duel
 			if lastLive != nil {
@@ -596,8 +598,21 @@ func runLive() {
 			if lastLive != nil {
 				status.LastAttack = lastLive.LastAttack
 				status.LocalPlayerGID = lastLive.LocalPlayerGID
-				status.BladedAttacks = eng.FinishTurn(clientLog.Read(lastLive.Duel))
+				final := clientLog.Read(lastLive.Duel)
+				status.BladedAttacks = eng.FinishTurn(final)
+				if *hoverHUD {
+					journal.record(final, time.Now())
+				}
+				if *hoverHUD && (event == "duel_ended" || event == "duel_invalidated" || !journal.ended.IsZero()) {
+					if journal.ended.IsZero() {
+						journal.ended = time.Now()
+					}
+					if time.Since(journal.ended) < resultDuration {
+						recap = withReport(gamePID, nil, journal.report(lastLive, srv.SpellDB(), srv.SpellArt))
+					}
+				}
 			}
+			hud.Store(recap)
 			srv.Publish(status)
 			if msg != lastSummarySig {
 				lastSummarySig = msg
@@ -766,7 +781,8 @@ func runLive() {
 			frame, err := json.Marshal(duel.Snapshot{Duel: d, LocalPlayerGID: caster, PlayerStats: ps})
 			if err == nil && len(results) == 0 && bytes.Equal(lastFrame, frame) && time.Since(lastRefresh) < time.Second {
 				if *hoverHUD && d.PhaseName == "Planning" {
-					hud.Store(controls.hover(gamePID, pr, lastLive, srv.SpellDB(), hud.Load()))
+					hand := controls.hover(gamePID, pr, lastLive, hud.Load())
+					hud.Store(withReport(gamePID, hand, report))
 				}
 				time.Sleep(*poll - time.Since(started))
 				continue
@@ -840,7 +856,10 @@ func runLive() {
 			}
 			srv.Publish(snap)
 			if *hoverHUD {
-				hud.Store(controls.hover(gamePID, pr, snap, srv.SpellDB(), nil))
+				journal.observe(snap, results, time.Now())
+				report = journal.report(snap, srv.SpellDB(), srv.SpellArt)
+				hand := controls.hover(gamePID, pr, snap, nil)
+				hud.Store(withReport(gamePID, hand, report))
 			}
 			time.Sleep(*poll - time.Since(started))
 		}

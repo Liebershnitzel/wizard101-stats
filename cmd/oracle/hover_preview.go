@@ -12,7 +12,7 @@ import (
 type hoverPreview struct {
 	title, school, info string
 	targets             []hoverTarget
-	effects             string
+	allyChange          string
 }
 
 type hoverTarget struct {
@@ -160,12 +160,12 @@ func (h *hoverHand) healthCaption(p hoverPosition, t hoverTarget) image.Rectangl
 	if t.critical.label == "" {
 		height = height * 3 / 5
 	}
-	if t.schedule != nil {
+	if schedule := t.schedule; schedule != nil {
 		line := max(14, unit/5)
-		if t.schedule.hasRanges {
+		if schedule.hasRanges {
 			line *= 2
 		}
-		height = min((len(t.schedule.rows)+2)*line, p.height/3)
+		height = min((len(schedule.rows)+2)*line, p.height/3)
 	}
 	left := box.Max.X - unit/28
 	right := min(p.visible.Max.X, left+unit*8/5)
@@ -219,22 +219,9 @@ func (h *hoverHand) labels(p hoverPosition) []hoverLabel {
 		labels = append(labels, hoverLabel{area: area, target: t})
 	}
 
-	// Effect cards and temporarily missing plates get one short annotation
-	// on the hand. Shift exposes the full calculations and remaining targets.
-	first, second := "", ""
-	if card.effects != "" {
-		lines := strings.Split(card.effects, "\n")
-		if strings.HasPrefix(lines[0], "Known effects") && len(lines) > 1 {
-			lines = lines[1:]
-		}
-		first = lines[0]
-		first = strings.TrimPrefix(first, "One ally   •   ")
-		first = strings.TrimPrefix(first, "Card   •   ")
-		first = strings.Replace(first, " outgoing damage", " damage", 1)
-		if len(lines) > 1 && !strings.HasPrefix(lines[1], "If ") {
-			second = lines[1]
-		}
-	} else if len(missing) > 0 {
+	// Only show support spells when they change a visible ally's forecast.
+	first, second, _ := strings.Cut(card.allyChange, "\n")
+	if len(missing) > 0 {
 		first = missing[0]
 		if len(missing) > 1 {
 			second = fmt.Sprintf("+%d more  ·  Shift for details", len(missing)-1)

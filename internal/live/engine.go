@@ -87,7 +87,8 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 		e.preview.capture(d, casterGID, results)
 	}
 	e.resolveTurn(d, results)
-	for _, result := range results {
+	for i := range results {
+		result := &results[i]
 		if result.DuelID != d.DuelID {
 			continue
 		}
@@ -95,9 +96,9 @@ func (e *Engine) ProcessTurn(d *duel.Duel, casterGID uint64, results []combatlog
 			e.lastHits[result.CasterGID] = result.SpellName
 		}
 		if len(result.Changes) == 0 {
-			e.preview.compare(&result)
+			e.preview.compare(result)
 		}
-		e.log.AppendEvent(result)
+		e.log.AppendEvent(*result)
 	}
 
 	for _, hit := range hits {
