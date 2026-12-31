@@ -43,6 +43,12 @@ func (b *battleReport) tab(u *combatantReport) battleTab {
 	} else if u.taken > 0 {
 		tab.title = "This fight"
 		tab.summary = number(u.taken) + " taken"
+	} else if len(u.received) > 0 {
+		tab.title = "Received"
+		tab.summary = resultText(u.received[0])
+		if u.received[0].Source == combatlog.SourceSnapshotDiff {
+			tab.title = "Inferred"
+		}
 	}
 	return tab
 }
@@ -73,7 +79,7 @@ func (h *hoverHand) battleTabs(p hoverPosition) []battleTab {
 			if slices.ContainsFunc(attached, func(t battleTab) bool { return t.gid == u.unit.GID }) {
 				continue
 			}
-			if u.latest() == nil && u.taken == 0 && !b.planning {
+			if u.latest() == nil && len(u.received) == 0 && !b.planning {
 				continue
 			}
 			t := b.tab(u)

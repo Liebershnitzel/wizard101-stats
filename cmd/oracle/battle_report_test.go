@@ -130,6 +130,20 @@ func TestStackedForecast(t *testing.T) {
 	}
 }
 
+func TestInferredOnlyRecap(t *testing.T) {
+	s := reportSnapshot()
+	var j battleJournal
+	j.observe(s, nil, nil)
+	j.ended = time.Now()
+	diff := combatlog.Event{Kind: combatlog.EventDamage, Source: combatlog.SourceSnapshotDiff, DuelID: 99, TargetGID: 1, ObservedAmount: 100}
+	b := j.report(s, nil, nil, []combatlog.Event{diff})
+	h := withReport(1, nil, b)
+	tabs := h.battleTabs(hoverPosition{width: 800, height: 600, visible: image.Rect(0, 0, 800, 600)})
+	if len(tabs) != 1 || !strings.Contains(tabs[0].title, "Inferred") || tabs[0].summary != "100 damage" || b.units[1].taken != 0 {
+		t.Fatal(tabs)
+	}
+}
+
 func TestPartialFramesRetainHistory(t *testing.T) {
 	s := reportSnapshot()
 	var j battleJournal
