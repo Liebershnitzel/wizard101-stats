@@ -8,7 +8,6 @@ import (
 
 	"wizoracle/internal/duel"
 	"wizoracle/internal/proc"
-	"wizoracle/internal/spelldb"
 )
 
 // Keep UI discovery independent of the 50 ms combat poll. Each scan owns
@@ -24,7 +23,7 @@ type combatControls struct {
 
 // Card positions can change independently of the combat snapshot. Reuse the
 // published hand only while both its forecast and its bounds are current.
-func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, db *spelldb.DB, cached *hoverHand) *hoverHand {
+func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, cached *hoverHand) *hoverHand {
 	if !hasHoverForecast(snap) {
 		return nil
 	}
@@ -38,7 +37,7 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, d
 		if cached != nil && cached.bounds == nil {
 			return cached
 		}
-		return makeHand(pid, snap, db)
+		return makeHand(pid, snap)
 	}
 	size, boxes := w.hand.Bounds(r, snap.Predictions)
 	if size.X == 0 {
@@ -57,7 +56,7 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, d
 	}
 	hand := cached
 	if hand == nil || hand.size != size || !slices.Equal(hand.bounds, boxes) || !maps.Equal(hand.frames, frames) {
-		hand = makeHand(pid, snap, db)
+		hand = makeHand(pid, snap)
 		hand.setBounds(size.X, size.Y, boxes)
 		hand.frames = frames
 	}

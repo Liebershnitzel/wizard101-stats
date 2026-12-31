@@ -10,7 +10,6 @@ import (
 
 	"wizoracle/internal/combat"
 	"wizoracle/internal/duel"
-	"wizoracle/internal/spelldb"
 )
 
 // Publish immutable forecasts to the Windows UI thread. Never read the live
@@ -64,7 +63,7 @@ func hasHoverForecast(s *duel.Snapshot) bool {
 	return s != nil && s.Err == "" && s.Duel != nil && s.Duel.PhaseName == "Planning" && len(s.Predictions) > 0
 }
 
-func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
+func makeHand(pid uint32, s *duel.Snapshot) *hoverHand {
 	if !hasHoverForecast(s) {
 		return nil
 	}
@@ -98,12 +97,7 @@ func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
 			name += " + unknown enchant"
 		}
 		lines := []string{fmt.Sprintf("R%d   •   Estimated slot %d   •   %s", s.Duel.Round, i+1, name)}
-		sp := db.SpellByTemplateID(uint32(c.TemplateID))
-		byName := sp == nil
-		if byName {
-			sp = db.LookupName(c.Name)
-		}
-		lines = append(lines, cardDetails(c, sp, byName))
+		lines = append(lines, fmt.Sprintf("Round %d", s.Duel.Round))
 		preview := &h.previews[i]
 		preview.title, preview.school, preview.info = name, c.School, lines[1]
 		var reason string
@@ -120,8 +114,11 @@ func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
 			}
 		}
 		if len(preview.targets) == 0 {
-			preview.effects = strings.Join(supportLines(c, sp, db, s, i, participants, reason), "\n")
-			lines = append(lines, preview.effects)
+			preview.allyChange = allyExample(s, i, participants)
+			if preview.allyChange == "" {
+				continue
+			}
+			lines = append(lines, preview.allyChange)
 		} else if reason != "" {
 			lines = append(lines, "Some targets unavailable • "+shortLabel(reason, 42))
 		}

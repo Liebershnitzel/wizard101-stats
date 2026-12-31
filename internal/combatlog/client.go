@@ -19,6 +19,7 @@ type ClientLog struct {
 	phases    logCursor
 	local     LocalBattle
 	duelID    uint64
+	owners    map[uint32]uint64
 	action    clientAction
 	modifiers []appliedModifier
 }
@@ -88,6 +89,21 @@ func (c *ClientLog) Read(d *duel.Duel) []Event {
 	if c.duelID != d.DuelID {
 		c.resolver = logCursor{}
 		c.duelID = d.DuelID
+		c.owners = make(map[uint32]uint64)
+	}
+	// A defeated unit can leave the snapshot before its final ModifyHealth
+	// line arrives. Retain only unique owner IDs within this duel. Seats
+	// can be reused, so caster lookup still uses the live roster.
+	for _, p := range d.Participants {
+		if p.GID == 0 {
+			continue
+		}
+		id := uint32(p.GID)
+		if prior, seen := c.owners[id]; seen && prior != p.GID {
+			c.owners[id] = 0
+		} else {
+			c.owners[id] = p.GID
+		}
 	}
 	var events []Event
 	c.resolver.read(c.Path, func() {
@@ -271,7 +287,11 @@ func (c *ClientLog) parse(d *duel.Duel, line string) (Event, bool) {
 		if err != nil || n != 3 || delta == 0 && pending != "damage" && pending != "drain" {
 			return Event{}, false
 		}
-		ev.TargetGID = participantID(d, func(p duel.Participant) bool { return uint32(p.GID) == owner })
+		if gid, seen := c.owners[owner]; seen {
+			ev.TargetGID = gid
+		} else {
+			ev.TargetGID = participantID(d, func(p duel.Participant) bool { return uint32(p.GID) == owner })
+		}
 		if ev.TargetGID == 0 {
 			return Event{}, false
 		}

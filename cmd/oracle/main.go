@@ -601,14 +601,14 @@ func runLive() {
 				final := clientLog.Read(lastLive.Duel)
 				status.BladedAttacks = eng.FinishTurn(final)
 				if *hoverHUD {
-					journal.record(final)
+					journal.record(final, time.Now())
 				}
 				if *hoverHUD && (event == "duel_ended" || event == "duel_invalidated" || !journal.ended.IsZero()) {
 					if journal.ended.IsZero() {
 						journal.ended = time.Now()
 					}
-					if time.Since(journal.ended) < 10*time.Second {
-						recap = withReport(gamePID, nil, journal.report(lastLive, srv.SpellDB(), srv.SpellArt, eng.CombatLog().DisplayEvents()))
+					if time.Since(journal.ended) < resultDuration {
+						recap = withReport(gamePID, nil, journal.report(lastLive, srv.SpellDB(), srv.SpellArt))
 					}
 				}
 			}
@@ -781,7 +781,7 @@ func runLive() {
 			frame, err := json.Marshal(duel.Snapshot{Duel: d, LocalPlayerGID: caster, PlayerStats: ps})
 			if err == nil && len(results) == 0 && bytes.Equal(lastFrame, frame) && time.Since(lastRefresh) < time.Second {
 				if *hoverHUD && d.PhaseName == "Planning" {
-					hand := controls.hover(gamePID, pr, lastLive, srv.SpellDB(), hud.Load())
+					hand := controls.hover(gamePID, pr, lastLive, hud.Load())
 					hud.Store(withReport(gamePID, hand, report))
 				}
 				time.Sleep(*poll - time.Since(started))
@@ -856,10 +856,9 @@ func runLive() {
 			}
 			srv.Publish(snap)
 			if *hoverHUD {
-				journal.ended = time.Time{}
-				journal.observe(snap, results, srv.EnemyName)
-				report = journal.report(snap, srv.SpellDB(), srv.SpellArt, eng.CombatLog().DisplayEvents())
-				hand := controls.hover(gamePID, pr, snap, srv.SpellDB(), nil)
+				journal.observe(snap, results, time.Now())
+				report = journal.report(snap, srv.SpellDB(), srv.SpellArt)
+				hand := controls.hover(gamePID, pr, snap, nil)
 				hud.Store(withReport(gamePID, hand, report))
 			}
 			time.Sleep(*poll - time.Since(started))

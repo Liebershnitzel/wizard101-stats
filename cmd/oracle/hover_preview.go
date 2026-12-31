@@ -12,7 +12,7 @@ import (
 type hoverPreview struct {
 	title, school, info string
 	targets             []hoverTarget
-	effects             string
+	allyChange          string
 }
 
 type hoverTarget struct {
@@ -150,21 +150,17 @@ type hoverLabel struct {
 // on hover. Use the space beside the name and HP, reserving the next
 // combatant's school badge and seat diamond to the left of their frame.
 func (h *hoverHand) healthCaption(p hoverPosition, t hoverTarget) image.Rectangle {
-	return h.frameCaption(p, t.gid, t.critical.label != "", t.schedule)
-}
-
-func (h *hoverHand) frameCaption(p hoverPosition, gid uint64, twoLines bool, schedule *hoverSchedule) image.Rectangle {
-	frame := h.frames[gid]
+	frame := h.frames[t.gid]
 	if frame.Empty() || h.size.X <= 0 || h.size.Y <= 0 {
 		return image.Rectangle{}
 	}
 	box := h.scaleBox(frame, p.width, p.height)
 	unit := box.Dy()
 	height := max(36, unit*2/3)
-	if !twoLines {
+	if t.critical.label == "" {
 		height = height * 3 / 5
 	}
-	if schedule != nil {
+	if schedule := t.schedule; schedule != nil {
 		line := max(14, unit/5)
 		if schedule.hasRanges {
 			line *= 2
@@ -200,7 +196,7 @@ func (h *hoverHand) frameCaption(p hoverPosition, gid uint64, twoLines bool, sch
 		y = box.Min.Y - clearance - height
 	}
 	area := image.Rect(box.Min.X, y, box.Max.X, y+height)
-	if schedule != nil && area.Dx() < 122 {
+	if t.schedule != nil && area.Dx() < 122 {
 		x := max(p.visible.Min.X, min(box.Min.X+(box.Dx()-122)/2, p.visible.Max.X-122))
 		area = image.Rect(x, y, x+122, y+height)
 	}
@@ -223,22 +219,9 @@ func (h *hoverHand) labels(p hoverPosition) []hoverLabel {
 		labels = append(labels, hoverLabel{area: area, target: t})
 	}
 
-	// Effect cards and temporarily missing plates get one short annotation
-	// on the hand. Shift exposes the full calculations and remaining targets.
-	first, second := "", ""
-	if card.effects != "" {
-		lines := strings.Split(card.effects, "\n")
-		if strings.HasPrefix(lines[0], "Known effects") && len(lines) > 1 {
-			lines = lines[1:]
-		}
-		first = lines[0]
-		first = strings.TrimPrefix(first, "One ally   •   ")
-		first = strings.TrimPrefix(first, "Card   •   ")
-		first = strings.Replace(first, " outgoing damage", " damage", 1)
-		if len(lines) > 1 && !strings.HasPrefix(lines[1], "If ") {
-			second = lines[1]
-		}
-	} else if len(missing) > 0 {
+	// Only show support spells when they change a visible ally's forecast.
+	first, second, _ := strings.Cut(card.allyChange, "\n")
+	if len(missing) > 0 {
 		first = missing[0]
 		if len(missing) > 1 {
 			second = fmt.Sprintf("+%d more  ·  Shift for details", len(missing)-1)

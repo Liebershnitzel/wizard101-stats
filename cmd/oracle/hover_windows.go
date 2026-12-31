@@ -344,11 +344,6 @@ func runHover(data *hoverData) {
 		}
 		h := data.Load()
 		p, ok := findHover(h)
-		// A result can extend over a card on a small client. Keep the
-		// open sheet usable until the pointer actually leaves it.
-		if ok && h.report != nil && battle.duel == h.report.id && image.Pt(int(p.cursor.x-p.origin.x), int(p.cursor.y-p.origin.y)).In(battle.view.area) {
-			p.slot, p.card, ok = -1, image.Rectangle{}, false
-		}
 		if !ok && !p.visible.Empty() && h.report != nil && p.width >= 320 && p.height >= 240 {
 			overlay.close()
 			anchor, since = p, now

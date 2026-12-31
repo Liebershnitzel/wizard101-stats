@@ -74,12 +74,7 @@ func (s *Server) spellIcon(db *spelldb.DB, sp *combatdb.Spell) string {
 	return icon
 }
 
-// EnemyName and SpellArt let the native overlay use the dashboard's
-// already indexed game archives without a loopback HTTP request.
-func (s *Server) EnemyName(id uint64) string {
-	return s.art.Enemy(uint32(id)).Name
-}
-
+// SpellArt reuses the dashboard's indexed game archives for native hover.
 func (s *Server) SpellArt(sp *combatdb.Spell) image.Image {
 	path := s.spellIcon(s.SpellDB(), sp)
 	if path == "" {

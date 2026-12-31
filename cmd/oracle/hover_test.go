@@ -25,13 +25,13 @@ func TestHoverPlanningOnly(t *testing.T) {
 		{Card: duel.Card{Name: "Hit"}, Targets: []duel.TargetPredict{{Supported: true, GID: 3, Min: 100, Max: 150, CritMin: 200, CritMax: 300, CriticalChance: .5, Accuracy: 95}}},
 		{Card: duel.Card{Name: "Hidden", Cloaked: true}},
 	}}
-	h := makeHand(7, s, nil)
+	h := makeHand(7, s)
 	if !strings.Contains(h.cards[0], "Crit 200–300  (50%) on hit   →   0–100 HP") ||
 		!strings.Contains(h.cards[0], "Normal 100–150 damage   →   150–200 HP") || h.cards[1] != "" {
 		t.Fatal(h)
 	}
 	s.Duel.PhaseName = "Execution"
-	if makeHand(7, s, nil) != nil {
+	if makeHand(7, s) != nil {
 		t.Fatal("stale overlay")
 	}
 }
@@ -56,7 +56,7 @@ func TestHoverHealthStrips(t *testing.T) {
 		frames: map[uint64]image.Rectangle{
 			11: image.Rect(100, 0, 233, 75),
 		},
-		previews: []hoverPreview{{targets: []hoverTarget{heal, hit}}, {effects: "Known effects\n+300 base damage"}},
+		previews: []hoverPreview{{targets: []hoverTarget{heal, hit}}, {}},
 		bounds:   []image.Rectangle{{}, {}},
 	}
 	for _, size := range []image.Point{{800, 600}, {1440, 900}, {2560, 1600}, {3440, 1440}, {3840, 2160}} {
@@ -78,7 +78,7 @@ func TestHoverHealthStrips(t *testing.T) {
 		}
 		p.slot = 1
 		captions := h.labels(p)
-		if len(captions) != 1 || captions[0].first != "+300 base damage" {
+		if len(captions) != 0 {
 			t.Fatal(captions)
 		}
 		for _, label := range append(labels, captions...) {
@@ -116,23 +116,23 @@ func TestHoverFourEnemiesLeaveRoomForGameIcons(t *testing.T) {
 
 func TestHoverScanCompletesDuringUnchangedTurn(t *testing.T) {
 	snap := &duel.Snapshot{
-		Duel:        &duel.Duel{PhaseName: "Planning"},
-		Predictions: []duel.Prediction{{Card: duel.Card{Name: "Deer Knight"}}},
+		Duel:        &duel.Duel{PhaseName: "Planning", Participants: []duel.Participant{{GID: 3, HP: 90}}},
+		Predictions: []duel.Prediction{{Card: duel.Card{Name: "Deer Knight"}, Targets: []duel.TargetPredict{{GID: 3, Supported: true, Min: 100, Max: 100}}}},
 	}
 	controls := combatControls{pending: make(chan duel.CombatUI)}
-	if controls.hover(7, nil, snap, nil, nil) != nil {
+	if controls.hover(7, nil, snap, nil) != nil {
 		t.Fatal("guessed before discovery finished")
 	}
 	controls.pending = nil
-	hand := controls.hover(7, nil, snap, nil, nil)
+	hand := controls.hover(7, nil, snap, nil)
 	if hand == nil || !strings.Contains(hand.cards[0], "Estimated slot 1") {
 		t.Fatal("missing fallback after scan")
 	}
-	if controls.hover(7, nil, snap, nil, hand) != hand {
+	if controls.hover(7, nil, snap, hand) != hand {
 		t.Fatal("rebuilt the unchanged forecast")
 	}
 	snap.Duel.PhaseName = "Execution"
-	if controls.hover(7, nil, snap, nil, hand) != nil {
+	if controls.hover(7, nil, snap, hand) != nil {
 		t.Fatal("reused a cached forecast after planning")
 	}
 }
@@ -149,17 +149,19 @@ func TestHoverLiveForecast(t *testing.T) {
 		{GID: 5, TeamID: 1, Name: "Defeated"},
 	}}
 	s := live.NewEngine(db, nil, nil).ProcessSnapshot(d, 1)
-	h := makeHand(1, s, db)
+	h := makeHand(1, s)
 	for i, required := range [][]string{
 		{"Estimated slot 1", "Helephant + Epic", "Boss", "Minion", "75% accuracy", "75% KO", "→   0 HP", "+300 enchant", "×0.8 resist"},
 		{"Return to caster", "Normal 175"},
 		{"Wizard", "860 healing", "1000 HP"},
 		{"total damage", "Now 65", "Ticks 90 + 90 + 90", "DoT total 270"},
 		{"Normal hits 65 + 390"},
-		{"Forecast unavailable"},
-		{"+300 base damage"},
+		nil, nil,
 	} {
 		got := h.cards[i]
+		if required == nil && got != "" {
+			t.Errorf("unexpected card description at slot %d: %s", i+1, got)
+		}
 		for _, want := range required {
 			if !strings.Contains(got, want) {
 				t.Errorf("slot %d missing %q in\n%s", i+1, want, got)
@@ -354,15 +356,14 @@ func TestHoverSupportPreview(t *testing.T) {
 		{GID: 3, TeamID: 1, Name: "Boss", HP: 1500},
 	}}
 	s := live.NewEngine(spells, nil, nil).ProcessSnapshot(d, 1)
-	h := makeHand(1, s, spells)
-	for _, want := range []string{"One ally", "+45% Fire outgoing damage", "If Friend casts Helephant on Boss", "Normal 625–705  →  906–1022"} {
+	h := makeHand(1, s)
+	for _, want := range []string{"If Friend casts Helephant on Boss", "Normal 625–705  →  906–1022"} {
 		if !strings.Contains(h.cards[0], want) {
 			t.Errorf("missing %s in\n%s", want, h.cards[0])
 		}
 	}
-	if !strings.Contains(h.cards[1], "Fire → Ice prism") || !strings.Contains(h.cards[2], "Forecast unavailable") ||
-		spells.SpellByTemplateID(400).Effects[0].Param != 35 {
-		t.Fatalf("missing support info or modified template: %+v", h)
+	if strings.Contains(h.cards[0], "outgoing damage") || h.cards[1] != "" || h.cards[2] != "" {
+		t.Fatalf("duplicated card effects or unsupported forecast: %+v", h)
 	}
 }
 
