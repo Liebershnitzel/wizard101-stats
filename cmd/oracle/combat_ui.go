@@ -1,6 +1,8 @@
 package main
 
 import (
+	"image"
+	"maps"
 	"slices"
 	"time"
 
@@ -15,6 +17,7 @@ type combatControls struct {
 	duelID  uint64
 	names   map[uint64]string
 	hand    duel.HandControls
+	frames  map[uint64]duel.CombatantFrame
 	pending chan duel.CombatUI
 	retry   time.Time
 }
@@ -39,10 +42,21 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, d
 		w.hand = duel.HandControls{}
 		return nil
 	}
+	frames := make(map[uint64]image.Rectangle)
+	for _, p := range snap.Duel.Participants {
+		if frame, ok := w.frames[p.GID]; ok && p.HP > 0 && !p.Untargetable {
+			if box := frame.Bounds(r, p.GID, size); !box.Empty() {
+				frames[p.GID] = box
+			} else if time.Now().After(w.retry) {
+				delete(w.frames, p.GID)
+			}
+		}
+	}
 	hand := cached
-	if hand == nil || hand.size != size || !slices.Equal(hand.bounds, boxes) {
+	if hand == nil || hand.size != size || !slices.Equal(hand.bounds, boxes) || !maps.Equal(hand.frames, frames) {
 		hand = makeHand(pid, snap, db)
 		hand.setBounds(size.X, size.Y, boxes)
+		hand.frames = frames
 	}
 	if time.Now().After(w.retry) && !hand.hasVisibleCard() {
 		w.hand = duel.HandControls{}
@@ -52,10 +66,11 @@ func (w *combatControls) hover(pid uint32, r proc.Reader, snap *duel.Snapshot, d
 
 func (w *combatControls) apply(pid uint32, d *duel.Duel, layout duel.Layout, hover bool) {
 	if d.DuelID != w.duelID || w.names == nil {
-		*w = combatControls{duelID: d.DuelID, names: make(map[uint64]string)}
+		*w = combatControls{duelID: d.DuelID, names: make(map[uint64]string), frames: make(map[uint64]duel.CombatantFrame)}
 	}
 	select {
 	case found := <-w.pending:
+		maps.Copy(w.frames, found.Frames)
 		for gid, name := range found.Names {
 			w.names[gid] = name
 		}
@@ -70,12 +85,15 @@ func (w *combatControls) apply(pid uint32, d *duel.Duel, layout duel.Layout, hov
 	var missing map[uint64]uint64
 	for i := range d.Participants {
 		p := &d.Participants[i]
-		if !p.IsPlayer || p.GID == 0 || p.Addr == 0 {
+		if p.GID == 0 || p.Addr == 0 {
 			continue
 		}
-		if name := w.names[p.GID]; name != "" {
+		name := w.names[p.GID]
+		if p.IsPlayer && name != "" {
 			p.Name = name
-		} else if canScan {
+		}
+		_, hasFrame := w.frames[p.GID]
+		if canScan && (p.IsPlayer && name == "" || hover && !hasFrame && p.HP > 0 && !p.Untargetable) {
 			if missing == nil {
 				missing = make(map[uint64]uint64)
 			}

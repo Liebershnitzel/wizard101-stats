@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -12,14 +13,16 @@ import (
 	"wizoracle/internal/spelldb"
 )
 
-// Publish immutable text to the Windows UI thread. Never read the live
+// Publish immutable forecasts to the Windows UI thread. Never read the live
 // engine or hold its locks while painting.
 type hoverData = atomic.Pointer[hoverHand]
 type hoverHand struct {
-	pid    uint32
-	cards  []string
-	size   image.Point
-	bounds []image.Rectangle
+	frames   map[uint64]image.Rectangle
+	pid      uint32
+	cards    []string
+	previews []hoverPreview
+	size     image.Point
+	bounds   []image.Rectangle
 }
 
 func amountRange(low, high float64) string {
@@ -64,7 +67,7 @@ func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
 	if !hasHoverForecast(s) {
 		return nil
 	}
-	h := &hoverHand{pid: pid, cards: make([]string, len(s.Predictions))}
+	h := &hoverHand{pid: pid, cards: make([]string, len(s.Predictions)), previews: make([]hoverPreview, len(s.Predictions))}
 	participants := make(map[uint64]duel.Participant)
 	names := make(map[string]int)
 	for _, p := range s.Duel.Participants {
@@ -100,8 +103,9 @@ func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
 			sp = db.LookupName(c.Name)
 		}
 		lines = append(lines, cardDetails(c, sp, byName))
+		preview := &h.previews[i]
+		preview.title, preview.school, preview.info = name, c.School, lines[1]
 		var reason string
-		var hasForecast bool
 		for _, t := range pred.Targets {
 			if !t.Supported {
 				if reason == "" {
@@ -110,12 +114,13 @@ func makeHand(pid uint32, s *duel.Snapshot, db *spelldb.DB) *hoverHand {
 				continue
 			}
 			if p, ok := participants[t.GID]; ok {
-				hasForecast = true
+				preview.targets = append(preview.targets, previewTarget(p, t))
 				lines = append(lines, targetLines(p, t)...)
 			}
 		}
-		if !hasForecast {
-			lines = append(lines, supportLines(c, sp, db, s, i, participants, reason)...)
+		if len(preview.targets) == 0 {
+			preview.effects = strings.Join(supportLines(c, sp, db, s, i, participants, reason), "\n")
+			lines = append(lines, preview.effects)
 		} else if reason != "" {
 			lines = append(lines, "Some targets unavailable • "+shortLabel(reason, 42))
 		}
@@ -136,12 +141,15 @@ func hpAfter(p duel.Participant, low, high float64, heal bool) string {
 	return amountRange(min(capHP, hp+low), min(capHP, hp+high)) + " HP"
 }
 
-func targetLines(p duel.Participant, t duel.TargetPredict) []string {
+func isHealing(t duel.TargetPredict) bool {
 	f := t.Forecast
 	heal := t.SpellType == string(combat.SpellHealing) || t.SpellType == string(combat.SpellHealOverTime)
-	if f != nil {
-		heal = heal || f.Heal != nil || f.OverTime != nil && f.OverTime.IsHeal
-	}
+	return heal || f != nil && (f.Heal != nil || f.OverTime != nil && f.OverTime.IsHeal)
+}
+
+func targetLines(p duel.Participant, t duel.TargetPredict) []string {
+	f := t.Forecast
+	heal := isHealing(t)
 	summary := fmt.Sprintf("%s  •  %d HP  •  %s accuracy", targetName(p), p.HP, chance(t.Accuracy))
 	if !heal {
 		summary += "  •  " + chance(100*t.KillProbability) + " KO"
@@ -178,7 +186,34 @@ func targetLines(p duel.Participant, t duel.TargetPredict) []string {
 	if f == nil {
 		return lines
 	}
-	return append(lines, forecastDetails(f, t.CriticalChance)...)
+	lines = append(lines, forecastDetails(f, t.CriticalChance)...)
+	if ot := f.OverTime; ot != nil && !ot.IsHeal {
+		// A total alone cannot tell the player when a target will fall.
+		addPulse := func(label string, tick *combat.TickForecast) {
+			hp := hpAfter(p, tick.CumulativeNormalMin, tick.CumulativeNormalMax, false)
+			if t.CriticalChance > 0 {
+				hp += "   •   Crit " + hpAfter(p, tick.CumulativeCritMin, tick.CumulativeCritMax, false)
+			}
+			lines = append(lines, fmt.Sprintf("%s   %s   •   %s KO", label, hp, chance(100*tick.CumulativeKOProb)))
+			if t.CriticalChance > 0 && !slices.Equal(tick.ConsumedWards, tick.CritConsumedWards) {
+				if len(tick.ConsumedWards) > 0 {
+					lines = append(lines, "Normal spent   "+strings.Join(tick.ConsumedWards, ", "))
+				}
+				if len(tick.CritConsumedWards) > 0 {
+					lines = append(lines, "Crit spent   "+strings.Join(tick.CritConsumedWards, ", "))
+				}
+			} else if len(tick.ConsumedWards) > 0 {
+				lines = append(lines, "Spent   "+strings.Join(tick.ConsumedWards, ", "))
+			}
+		}
+		if ot.Initial != nil {
+			addPulse("After hit", ot.Initial)
+		}
+		for i := range ot.Ticks {
+			addPulse(fmt.Sprintf("After tick %d", i+1), &ot.Ticks[i])
+		}
+	}
+	return lines
 }
 
 func forecastDetails(f *combat.Forecast, critChance float64) []string {
@@ -240,6 +275,19 @@ func forecastDetails(f *combat.Forecast, critChance float64) []string {
 	return append(lines, modifierLines(label, first, healing)...)
 }
 
+// The tick subtotal excludes any damage or healing delivered on cast.
+func tickSubtotal(ot *combat.OverTimeForecast) combat.Forecast {
+	var total combat.Forecast
+	for i := range ot.Ticks {
+		f := &ot.Ticks[i].Forecast
+		total.NormalMin += f.NormalMin
+		total.NormalMax += f.NormalMax
+		total.CritMin += f.CritMin
+		total.CritMax += f.CritMax
+	}
+	return total
+}
+
 func dotLine(ot *combat.OverTimeForecast, critical bool) string {
 	label := "Normal"
 	if critical {
@@ -255,14 +303,11 @@ func dotLine(ot *combat.OverTimeForecast, critical bool) string {
 		label += "   Now " + amountRange(damage(&ot.Initial.Forecast)) + "   •"
 	}
 	var ticks []string
-	var low, high float64
 	for i := range ot.Ticks {
-		minimum, maximum := damage(&ot.Ticks[i].Forecast)
-		ticks = append(ticks, amountRange(minimum, maximum))
-		low += minimum
-		high += maximum
+		ticks = append(ticks, amountRange(damage(&ot.Ticks[i].Forecast)))
 	}
-	return label + "   Ticks " + strings.Join(ticks, " + ") + "   •   DoT total " + amountRange(low, high)
+	total := tickSubtotal(ot)
+	return label + "   Ticks " + strings.Join(ticks, " + ") + "   •   DoT total " + amountRange(damage(&total))
 }
 
 func splitRange(f *combat.Forecast, critChance float64) string {

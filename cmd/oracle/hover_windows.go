@@ -15,7 +15,6 @@ import (
 var user32 = syscall.NewLazyDLL("user32.dll")
 var gdi32 = syscall.NewLazyDLL("gdi32.dll")
 
-type point struct{ x, y int32 }
 type rect struct{ left, top, right, bottom int32 }
 
 var (
@@ -26,7 +25,7 @@ var (
 	cursorPos       = user32.NewProc("GetCursorPos")
 	peekMessage     = user32.NewProc("PeekMessageW")
 	dispatchMessage = user32.NewProc("DispatchMessageW")
-	showWindow      = user32.NewProc("ShowWindow")
+	windowStyle     = user32.NewProc("GetWindowLongW")
 	setPosition     = user32.NewProc("SetWindowPos")
 	setDPIContext   = user32.NewProc("SetThreadDpiAwarenessContext")
 	windowDPI       = user32.NewProc("GetDpiForWindow")
@@ -34,14 +33,6 @@ var (
 	getMonitorInfo  = user32.NewProc("GetMonitorInfoW")
 	textExtent      = gdi32.NewProc("GetTextExtentExPointW")
 )
-
-type hoverPosition struct {
-	window              uintptr
-	origin, cursor      point
-	width, height, slot int
-	card                image.Rectangle
-	visible             image.Rectangle
-}
 
 // Measure dwell on the card, even when the pointer moves within it or
 // Wizard101 animates its bounds. A display change starts a new hover.
@@ -117,9 +108,13 @@ func findHover(h *hoverHand) (hoverPosition, bool) {
 	return p, !p.visible.Empty()
 }
 
-func hoverFont(pitch int) uintptr {
-	fontName, _ := syscall.UTF16PtrFromString("Segoe UI")
-	font, _, _ := gdi32.NewProc("CreateFontW").Call(uintptr(pitch*5/6), 0, 0, 0, 550, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(fontName)))
+func hoverFont(size int, serif bool) uintptr {
+	name := "Trebuchet MS"
+	if serif {
+		name = "Georgia"
+	}
+	fontName, _ := syscall.UTF16PtrFromString(name)
+	font, _, _ := gdi32.NewProc("CreateFontW").Call(uintptr(-size), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(fontName)))
 	return font
 }
 
@@ -128,12 +123,12 @@ func hoverFont(pitch int) uintptr {
 func wrapHover(window uintptr, panel hoverPanel, text string) []string {
 	dc, _, _ := user32.NewProc("GetDC").Call(window)
 	defer user32.NewProc("ReleaseDC").Call(window, dc)
-	font := hoverFont(panel.pitch)
+	font := hoverFont(panel.px(18), false)
 	defer gdi32.NewProc("DeleteObject").Call(font)
 	selectObject := gdi32.NewProc("SelectObject")
 	old, _, _ := selectObject.Call(dc, font)
 	defer selectObject.Call(dc, old)
-	width := panel.area.Dx() - panel.pitch - 2
+	width := panel.px(414) - 2
 	var lines []string
 	for _, line := range strings.Split(text, "\n") {
 		units := utf16.Encode([]rune(line))
@@ -166,79 +161,179 @@ func wrapHover(window uintptr, panel hoverPanel, text string) []string {
 	return lines
 }
 
-// Draw into a private bitmap so the HUD can be a standard, click-through
-// STATIC popup. No hooks, input handling or game rendering changes.
-func paintHover(window uintptr, text string, width, height, pitch int) {
-	dc, _, _ := user32.NewProc("GetDC").Call(window)
-	defer user32.NewProc("ReleaseDC").Call(window, dc)
-	mem, _, _ := gdi32.NewProc("CreateCompatibleDC").Call(dc)
-	defer gdi32.NewProc("DeleteDC").Call(mem)
-	bitmap, _, _ := gdi32.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(width), uintptr(height))
-	selectObject := gdi32.NewProc("SelectObject")
-	old, _, _ := selectObject.Call(mem, bitmap)
-	background, _, _ := gdi32.NewProc("CreateSolidBrush").Call(0x331c15)
-	r := rect{0, 0, int32(width), int32(height)}
-	user32.NewProc("FillRect").Call(mem, uintptr(unsafe.Pointer(&r)), background)
-	deleteObject := gdi32.NewProc("DeleteObject")
-	deleteObject.Call(background)
-	gdi32.NewProc("SetBkMode").Call(mem, 1)
-	font := hoverFont(pitch)
-	oldFont, _, _ := selectObject.Call(mem, font)
-	for i, line := range strings.Split(text, "\n") {
-		color := uintptr(0xe7d2be)
-		switch {
-		case i == 0:
-			color = 0x77ccf4
-		case strings.HasPrefix(line, "Normal "):
-			color = 0xb8ef91
-		case strings.HasPrefix(line, "Crit "), strings.HasPrefix(line, "All crit "):
-			color = 0xffce98
-		case strings.Contains(line, " HP  •"), strings.HasPrefix(line, "Known effects"):
-			color = 0xfff4ed
-		}
-		gdi32.NewProc("SetTextColor").Call(mem, color)
-		r.left, r.top, r.right = int32(pitch/2), int32(pitch/2+i*pitch), int32(width-pitch/2)
-		ptr, _ := syscall.UTF16PtrFromString(line)
-		const singleLineNoPrefixEllipsis = 0x20 | 0x800 | 0x8000
-		user32.NewProc("DrawTextW").Call(mem, uintptr(unsafe.Pointer(ptr)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), singleLineNoPrefixEllipsis)
+// Create the popup on the cursor's monitor while the game is in front.
+// A hidden window retained through a fullscreen switch can stay behind
+// the game even after SetWindowPos reports success.
+func newHoverWindow(cursor point) uintptr {
+	class, _ := syscall.UTF16PtrFromString("STATIC")
+	const noActivateLayeredTransparentTool = 0x08000000 | 0x80000 | 0x20 | 0x80
+	const topmost = 0x08
+	const popupBitmap = 0x80000000 | 0x0e
+	window, _, err := user32.NewProc("CreateWindowExW").Call(noActivateLayeredTransparentTool|topmost,
+		uintptr(unsafe.Pointer(class)), 0, popupBitmap, uintptr(cursor.x), uintptr(cursor.y), 1, 1, 0, 0, 0, 0)
+	if window == 0 {
+		debuglog.Warn("hover", "Could not create forecast window: %v", err)
+		return 0
 	}
-	selectObject.Call(mem, oldFont)
-	deleteObject.Call(font)
-	selectObject.Call(mem, old)
+	if ok, _, err := user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 255, 1); ok == 0 {
+		debuglog.Warn("hover", "Could not configure forecast window: %v", err)
+		user32.NewProc("DestroyWindow").Call(window)
+		return 0
+	}
+	return window
+}
+
+func closeHoverWindow(window uintptr) {
+	// A STATIC control leaves ownership of its last bitmap with the caller.
 	const setImage = 0x172
-	previous, _, _ := user32.NewProc("SendMessageW").Call(window, setImage, 0, bitmap)
-	if previous != 0 {
-		deleteObject.Call(previous)
+	bitmap, _, _ := user32.NewProc("SendMessageW").Call(window, setImage, 0, 0)
+	user32.NewProc("DestroyWindow").Call(window)
+	if bitmap != 0 {
+		gdi32.NewProc("DeleteObject").Call(bitmap)
 	}
+}
+
+func hoverTopmost(window uintptr) bool {
+	const exStyle = ^uintptr(19) // GWL_EXSTYLE
+	style, _, _ := windowStyle.Call(window, exStyle)
+	return style&0x08 != 0
+}
+
+func showHover(window uintptr, p hoverPosition, area image.Rectangle) error {
+	const noActivateShow = 0x10 | 0x40
+	const noZOrder = 0x04
+	const topmost = ^uintptr(0) // HWND_TOPMOST
+	flags := uintptr(noActivateShow)
+	// Repositioning an already-topmost popup can demote it in borderless
+	// mode. Change stacking order only if the game took it away.
+	if hoverTopmost(window) {
+		flags |= noZOrder
+	}
+	x, y := int(p.origin.x)+area.Min.X, int(p.origin.y)+area.Min.Y
+	ok, _, err := setPosition.Call(window, topmost, uintptr(x), uintptr(y), uintptr(area.Dx()), uintptr(area.Dy()), flags)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
+type hoverLayer struct {
+	window uintptr
+	label  hoverLabel
+}
+
+type hoverOverlay struct {
+	layers   []hoverLayer
+	sheet    hoverView
+	forecast string
+	card     image.Rectangle
+	started  time.Time
+}
+
+func (o *hoverOverlay) close() {
+	for _, layer := range o.layers {
+		closeHoverWindow(layer.window)
+	}
+	*o = hoverOverlay{}
+}
+
+func (o *hoverOverlay) resize(count int, cursor point) bool {
+	for len(o.layers) > count {
+		i := len(o.layers) - 1
+		closeHoverWindow(o.layers[i].window)
+		o.layers = o.layers[:i]
+	}
+	for len(o.layers) < count {
+		w := newHoverWindow(cursor)
+		if w == 0 {
+			return false
+		}
+		o.layers = append(o.layers, hoverLayer{window: w})
+	}
+	return true
+}
+
+func (o *hoverOverlay) showLabels(p hoverPosition, h *hoverHand, elapsed time.Duration) bool {
+	if o.forecast != "" {
+		o.close()
+	}
+	labels := h.labels(p)
+	if !o.resize(len(labels), p.cursor) {
+		return false
+	}
+	for i, label := range labels {
+		if s := label.target.schedule; s != nil {
+			_, _, pages := s.page(label.area.Dy(), 0)
+			label.pageIndex = int(elapsed/(3*time.Second)) % pages
+		}
+		layer := &o.layers[i]
+		if layer.label == label && hoverTopmost(layer.window) {
+			continue
+		}
+		if layer.label != label && !paintLabel(layer.window, label) {
+			return false
+		}
+		if err := showHover(layer.window, p, label.area); err != nil {
+			debuglog.Warn("hover", "Could not show combat text: %v", err)
+			return false
+		}
+		if layer.label.area.Empty() {
+			debuglog.Debug("hover", "slot=%d client=%dx%d label=%v topmost=%t", p.slot+1, p.width, p.height, label.area, hoverTopmost(layer.window))
+		}
+		layer.label = label
+	}
+	return true
+}
+
+func (o *hoverOverlay) showDetails(p hoverPosition, h *hoverHand, now time.Time) bool {
+	if o.forecast == "" {
+		o.close()
+	}
+	if !o.resize(1, p.cursor) {
+		return false
+	}
+	w := o.layers[0].window
+	changed := o.forecast != h.cards[p.slot]
+	if changed {
+		o.started = now
+	}
+	if changed || o.card != p.card {
+		next := detailView(w, p, h)
+		if next.area.Empty() {
+			return false
+		}
+		changed = changed || next.area != o.sheet.area
+		next.pageIndex = o.sheet.pageIndex
+		o.sheet, o.card, o.forecast = next, p.card, h.cards[p.slot]
+	}
+	page := int(now.Sub(o.started)/(5*time.Second)) % o.sheet.pages
+	if changed || o.sheet.pageIndex != page {
+		o.sheet.pageIndex = page
+		if !paintHover(w, o.sheet) {
+			return false
+		}
+	} else if hoverTopmost(w) {
+		return true
+	}
+	if err := showHover(w, p, o.sheet.area); err != nil {
+		debuglog.Warn("hover", "Could not show forecast details: %v", err)
+		return false
+	}
+	return true
 }
 
 func runHover(data *hoverData) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	restoreDPI := enablePerMonitorDPI()
-	defer restoreDPI()
-	class, _ := syscall.UTF16PtrFromString("STATIC")
-	const noActivateLayeredTransparentTool = 0x08000000 | 0x80000 | 0x20 | 0x80
-	const popupBitmap = 0x80000000 | 0x0e
-	window, _, err := user32.NewProc("CreateWindowExW").Call(noActivateLayeredTransparentTool, uintptr(unsafe.Pointer(class)), 0, popupBitmap, 0, 0, 0, 0, 0, 0, 0, 0)
-	if window == 0 {
-		debuglog.Warn("hover", "Could not create forecast window: %v", err)
-		return
-	}
-	defer user32.NewProc("DestroyWindow").Call(window)
-	if ok, _, err := user32.NewProc("SetLayeredWindowAttributes").Call(window, 0, 247, 2); ok == 0 {
-		debuglog.Warn("hover", "Could not configure forecast window: %v", err)
-		return
-	}
+	defer enablePerMonitorDPI()()
+	var overlay hoverOverlay
 	var anchor hoverPosition
 	var since time.Time
-	var shown, forecast string
-	var panel hoverPanel
-	var dpi int
+	shift := user32.NewProc("GetAsyncKeyState")
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for now := range ticker.C {
-		var msg [8]uintptr // MSG on Win64
+		var msg [8]uintptr
 		for {
 			ok, _, _ := peekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 1)
 			if ok == 0 {
@@ -249,52 +344,22 @@ func runHover(data *hoverData) {
 		h := data.Load()
 		p, ok := findHover(h)
 		if !ok || !p.sameTarget(anchor) {
-			if shown != "" {
-				showWindow.Call(window, 0)
-				shown = ""
-			}
-			forecast = ""
+			overlay.close()
 			anchor, since = p, now
 			continue
 		}
-		elapsed := now.Sub(since) - 250*time.Millisecond
-		if elapsed < 0 {
+		if now.Sub(since) < 250*time.Millisecond {
 			continue
 		}
-		text := h.cards[p.slot]
-		if forecast == "" {
-			// Query our own per-monitor-aware popup on the cursor's display,
-			// independent of the game's DPI-awareness mode.
-			const noActivateNoZOrder = 0x10 | 0x04
-			setPosition.Call(window, 0, uintptr(p.cursor.x), uintptr(p.cursor.y), 1, 1, noActivateNoZOrder)
+		key, _, _ := shift.Call(0x10) // VK_SHIFT, only while hovering a forecast
+		if key&0x8000 != 0 {
+			ok = overlay.showDetails(p, h, now)
+		} else {
+			ok = overlay.showLabels(p, h, now.Sub(since))
 		}
-		currentDPI := hoverDPI(window)
-		if forecast != text || dpi != currentDPI || p.card != anchor.card {
-			anchor = p
-			dpi = currentDPI
-			panel = panelLayout(p.visible, p.card, dpi, 1+strings.Count(text, "\n"))
-			if panel.area.Empty() {
-				showWindow.Call(window, 0)
-				shown, forecast = "", ""
-				continue
-			}
-			panel.setLines(wrapHover(window, panel, text))
-			forecast = text
-			shown = ""
-		}
-		page := panel.page(int(elapsed / (5 * time.Second)))
-		if shown == page {
-			continue
-		}
-		width, height := panel.area.Dx(), panel.area.Dy()
-		x, y := int(p.origin.x)+panel.area.Min.X, int(p.origin.y)+panel.area.Min.Y
-		paintHover(window, page, width, height, panel.pitch)
-		const noActivateShow = 0x10 | 0x40
-		if ok, _, err := setPosition.Call(window, ^uintptr(0), uintptr(x), uintptr(y), uintptr(width), uintptr(height), noActivateShow); ok == 0 {
-			debuglog.Warn("hover", "Could not show forecast window: %v", err)
+		if !ok {
+			overlay.close()
 			since = now
-			continue
 		}
-		shown = page
 	}
 }

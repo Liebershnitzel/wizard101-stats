@@ -1,10 +1,19 @@
 package main
 
 import (
-	"fmt"
 	"image"
 	"strings"
 )
+
+type point struct{ x, y int32 }
+
+type hoverPosition struct {
+	window              uintptr
+	origin, cursor      point
+	width, height, slot int
+	card                image.Rectangle
+	visible             image.Rectangle
+}
 
 // Supply game UI rectangles in prediction order before publishing the
 // hand. Empty rectangles are hidden cards. Never guess between controls or
@@ -55,12 +64,9 @@ func (h *hoverHand) match(width, height, x, y int) (int, image.Rectangle) {
 	if delta > width+height || delta < -width-height {
 		return -1, image.Rectangle{}
 	}
-	scale := func(p image.Point) image.Point {
-		return image.Pt((p.X*width+h.size.X/2)/h.size.X, (p.Y*height+h.size.Y/2)/h.size.Y)
-	}
 	match := -1
 	for i, box := range h.bounds {
-		box = image.Rectangle{Min: scale(box.Min), Max: scale(box.Max)}
+		box = h.scaleBox(box, width, height)
 		if cursor.In(box) {
 			if match != -1 {
 				return -1, image.Rectangle{}
@@ -72,7 +78,14 @@ func (h *hoverHand) match(width, height, x, y int) (int, image.Rectangle) {
 		return -1, image.Rectangle{}
 	}
 	box := h.bounds[match]
-	return match, image.Rectangle{Min: scale(box.Min), Max: scale(box.Max)}.Intersect(client)
+	return match, h.scaleBox(box, width, height).Intersect(client)
+}
+
+func (h *hoverHand) scaleBox(box image.Rectangle, width, height int) image.Rectangle {
+	scale := func(p image.Point) image.Point {
+		return image.Pt((p.X*width+h.size.X/2)/h.size.X, (p.Y*height+h.size.Y/2)/h.size.Y)
+	}
+	return image.Rectangle{Min: scale(box.Min), Max: scale(box.Max)}
 }
 
 func slotWidth(width, height, count int) int {
@@ -91,21 +104,35 @@ func handSlot(width, height, x, y, count int) int {
 	return count - 1 - offset/step
 }
 
+// The artwork uses a 460-unit canvas. Scale the entire panel together,
+// reserving a header and footer even when the body has to paginate.
+const (
+	panelWidth   = 460
+	headerHeight = 84
+	footerHeight = 42
+	lineHeight   = 26
+	targetHeight = 156
+)
+
 type hoverPanel struct {
-	area  image.Rectangle
-	pitch int
-	rows  int
-	lines []string
+	area        image.Rectangle
+	pitch, rows int
+	lines       []string
 }
 
-// Both rectangles are client-relative. The visible part of a window can
-// start at a nonzero coordinate when it straddles displays.
+func (p hoverPanel) px(units int) int {
+	return (units*p.area.Dx() + panelWidth/2) / panelWidth
+}
+
+// Use the far edge from the card. The window may span displays, so the
+// visible client need not start at (0,0). Quantize widths to keep the
+// panel steady while the hovered card grows.
 func panelLayout(visible, card image.Rectangle, dpi, lines int) hoverPanel {
 	if lines <= 0 || visible.Empty() {
 		return hoverPanel{}
 	}
-	preferred := max(23, (23*dpi+48)/96, min(visible.Dx(), visible.Dy())/60)
-	margin := min(preferred/2, min(visible.Dx(), visible.Dy())/32)
+	short := min(visible.Dx(), visible.Dy())
+	margin := max(4, short/60)
 	client := visible.Inset(margin)
 	avoid := card.Inset(-margin)
 	left, right, above, below := client, client, client, client
@@ -114,46 +141,76 @@ func panelLayout(visible, card image.Rectangle, dpi, lines int) hoverPanel {
 	above.Max.Y = min(client.Max.Y, avoid.Min.Y)
 	below.Min.Y = max(client.Min.Y, avoid.Max.Y)
 
+	// Cap size against the game, even when a small window is on a high-DPI
+	// desktop. Preserve a legible floor on older, low-resolution clients.
+	preferred := max(panelWidth*dpi/96, short/3)
+	preferred = min(preferred, max(304, short*5/12), max(304, visible.Dx()*27/100))
 	var best hoverPanel
 	bestScore := 0
+	if card.Min.X+card.Max.X < visible.Min.X+visible.Max.X {
+		left, right = right, left
+	}
 	for _, space := range []image.Rectangle{left, right, above, below} {
-		// Scale type and padding together. Keep a readable minimum and
-		// allow paging on small windows instead of clipping the last target.
-		limit := min(preferred, space.Dx()/21, space.Dy()/5)
-		if limit < 13 {
+		if space.Empty() {
 			continue
 		}
-		minPitch := min(limit, max(15, preferred*2/3))
-		pitch := min(limit, max(minPitch, space.Dy()/(lines+1)))
-		rows := space.Dy()/pitch - 1
-		w := min(pitch*29, space.Dx())
-		score := min(lines, rows) * w
-		if score <= bestScore {
+		width := min(space.Dx(), preferred, space.Dy()*panelWidth/(headerHeight+footerHeight+targetHeight))
+		width = width / 8 * 8
+		if width < 120 {
 			continue
 		}
-		bestScore = score
+		// Prefer space for whole targets over splitting a comparison.
+		fit := space.Dy() * panelWidth / (headerHeight + footerHeight + lines*lineHeight)
+		if fit >= max(240, width*4/5) && fit < width {
+			width = fit / 8 * 8
+		}
 		x := space.Min.X
-		if space == right {
-			x = space.Max.X - w
+		if space.Min.X > client.Min.X {
+			x = space.Max.X - width
 		}
-		best = hoverPanel{area: image.Rect(x, space.Min.Y, x+w, space.Max.Y), pitch: pitch, rows: rows}
+		panel := hoverPanel{area: image.Rect(x, space.Min.Y, x+width, space.Max.Y)}
+		panel.pitch = panel.px(lineHeight)
+		panel.rows = (space.Dy()*panelWidth/width - headerHeight - footerHeight) / lineHeight
+		score := width * (min(panel.rows, lines) + min(12, lines))
+		if panel.rows >= targetHeight/lineHeight && score > bestScore {
+			bestScore, best = score, panel
+		}
 	}
 	return best
 }
 
-func (p *hoverPanel) setLines(lines []string) {
-	p.lines = lines
-	p.area.Max.Y = p.area.Min.Y + (min(p.rows, len(lines))+1)*p.pitch
+// Insert continuation headings after wrapping so they count toward the
+// page height and never displace a forecast line.
+func (p hoverPanel) withTargetHeadings(lines []string, targets []hoverTarget) []string {
+	if len(targets) == 0 || len(lines) <= p.rows || p.rows < 2 {
+		return lines
+	}
+	var current string
+	var out []string
+	for _, line := range lines {
+		if len(targets) > 0 && strings.HasPrefix(line, targets[0].name+"  •") {
+			current = targets[0].name
+			targets = targets[1:]
+		} else if strings.HasPrefix(line, "Some targets unavailable") {
+			current = ""
+		} else if current != "" && len(out)%p.rows == 0 {
+			out = append(out, current+"  •  continued")
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
-// Long forecasts rotate without taking keyboard or mouse input.
+func (p *hoverPanel) setLines(lines []string) {
+	p.lines = lines
+	p.area.Max.Y = p.area.Min.Y + p.px(headerHeight+footerHeight+min(p.rows, len(lines))*lineHeight)
+}
+
 func (p hoverPanel) page(index int) string {
-	if len(p.lines) <= p.rows {
-		return strings.Join(p.lines, "\n")
-	}
-	perPage := p.rows - 1
-	count := (len(p.lines) + perPage - 1) / perPage
-	page := index % count
-	start := page * perPage
-	return fmt.Sprintf("Forecast %d/%d\n", page+1, count) + strings.Join(p.lines[start:min(start+perPage, len(p.lines))], "\n")
+	start := index % pageCount(len(p.lines), p.rows) * p.rows
+	return strings.Join(p.lines[start:min(start+p.rows, len(p.lines))], "\n")
+}
+
+func pageCount(n, perPage int) int {
+	return max(1, (n+perPage-1)/perPage)
 }
